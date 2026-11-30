@@ -1,4 +1,6 @@
 #include "gl/game/magic_runtime.hpp"
+#include "gl/assets/cp1251.hpp"
+#include "gl/assets/vfs.hpp"
 #include <doctest/doctest.h>
 
 #include <array>
@@ -125,7 +127,13 @@ TEST_CASE("magic catalog: reads the retail vis definitions" *
     REQUIRE(dir != nullptr);
     auto vfs = gl::assets::GameVfs::mount(dir);
     REQUIRE(vfs.has_value());
-    auto catalog = gl::game::MagicCatalog::from_vfs(vfs.value());
+    const gl::assets::GameVfs* vfs_ptr = &vfs.value();
+    auto catalog = gl::game::MagicCatalog([vfs_ptr](std::string_view name) {
+        std::string path = "magic/";
+        path += name;
+        path += ".mdf";
+        return vfs_ptr->read(gl::assets::normalize_virtual_path(path));
+    });
     struct Expect { const char* name; std::uint32_t timeline; };
     for (const Expect& item : {Expect{"vis_light", 1000}, Expect{"vis_gods", 900},
                                Expect{"vis_elementals", 910}, Expect{"vis_dark", 1150}}) {

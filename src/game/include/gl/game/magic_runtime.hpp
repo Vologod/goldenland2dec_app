@@ -1,7 +1,7 @@
 #pragma once
+#include "gl/assets/bytes.hpp"
 #include "gl/assets/mdf.hpp"
 #include "gl/assets/result.hpp"
-#include "gl/assets/vfs.hpp"
 
 #include <cstdint>
 #include <functional>
@@ -27,7 +27,6 @@ class MagicCatalog {
     using Loader = std::function<gl::Result<gl::assets::Bytes>(std::string_view name)>;
 
     explicit MagicCatalog(Loader loader = {});
-    static MagicCatalog from_vfs(const gl::assets::GameVfs& vfs);
     gl::Result<const gl::assets::MdfFile*> load(std::string_view name);
     void clear();
 

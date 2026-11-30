@@ -94,7 +94,6 @@ class MagicCatalog {
   public:
     using Loader = std::function<Result<gl::assets::Bytes>(std::string_view name)>;
     explicit MagicCatalog(Loader loader = {});
-    static MagicCatalog from_vfs(const gl::assets::GameVfs& vfs);
     Result<const gl::assets::MdfFile*> load(std::string_view name);
     void clear();
   private:
@@ -116,6 +115,9 @@ class MagicRuntime {
 };
 ```
 
+- `MagicCatalog` не владеет VFS: загрузчик задаёт вызывающий. `LevelScreen::load`
+  создаёт его из `vfs_`, который переживает экран (никакого публичного
+  `from_vfs`, возвращающего каталог с ссылкой на произвольный VFS).
 - `MagicCatalog::load`: путь `magic/<name>.mdf` (имя как в `LE_CastMagic`);
   кэш по имени; ошибки чтения/парсинга возвращаются, спавн отклоняется.
 - `MagicRuntime::spawn`: неизвестный MDF → `ErrorCode::format`-совместимая

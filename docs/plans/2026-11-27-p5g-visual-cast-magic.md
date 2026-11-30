@@ -609,7 +609,6 @@ Expected: only the Task 1 files. Do not commit.
     public:
       using Loader = std::function<gl::Result<gl::assets::Bytes>(std::string_view)>;
       explicit MagicCatalog(Loader loader = {});
-      static MagicCatalog from_vfs(const gl::assets::GameVfs& vfs);
       gl::Result<const gl::assets::MdfFile*> load(std::string_view name);
       void clear();
     private:
@@ -828,6 +827,8 @@ Create `tests/game/test_magic_runtime.cpp`:
 
 ```cpp
 #include "gl/game/magic_runtime.hpp"
+#include "gl/assets/cp1251.hpp"
+#include "gl/assets/vfs.hpp"
 #include <doctest/doctest.h>
 
 #include <array>
@@ -954,7 +955,13 @@ TEST_CASE("magic catalog: reads the retail vis definitions" *
     REQUIRE(dir != nullptr);
     auto vfs = gl::assets::GameVfs::mount(dir);
     REQUIRE(vfs.has_value());
-    auto catalog = gl::game::MagicCatalog::from_vfs(vfs.value());
+    const gl::assets::GameVfs* vfs_ptr = &vfs.value();
+    auto catalog = gl::game::MagicCatalog([vfs_ptr](std::string_view name) {
+        std::string path = "magic/";
+        path += name;
+        path += ".mdf";
+        return vfs_ptr->read(gl::assets::normalize_virtual_path(path));
+    });
     struct Expect { const char* name; std::uint32_t timeline; };
     for (const Expect& item : {Expect{"vis_light", 1000}, Expect{"vis_gods", 900},
                                Expect{"vis_elementals", 910}, Expect{"vis_dark", 1150}}) {
@@ -972,9 +979,9 @@ Create `src/game/include/gl/game/magic_runtime.hpp`:
 
 ```cpp
 #pragma once
+#include "gl/assets/bytes.hpp"
 #include "gl/assets/mdf.hpp"
 #include "gl/assets/result.hpp"
-#include "gl/assets/vfs.hpp"
 
 #include <cstdint>
 #include <functional>
@@ -1000,7 +1007,6 @@ class MagicCatalog {
     using Loader = std::function<gl::Result<gl::assets::Bytes>(std::string_view name)>;
 
     explicit MagicCatalog(Loader loader = {});
-    static MagicCatalog from_vfs(const gl::assets::GameVfs& vfs);
     gl::Result<const gl::assets::MdfFile*> load(std::string_view name);
     void clear();
 
@@ -1030,21 +1036,10 @@ Create `src/game/src/magic_runtime.cpp`:
 ```cpp
 #include "gl/game/magic_runtime.hpp"
 
-#include "gl/assets/cp1251.hpp"
-
 #include <utility>
 
 namespace gl::game {
 MagicCatalog::MagicCatalog(Loader loader) : loader_(std::move(loader)) {}
-
-MagicCatalog MagicCatalog::from_vfs(const gl::assets::GameVfs& vfs) {
-    return MagicCatalog([&vfs](std::string_view name) {
-        std::string path = "magic/";
-        path += name;
-        path += ".mdf";
-        return vfs.read(gl::assets::normalize_virtual_path(path));
-    });
-}
 
 gl::Result<const gl::assets::MdfFile*> MagicCatalog::load(std::string_view name) {
     const std::string key(name);
@@ -1416,9 +1411,18 @@ Expected: link/compile errors for `cast_magic`, `load_magic_texture`, `draw_magi
 In `LevelScreen::load`, after `screen.vfs_ = &vfs;`:
 
 ```cpp
-screen.magic_catalog_ = gl::game::MagicCatalog::from_vfs(vfs);
+const gl::assets::GameVfs* vfs_ptr = &vfs;
+screen.magic_catalog_ = gl::game::MagicCatalog([vfs_ptr](std::string_view name) {
+    std::string path = "magic/";
+    path += name;
+    path += ".mdf";
+    return vfs_ptr->read(gl::assets::normalize_virtual_path(path));
+});
 screen.magic_.set_catalog(&screen.magic_catalog_);
 ```
+
+`vfs_`/`vfs_ptr` points into the `GameVfs` owned by the caller; it outlives
+`LevelScreen` by the `LevelScreen::load` contract.
 
 In the move constructor initializer list, insert the new members immediately after
 `doors_(std::move(other.doors_)),` and before `simulated_ms_(other.simulated_ms_),`

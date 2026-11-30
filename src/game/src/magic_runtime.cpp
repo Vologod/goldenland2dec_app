@@ -1,20 +1,9 @@
 #include "gl/game/magic_runtime.hpp"
 
-#include "gl/assets/cp1251.hpp"
-
 #include <utility>
 
 namespace gl::game {
 MagicCatalog::MagicCatalog(Loader loader) : loader_(std::move(loader)) {}
-
-MagicCatalog MagicCatalog::from_vfs(const gl::assets::GameVfs& vfs) {
-    return MagicCatalog([&vfs](std::string_view name) {
-        std::string path = "magic/";
-        path += name;
-        path += ".mdf";
-        return vfs.read(gl::assets::normalize_virtual_path(path));
-    });
-}
 
 gl::Result<const gl::assets::MdfFile*> MagicCatalog::load(std::string_view name) {
     const std::string key(name);
