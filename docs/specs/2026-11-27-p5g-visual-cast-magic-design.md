@@ -187,6 +187,8 @@ Result<void> cast_magic(std::string_view name, std::int32_t x, std::int32_t y,
 
 `glgame --cast-magic <name> <x> <y>`: при загруженном уровне вызывает
 `LevelScreen::cast_magic` до первого кадра; для скриншотов без диалога.
+Время спавна берётся из `LevelScreen::magic_clock_ms()` (часы рендера,
+обновляются каждый кадр), а не `simulation().time_ms()`.
 
 ## 7. Ошибки
 

@@ -891,7 +891,7 @@ class Game {
             } else {
                 const auto cast = level_->cast_magic(
                     options_.cast_magic, options_.cast_x, options_.cast_y,
-                    level_->simulation().time_ms());
+                    level_->magic_clock_ms());
                 if (!cast) {
                     gl::log(gl::LogLevel::warning,
                             "glgame: --cast-magic failed: " + cast.error().message);
@@ -1754,7 +1754,7 @@ class Game {
                     return;
                 }
                 const auto result = level_->cast_magic(name, x, y,
-                                                       level_->simulation().time_ms());
+                                                       level_->magic_clock_ms());
                 if (!result) {
                     gl::log(gl::LogLevel::warning,
                             "script magic '" + std::string(name) + "': " +

@@ -191,6 +191,7 @@ LevelScreen::LevelScreen(LevelScreen&& other) noexcept
       magic_failed_geometry_(std::move(other.magic_failed_geometry_)),
       simulated_ms_(other.simulated_ms_),
       last_simulation_ms_(other.last_simulation_ms_),
+      magic_clock_ms_(other.magic_clock_ms_),
       camera_(other.camera_),
       screen_w_(other.screen_w_),
       screen_h_(other.screen_h_),
@@ -567,6 +568,7 @@ void LevelScreen::advance_simulation(std::uint64_t animation_ms) {
 
 void LevelScreen::render(SDL_Renderer* renderer, const LevelScreenOptions& options,
                          std::uint64_t elapsed_ms) {
+    magic_clock_ms_ = elapsed_ms;
     SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
     SDL_RenderClear(renderer);
     gl::render::draw_background(renderer, background_, camera_, screen_w_, screen_h_);

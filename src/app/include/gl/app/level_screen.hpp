@@ -118,6 +118,7 @@ public:
     bool set_door_state(std::string_view name, std::int32_t state);
     gl::Result<void> cast_magic(std::string_view name, std::int32_t x, std::int32_t y,
                                 std::uint64_t now_ms);
+    std::uint64_t magic_clock_ms() const { return magic_clock_ms_; }
 
     ClickTarget click_target(int sx, int sy) const;
     std::optional<std::size_t> person_at_screen(int sx, int sy) const;
@@ -222,6 +223,7 @@ private:
     mutable std::optional<HeroBinding> hero_;
     std::uint64_t simulated_ms_ = 0;
     std::uint64_t last_simulation_ms_ = 0;
+    std::uint64_t magic_clock_ms_ = 0;
     gl::render::Camera camera_;
     int screen_w_ = 0;
     int screen_h_ = 0;

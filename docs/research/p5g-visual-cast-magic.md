@@ -124,6 +124,9 @@
 | | | | b3 rec0 `dark_f_effect.csx` 320×4320, f8=18, dur 1150, off −12/−95, delay 50.0, f14=256, keys 17 |
 | | | | b3 rec1 `dark_f.csx` 150×3600, f8=15, dur 900, off 0/−40, delay 64.2857, f14=128, keys 14 |
 
+У всех четырёх `vis_*` `startsprite` пуст, поэтому рендерится только
+`commonsprite` (проверено по извлечённым файлам).
+
 `scripts/magic.scr` (текстовый, извлечён `glpak extract`) для этих
 записей: `time_apply` 800/700/800/800, `enclosed_space 1`,
 `play_mode "SIMPLE"`, `type_flags FMT_IS_EFFECT`. `time_apply`
