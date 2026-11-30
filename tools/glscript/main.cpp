@@ -245,6 +245,10 @@ int run(int argc, char** argv) {
     services.console = [](std::string_view text) {
         gl::log(gl::LogLevel::info, "script console: " + std::string(text));
     };
+    services.magic.cast = [](std::string_view name, std::int32_t x, std::int32_t y) {
+        gl::log(gl::LogLevel::info, "script magic: " + std::string(name) + " " +
+                                        std::to_string(x) + " " + std::to_string(y));
+    };
     gl::game::GameScriptHost host(services);
     gl::script::ScriptVm vm(std::move(nodes.value()), host);
     host.services().global.set_double = [&vm](std::string_view name, double value) {

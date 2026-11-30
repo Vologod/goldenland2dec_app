@@ -11,9 +11,10 @@ add_executable(gl_script_tests
     test_inventory_mutations.cpp
     test_transfer_natives.cpp
     test_trade_native.cpp
+    test_magic_native.cpp
 )
 target_include_directories(gl_script_tests PRIVATE ${CMAKE_SOURCE_DIR}/third_party)
-target_link_libraries(gl_script_tests PRIVATE gl_script)
+target_link_libraries(gl_script_tests PRIVATE gl_script gl_game)
 gl_enable_warnings(gl_script_tests)
 
 add_test(NAME gl_script_tests COMMAND gl_script_tests)

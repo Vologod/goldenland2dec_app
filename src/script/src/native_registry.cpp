@@ -350,6 +350,17 @@ Value native_play_sound(std::span<const Value> args, NativeServices& services) {
     return std::int32_t{0};
 }
 
+Value native_cast_magic(std::span<const Value> args, NativeServices& services) {
+    if (args.size() < 3 || !is_string(args[0]) || !is_numeric(args[1]) ||
+        !is_numeric(args[2])) {
+        warn_native("script native LE_CastMagic: invalid arguments", services);
+        return std::int32_t{0};
+    }
+    if (services.magic.cast)
+        services.magic.cast(as_string(args[0]), as_int(args[1]), as_int(args[2]));
+    return std::int32_t{0};
+}
+
 std::vector<NativeInfo> make_entries() {
     std::vector<NativeInfo> entries;
     entries.reserve(65);
@@ -368,8 +379,9 @@ std::vector<NativeInfo> make_entries() {
     add(0x1000006, NativeSupport::vm_internal, "handled by ScriptVm", nullptr, 1);
     add(0x1000007, NativeSupport::supported, {}, &native_play_sound, 1);
 
-    for (std::uint32_t id = 0x2000000; id <= 0x2000002; ++id)
-        add(id, NativeSupport::unsupported, "requires world/effect runtime");
+    add(0x2000000, NativeSupport::unsupported, "requires world/effect runtime");
+    add(0x2000001, NativeSupport::unsupported, "requires world/effect runtime");
+    add(0x2000002, NativeSupport::supported, {}, &native_cast_magic, 3);
     for (std::uint32_t id = 0x3000000; id <= 0x3000008; ++id)
         add(id, NativeSupport::unsupported, "requires world/level runtime");
     add(0x4000000, NativeSupport::supported, {}, &native_get_person_parameter, 2);

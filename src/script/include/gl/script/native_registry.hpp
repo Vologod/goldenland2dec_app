@@ -32,6 +32,10 @@ struct InventoryAccess {
     std::function<bool(std::string_view from, std::string_view to)> transfer_all;
 };
 
+struct MagicAccess {
+    std::function<void(std::string_view name, std::int32_t x, std::int32_t y)> cast;
+};
+
 struct NativeServices {
     std::function<void(std::string_view)> console;
     std::function<void(std::string_view)> command;
@@ -51,6 +55,7 @@ struct NativeServices {
     PartyAccess party;
     DoorAccess door;
     GlobalAccess global;
+    MagicAccess magic;
 };
 
 using NativeHandler = Value (*)(std::span<const Value>, NativeServices&);
