@@ -23,6 +23,8 @@ add_executable(gl_game_tests
     test_item_use_real.cpp
     test_level_simulation.cpp
     test_live_save_real.cpp
+    test_magic_view.cpp
+    test_magic_runtime.cpp
     test_location_access.cpp
     test_mask_selection.cpp
     test_msvc_random.cpp
