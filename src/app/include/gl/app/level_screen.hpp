@@ -217,7 +217,8 @@ private:
     gl::game::MagicCatalog magic_catalog_;
     gl::game::MagicRuntime magic_;
     std::map<std::string, gl::render::Texture, std::less<>> magic_textures_;
-    std::set<std::string> magic_failed_sprites_;
+    std::set<std::string> magic_failed_textures_;
+    std::set<std::string> magic_failed_geometry_;
     mutable std::optional<HeroBinding> hero_;
     std::uint64_t simulated_ms_ = 0;
     std::uint64_t last_simulation_ms_ = 0;

@@ -187,7 +187,8 @@ LevelScreen::LevelScreen(LevelScreen&& other) noexcept
       magic_catalog_(std::move(other.magic_catalog_)),
       magic_(std::move(other.magic_)),
       magic_textures_(std::move(other.magic_textures_)),
-      magic_failed_sprites_(std::move(other.magic_failed_sprites_)),
+      magic_failed_textures_(std::move(other.magic_failed_textures_)),
+      magic_failed_geometry_(std::move(other.magic_failed_geometry_)),
       simulated_ms_(other.simulated_ms_),
       last_simulation_ms_(other.last_simulation_ms_),
       camera_(other.camera_),
@@ -986,12 +987,12 @@ void LevelScreen::draw_magic(SDL_Renderer* renderer, std::uint64_t now_ms, int l
         for (const gl::game::MagicDraw& draw :
              gl::game::magic_draws(*active.def, active.x, active.y, elapsed)) {
             if (draw.layer != layer) continue;
-            if (magic_failed_sprites_.contains(draw.sprite)) continue;
+            if (magic_failed_textures_.contains(draw.sprite)) continue;
             auto found = magic_textures_.find(draw.sprite);
             if (found == magic_textures_.end()) {
                 auto loaded = load_magic_texture(draw.sprite);
                 if (!loaded) {
-                    magic_failed_sprites_.insert(draw.sprite);
+                    magic_failed_textures_.insert(draw.sprite);
                     gl::log(gl::LogLevel::warning,
                             "magic '" + draw.sprite + "': " + loaded.error().message);
                     continue;
@@ -1000,28 +1001,40 @@ void LevelScreen::draw_magic(SDL_Renderer* renderer, std::uint64_t now_ms, int l
             }
             const gl::render::Texture& texture = found->second;
             const std::uint32_t sheet_frames = draw.record->frame_count;
+            const std::string geometry_key =
+                draw.sprite + "@" + std::to_string(sheet_frames) + "x" +
+                std::to_string(texture.height());
+            const bool geometry_seen = magic_failed_geometry_.contains(geometry_key);
             if (sheet_frames < 2) {
-                magic_failed_sprites_.insert(draw.sprite);
-                gl::log(gl::LogLevel::warning,
-                        "magic '" + draw.sprite + "': frame_count " +
-                            std::to_string(sheet_frames) + " < 2");
+                if (!geometry_seen) {
+                    magic_failed_geometry_.insert(geometry_key);
+                    gl::log(gl::LogLevel::warning,
+                            "magic '" + draw.sprite + "': frame_count " +
+                                std::to_string(sheet_frames) + " < 2");
+                }
                 continue;
             }
             const int frame_height = texture.height() / static_cast<int>(sheet_frames);
             if (frame_height <= 0) {
-                magic_failed_sprites_.insert(draw.sprite);
-                gl::log(gl::LogLevel::warning,
-                        "magic '" + draw.sprite + "': texture height " +
-                            std::to_string(texture.height()) + " gives no frame for " +
-                            std::to_string(sheet_frames) + " frames");
+                if (!geometry_seen) {
+                    magic_failed_geometry_.insert(geometry_key);
+                    gl::log(gl::LogLevel::warning,
+                            "magic '" + draw.sprite + "': texture height " +
+                                std::to_string(texture.height()) +
+                                " gives no frame for " +
+                                std::to_string(sheet_frames) + " frames");
+                }
                 continue;
             }
             if (texture.height() % static_cast<int>(sheet_frames) != 0) {
-                magic_failed_sprites_.insert(draw.sprite);
-                gl::log(gl::LogLevel::warning,
-                        "magic '" + draw.sprite + "': texture height " +
-                            std::to_string(texture.height()) + " not divisible by " +
-                            std::to_string(sheet_frames));
+                if (!geometry_seen) {
+                    magic_failed_geometry_.insert(geometry_key);
+                    gl::log(gl::LogLevel::warning,
+                            "magic '" + draw.sprite + "': texture height " +
+                                std::to_string(texture.height()) +
+                                " not divisible by " +
+                                std::to_string(sheet_frames));
+                }
                 continue;
             }
             const int frame_index = std::clamp(static_cast<int>(draw.frame), 1,
