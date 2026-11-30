@@ -56,7 +56,7 @@
 
 **P4d (hero equipment/render) — accepted:** HAD/IAD/SEQ-парсеры, engine-композитор (`FUN_0042279C`), `HeroVisual`, hero-рендер в `LevelScreen`/`glview`/`glgame`; golden slot0 idle совпал, shadow draw-origin по live. Экипировка из save — P5a. Детали — `docs/research/p4d-hero-wear.md`, `STATUS.md`.
 
-**P5g (visual `LE_CastMagic`) — design approved 2026-11-27:** 7 скриптовых вызовов `vis_light/gods/elementals/dark`; общий MDF-парсер (97/97), `MagicCatalog`/`MagicRuntime`, native `0x2000002` supported (39/65), back/front CSX-рендер в `LevelScreen`; реализация не начата. Research — `docs/research/p5g-visual-cast-magic.md`, spec — `docs/specs/2026-11-27-p5g-visual-cast-magic-design.md`, **D-118**.
+**P5g (visual `LE_CastMagic`) — done 2026-11-30 (automated green, manual gate open):** 7 скриптовых вызовов `vis_light/gods/elementals/dark`; общий MDF-парсер (97/97), `MagicCatalog` с caller-supplied `Loader`, `MagicRuntime`, native `0x2000002` supported (39/65), back/front CSX-рендер в `LevelScreen`, `glgame --cast-magic`; full `ctest` 21/21 (1852.84 s). Research — `docs/research/p5g-visual-cast-magic.md`, spec — `docs/specs/2026-11-27-p5g-visual-cast-magic-design.md`, plan — `docs/plans/2026-11-27-p5g-visual-cast-magic.md`, **D-118**.
 
 **Phase 1b2b2f (per-person pre-loot RNG) — done 2026-11-11:** общий NPC RNG-поток теперь включает weapon + spawn init в SEF-порядке после loot каждой персоны (`game::consume_person_init_rng`): `FUN_1401d99c` (`coin(0.5)` по `weapon`-блоку) и `FUN_14021bc8` (`range(3000,10000)`); live `l1_1` oracle 0/N (items 22/22, mods 14/14), D-064.
 

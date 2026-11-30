@@ -1,8 +1,8 @@
 # STATUS
 
-Обновлено: 2026-11-27
+Обновлено: 2026-11-30
 
-## P5g — Visual LE_CastMagic (design approved 2026-11-27)
+## P5g — Visual LE_CastMagic (done 2026-11-30)
 
 - **Задача:** `LE_CastMagic` (`0x2000002`): 7 скриптовых вызовов
   `("vis_light|gods|elementals|dark", x, y)` спавнят EF_MAGIC и рисуют
@@ -30,8 +30,22 @@
   якорность (bottom-center vs center); порядок относительно масок/HUD;
   поведение в `zombie_time` после `timeline`; не-`vis_*`/блоки 0/1/4.
   Все приняты как в D-118 и проверяются manual-гейтом.
-- **Статус:** design approved + plan written 2026-11-27; реализация
-  **не начата**; следующий шаг — исполнение плана (Tasks 1–6).
+- **Уточнение (2026-11-30):** `offset_y` в research §4 исправлен по байтам
+  и дизассемблеру: `vis_light` −10, `vis_gods` −26, `vis_elementals` −14,
+  `vis_dark` b2 −40, `dark_f_effect` −95, `dark_f` −40.
+- **Проверка (2026-11-30, HEAD `345f3f9`, полный `ctest` на дереве
+  `96018ad` + Task 6 docs):** focused: `gl_assets_tests` 4/4 (29),
+  `gl_assets_real_tests` 2/2 (1181, 97/97), `gl_game_tests` 12/12 (55),
+  `gl_script_tests` 6/6 (21, 39/65), `gl_script_real_tests` 1/1 (59, 7
+  вызовов), `glgame_screenshot_tests` 1/1 (11, changed=6926).
+  Полный `ctest` с `GL_GAME_DIR` → **21/21 passed**, 0 failed,
+  `Total Test time (real) = 1852.84 sec`.
+- **Статус:** done (automated green); закоммичено (Tasks 1–5:
+  `02b0dfb`, `eec1a0c`+`31e8511`, `588725a`, `807add6`+`2e96dc6`+`96018ad`,
+  `345f3f9`). **Manual gate open (пользователь):** `--cast-magic` для 4
+  `vis_*` и 5 диалоговых сцен — back/front, положение, размер,
+  прозрачность, длительность. `glgame --level l1_1 --cast-magic vis_light
+  160 240 --screenshot ...`.
 
 ## P5f — Weapon/shield sets A/B (done 2026-11-27)
 
