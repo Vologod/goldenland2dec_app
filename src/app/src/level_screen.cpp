@@ -187,6 +187,7 @@ LevelScreen::LevelScreen(LevelScreen&& other) noexcept
       magic_catalog_(std::move(other.magic_catalog_)),
       magic_(std::move(other.magic_)),
       magic_textures_(std::move(other.magic_textures_)),
+      magic_failed_sprites_(std::move(other.magic_failed_sprites_)),
       simulated_ms_(other.simulated_ms_),
       last_simulation_ms_(other.last_simulation_ms_),
       camera_(other.camera_),
@@ -217,6 +218,9 @@ Result<void> LevelScreen::cast_magic(std::string_view name, std::int32_t x,
                                      std::int32_t y, std::uint64_t now_ms) {
     if (vfs_ == nullptr || renderer_ == nullptr)
         return Error{ErrorCode::io, "level screen is not ready"};
+    auto def = magic_catalog_.load(name);
+    if (!def) return def.error();
+    validate_magic_records(name, *def.value());
     return magic_.spawn(name, x, y, now_ms);
 }
 
@@ -237,6 +241,31 @@ Result<gl::render::Texture> LevelScreen::load_magic_texture(std::string_view spr
     auto image = gl::assets::decode_image(data.value());
     if (!image) return image.error();
     return gl::render::Texture::from_image(renderer_, image.value());
+}
+
+void LevelScreen::validate_magic_records(std::string_view name,
+                                         const gl::assets::MdfFile& def) const {
+    for (int layer : {2, 3}) {
+        for (const gl::assets::MdfRecord& record :
+             def.blocks[static_cast<std::size_t>(layer)]) {
+            if (record.sprite.empty()) continue;
+            std::string reason;
+            if (record.keys.size() < 2) {
+                reason = "needs at least 2 keys";
+            } else if (record.frame_count < 2) {
+                reason = "frame_count " + std::to_string(record.frame_count) + " < 2";
+            } else if (record.keys[1].word(0x24) == 0) {
+                reason = "play_frames is zero";
+            } else if (!(record.keys[0].f32(0x04) > 0.0f)) {
+                reason = "delay is not positive";
+            }
+            if (!reason.empty()) {
+                gl::log(gl::LogLevel::warning,
+                        "magic '" + std::string(name) + "' sprite '" + record.sprite +
+                            "': " + reason);
+            }
+        }
+    }
 }
 
 float LevelScreen::world_width() const { return static_cast<float>(level_.width); }
@@ -957,10 +986,12 @@ void LevelScreen::draw_magic(SDL_Renderer* renderer, std::uint64_t now_ms, int l
         for (const gl::game::MagicDraw& draw :
              gl::game::magic_draws(*active.def, active.x, active.y, elapsed)) {
             if (draw.layer != layer) continue;
+            if (magic_failed_sprites_.contains(draw.sprite)) continue;
             auto found = magic_textures_.find(draw.sprite);
             if (found == magic_textures_.end()) {
                 auto loaded = load_magic_texture(draw.sprite);
                 if (!loaded) {
+                    magic_failed_sprites_.insert(draw.sprite);
                     gl::log(gl::LogLevel::warning,
                             "magic '" + draw.sprite + "': " + loaded.error().message);
                     continue;
@@ -969,10 +1000,30 @@ void LevelScreen::draw_magic(SDL_Renderer* renderer, std::uint64_t now_ms, int l
             }
             const gl::render::Texture& texture = found->second;
             const std::uint32_t sheet_frames = draw.record->frame_count;
-            if (sheet_frames < 2) continue;
+            if (sheet_frames < 2) {
+                magic_failed_sprites_.insert(draw.sprite);
+                gl::log(gl::LogLevel::warning,
+                        "magic '" + draw.sprite + "': frame_count " +
+                            std::to_string(sheet_frames) + " < 2");
+                continue;
+            }
             const int frame_height = texture.height() / static_cast<int>(sheet_frames);
-            if (frame_height <= 0) continue;
-            if (texture.height() % static_cast<int>(sheet_frames) != 0) continue;
+            if (frame_height <= 0) {
+                magic_failed_sprites_.insert(draw.sprite);
+                gl::log(gl::LogLevel::warning,
+                        "magic '" + draw.sprite + "': texture height " +
+                            std::to_string(texture.height()) + " gives no frame for " +
+                            std::to_string(sheet_frames) + " frames");
+                continue;
+            }
+            if (texture.height() % static_cast<int>(sheet_frames) != 0) {
+                magic_failed_sprites_.insert(draw.sprite);
+                gl::log(gl::LogLevel::warning,
+                        "magic '" + draw.sprite + "': texture height " +
+                            std::to_string(texture.height()) + " not divisible by " +
+                            std::to_string(sheet_frames));
+                continue;
+            }
             const int frame_index = std::clamp(static_cast<int>(draw.frame), 1,
                                                static_cast<int>(sheet_frames) - 1);
             const SDL_Rect source{0, frame_height * frame_index, texture.width(),

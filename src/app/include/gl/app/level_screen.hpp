@@ -20,6 +20,7 @@
 #include <functional>
 #include <map>
 #include <optional>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -191,6 +192,8 @@ private:
     void draw_rect_masks(SDL_Renderer* renderer, float person_y, float world_x,
                          float world_y, float world_w, float world_h) const;
     gl::Result<gl::render::Texture> load_magic_texture(std::string_view sprite) const;
+    void validate_magic_records(std::string_view name,
+                                const gl::assets::MdfFile& def) const;
     void draw_magic(SDL_Renderer* renderer, std::uint64_t now_ms, int layer);
     void draw_debug_overlay(SDL_Renderer* renderer, int screen_w, int screen_h,
                             std::uint64_t elapsed_ms) const;
@@ -214,6 +217,7 @@ private:
     gl::game::MagicCatalog magic_catalog_;
     gl::game::MagicRuntime magic_;
     std::map<std::string, gl::render::Texture, std::less<>> magic_textures_;
+    std::set<std::string> magic_failed_sprites_;
     mutable std::optional<HeroBinding> hero_;
     std::uint64_t simulated_ms_ = 0;
     std::uint64_t last_simulation_ms_ = 0;
