@@ -3,10 +3,12 @@
 #include "gl/app/mask_render.hpp"
 #include "gl/app/person_render.hpp"
 
+#include <gl/assets/cp1251.hpp>
 #include <gl/assets/csx.hpp>
 #include <gl/assets/image.hpp>
 #include <gl/assets/log.hpp>
 #include <gl/assets/pad.hpp>
+#include <gl/game/magic_view.hpp>
 #include <gl/game/mask_selection.hpp>
 #include <gl/game/msvc_random.hpp>
 #include <gl/game/person_movement.hpp>
@@ -182,6 +184,9 @@ LevelScreen::LevelScreen(LevelScreen&& other) noexcept
       person_order_(std::move(other.person_order_)),
       simulation_(std::move(other.simulation_)),
       doors_(std::move(other.doors_)),
+      magic_catalog_(std::move(other.magic_catalog_)),
+      magic_(std::move(other.magic_)),
+      magic_textures_(std::move(other.magic_textures_)),
       simulated_ms_(other.simulated_ms_),
       last_simulation_ms_(other.last_simulation_ms_),
       camera_(other.camera_),
@@ -192,6 +197,7 @@ LevelScreen::LevelScreen(LevelScreen&& other) noexcept
         hero_.emplace(level_, &simulation_);
         hero_->controller.spawn_at_first_entrance();
     }
+    magic_.set_catalog(&magic_catalog_);
 }
 
 bool LevelScreen::set_door_state(std::string_view name, std::int32_t state) {
@@ -205,6 +211,32 @@ bool LevelScreen::set_door_state(std::string_view name, std::int32_t state) {
     }
     simulation_.refresh_walk_grid(level_.walkable);
     return true;
+}
+
+Result<void> LevelScreen::cast_magic(std::string_view name, std::int32_t x,
+                                     std::int32_t y, std::uint64_t now_ms) {
+    if (vfs_ == nullptr || renderer_ == nullptr)
+        return Error{ErrorCode::io, "level screen is not ready"};
+    return magic_.spawn(name, x, y, now_ms);
+}
+
+Result<gl::render::Texture> LevelScreen::load_magic_texture(std::string_view sprite) const {
+    if (vfs_ == nullptr || renderer_ == nullptr)
+        return Error{ErrorCode::io, "level screen is not ready"};
+    const std::string path =
+        "magic/bitmap/" + gl::assets::normalize_virtual_path(sprite);
+    auto data = vfs_->read(path);
+    if (!data) return data.error();
+    if (path.size() > 4 && path.substr(path.size() - 4) == ".csx") {
+        auto csx = gl::assets::decode_csx(data.value());
+        if (!csx) return csx.error();
+        const gl::assets::Image image{csx.value().width, csx.value().height,
+                                      std::move(csx.value().rgba)};
+        return gl::render::Texture::from_image(renderer_, image);
+    }
+    auto image = gl::assets::decode_image(data.value());
+    if (!image) return image.error();
+    return gl::render::Texture::from_image(renderer_, image.value());
 }
 
 float LevelScreen::world_width() const { return static_cast<float>(level_.width); }
@@ -237,6 +269,14 @@ Result<LevelScreen> LevelScreen::load(SDL_Renderer* renderer, gl::assets::GameVf
     LevelScreen screen(std::move(level.value()), std::move(background.value()));
     screen.renderer_ = renderer;
     screen.vfs_ = &vfs;
+    const gl::assets::GameVfs* vfs_ptr = &vfs;
+    screen.magic_catalog_ = gl::game::MagicCatalog([vfs_ptr](std::string_view name) {
+        std::string path = "magic/";
+        path += name;
+        path += ".mdf";
+        return vfs_ptr->read(gl::assets::normalize_virtual_path(path));
+    });
+    screen.magic_.set_catalog(&screen.magic_catalog_);
     screen.doors_.reset(screen.level_.doors);
 
     screen.statics_.reserve(screen.level_.statics.size());
@@ -517,6 +557,9 @@ void LevelScreen::render(SDL_Renderer* renderer, const LevelScreenOptions& optio
                                  static_cast<float>(animation.y), screen_w_, screen_h_);
     }
 
+    magic_.update(elapsed_ms);
+    draw_magic(renderer, elapsed_ms, 2);
+
     if (options.draw_persons && !persons_.empty()) {
         advance_simulation(elapsed_ms);
     } else {
@@ -560,6 +603,8 @@ void LevelScreen::render(SDL_Renderer* renderer, const LevelScreenOptions& optio
         if (options.draw_persons || options.draw_hero_wear) draw_pass(PersonPass::shadow);
         draw_pass(PersonPass::body);
     }
+
+    draw_magic(renderer, elapsed_ms, 3);
 
     if (options.walkable_overlay) {
         draw_walkable_overlay(renderer);
@@ -902,6 +947,48 @@ void LevelScreen::draw_hero_wear(SDL_Renderer* renderer, std::uint64_t elapsed_m
                     hero.y - static_cast<float>(header.anchor_y),
                     static_cast<float>(header.frame_width),
                     static_cast<float>(header.frame_height));
+}
+
+void LevelScreen::draw_magic(SDL_Renderer* renderer, std::uint64_t now_ms, int layer) {
+    for (const gl::game::ActiveMagic& active : magic_.active()) {
+        if (active.def == nullptr) continue;
+        const std::uint64_t elapsed =
+            now_ms >= active.start_ms ? now_ms - active.start_ms : 0;
+        for (const gl::game::MagicDraw& draw :
+             gl::game::magic_draws(*active.def, active.x, active.y, elapsed)) {
+            if (draw.layer != layer) continue;
+            auto found = magic_textures_.find(draw.sprite);
+            if (found == magic_textures_.end()) {
+                auto loaded = load_magic_texture(draw.sprite);
+                if (!loaded) {
+                    gl::log(gl::LogLevel::warning,
+                            "magic '" + draw.sprite + "': " + loaded.error().message);
+                    continue;
+                }
+                found = magic_textures_.emplace(draw.sprite, std::move(loaded.value())).first;
+            }
+            const gl::render::Texture& texture = found->second;
+            const std::uint32_t sheet_frames = draw.record->frame_count;
+            if (sheet_frames < 2) continue;
+            const int frame_height = texture.height() / static_cast<int>(sheet_frames);
+            if (frame_height <= 0) continue;
+            if (texture.height() % static_cast<int>(sheet_frames) != 0) continue;
+            const int frame_index = std::clamp(static_cast<int>(draw.frame), 1,
+                                               static_cast<int>(sheet_frames) - 1);
+            const SDL_Rect source{0, frame_height * frame_index, texture.width(),
+                                  frame_height};
+            const float width = static_cast<float>(texture.width());
+            const float height = static_cast<float>(frame_height);
+            const SDL_FRect destination = gl::render::to_screen(
+                camera_, static_cast<float>(draw.world_x) - width * 0.5f,
+                static_cast<float>(draw.world_y) - height, width, height);
+            if (!rect_visible(destination, screen_w_, screen_h_)) continue;
+            SDL_SetTextureBlendMode(texture.get(), SDL_BLENDMODE_BLEND);
+            SDL_SetTextureAlphaMod(texture.get(), draw.opacity);
+            SDL_RenderCopyF(renderer, texture.get(), &source, &destination);
+            SDL_SetTextureAlphaMod(texture.get(), 255);
+        }
+    }
 }
 
 void LevelScreen::draw_debug_overlay(SDL_Renderer* renderer, int screen_w, int screen_h,

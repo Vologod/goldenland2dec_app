@@ -10,6 +10,8 @@
 #include <gl/game/hero_wear.hpp>
 #include <gl/game/level.hpp>
 #include <gl/game/level_simulation.hpp>
+#include <gl/game/magic_runtime.hpp>
+#include <gl/game/magic_view.hpp>
 #include <gl/game/pathfinder.hpp>
 #include <gl/render/camera.hpp>
 #include <gl/render/texture.hpp>
@@ -19,6 +21,7 @@
 #include <map>
 #include <optional>
 #include <span>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -112,6 +115,8 @@ public:
     const gl::game::Level& level() const { return level_; }
     gl::game::LevelSimulation& simulation() { return simulation_; }
     bool set_door_state(std::string_view name, std::int32_t state);
+    gl::Result<void> cast_magic(std::string_view name, std::int32_t x, std::int32_t y,
+                                std::uint64_t now_ms);
 
     ClickTarget click_target(int sx, int sy) const;
     std::optional<std::size_t> person_at_screen(int sx, int sy) const;
@@ -185,6 +190,8 @@ private:
                         PersonPass pass) const;
     void draw_rect_masks(SDL_Renderer* renderer, float person_y, float world_x,
                          float world_y, float world_w, float world_h) const;
+    gl::Result<gl::render::Texture> load_magic_texture(std::string_view sprite) const;
+    void draw_magic(SDL_Renderer* renderer, std::uint64_t now_ms, int layer);
     void draw_debug_overlay(SDL_Renderer* renderer, int screen_w, int screen_h,
                             std::uint64_t elapsed_ms) const;
     void draw_walkable_overlay(SDL_Renderer* renderer) const;
@@ -204,6 +211,9 @@ private:
     std::vector<std::size_t> person_order_;
     gl::game::LevelSimulation simulation_;
     gl::game::DoorRuntime doors_;
+    gl::game::MagicCatalog magic_catalog_;
+    gl::game::MagicRuntime magic_;
+    std::map<std::string, gl::render::Texture, std::less<>> magic_textures_;
     mutable std::optional<HeroBinding> hero_;
     std::uint64_t simulated_ms_ = 0;
     std::uint64_t last_simulation_ms_ = 0;
