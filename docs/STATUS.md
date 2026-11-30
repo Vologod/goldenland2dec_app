@@ -33,21 +33,30 @@
 - **Уточнение (2026-11-30):** `offset_y` в research §4 исправлен по байтам
   и дизассемблеру: `vis_light` −10, `vis_gods` −26, `vis_elementals` −14,
   `vis_dark` b2 −40, `dark_f_effect` −95, `dark_f` −40.
-- **Проверка (2026-11-30, HEAD `345f3f9`, полный `ctest` на дереве
-  `96018ad` + Task 6 docs):** focused: `gl_assets_tests` 4/4 (29),
-  `gl_assets_real_tests` 2/2 (1181, 97/97), `gl_game_tests` 12/12 (55),
-  `gl_script_tests` 6/6 (21, 39/65), `gl_script_real_tests` 1/1 (59, 7
-  вызовов), `glgame_screenshot_tests` 1/1 (11, changed=6926).
-  Полный `ctest` с `GL_GAME_DIR` → **21/21 passed**, 0 failed,
-  `Total Test time (real) = 1852.84 sec`.
+- **Проверка (2026-11-30, финальный HEAD `7e77476`):** focused:
+  `gl_assets_tests` 4/4 (29), `gl_assets_real_tests` 2/2 (1181, 97/97),
+  `gl_game_tests` 12/12 (55), `gl_script_tests` 6/6 (21, 39/65),
+  `gl_script_real_tests` 1/1 (59, 7 вызовов),
+  `glgame_screenshot_tests` 1/1 (11, changed=6926).
+  Полный `ctest` с `GL_GAME_DIR` после final fix → **21/21 passed**,
+  0 failed, `Total Test time (real) = 1694.59 sec`.
+- **Финал:** единые часы магии (`LevelScreen::magic_clock_ms_`, render
+  clock) вместо `simulation().time_ms()` — убирает латентный рассинхрон
+  при `--no-persons`/пустом уровне (`7e77476`).
 - **Статус:** done (automated green); закоммичено (Tasks 1–5:
   `02b0dfb`, `eec1a0c`+`31e8511`, `588725a`, `807add6`+`2e96dc6`+`96018ad`,
-  `345f3f9`). **Manual gate open (пользователь):** `--cast-magic` для 4
-  `vis_*` и 5 диалоговых сцен — back/front, положение, размер,
-  прозрачность, длительность. Анимацию во времени судить двумя способами:
-  интерактивно `glgame --level l1_1 --cast-magic vis_light 160 240`
-  (эффект анимируется в цикле) либо несколькими скриншотами с разными
-  `--sim-ms` (одиночный скриншот — только кадр 1).
+  `345f3f9`; финал `188002b`, `7e77476`). **Manual gate open
+  (пользователь):** `--cast-magic` для 4 `vis_*` и 5 диалоговых сцен —
+  back/front, положение, размер, прозрачность, длительность. Анимацию во
+  времени судить двумя способами: интерактивно `glgame --level l1_1
+  --cast-magic vis_light 160 240` (эффект анимируется в цикле) либо
+  несколькими скриншотами с разными `--sim-ms` (одиночный скриншот —
+  только кадр 1).
+- **Residual (deferred minors):** `MagicCatalog::clear()` небезопасен при
+  живом `MagicRuntime`; нет дискриминирующего теста для двух часов
+  (проверено инспекцией); `--cast-magic` без уровня не повторяется;
+  имя магии не валидируется на `..`/`/`; `geometry_key` аллоцируется
+  каждый кадр; двойной warning `frame_count<2`.
 
 ## P5f — Weapon/shield sets A/B (done 2026-11-27)
 
