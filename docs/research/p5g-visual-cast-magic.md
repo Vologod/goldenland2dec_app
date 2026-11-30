@@ -114,15 +114,15 @@
 
 | magic | timeline | блоки (count) | записи |
 |---|---|---|---|
-| `vis_light` | 1000 | `[0,0,1,1,0]` | b2 `visualization\light_b.csx` 150×1568, f8=14, dur 1000, off 0/0, delay 76.923, f14=128, keys 13 |
+| `vis_light` | 1000 | `[0,0,1,1,0]` | b2 `visualization\light_b.csx` 150×1568, f8=14, dur 1000, off 0/−10, delay 76.923, f14=128, keys 13 |
 | | | | b3 `visualization\light_f.csx` — то же |
-| `vis_gods` | 900 | `[0,0,1,1,0]` | b2 `gods_b.csx` 150×3270, f8=15, dur 900, off 0/0, delay 64.2857, f14=128, keys 14 |
+| `vis_gods` | 900 | `[0,0,1,1,0]` | b2 `gods_b.csx` 150×3270, f8=15, dur 900, off 0/−26, delay 64.2857, f14=128, keys 14 |
 | | | | b3 `gods_f.csx` — то же |
 | `vis_elementals` | 910 | `[0,0,1,1,0]` | b2 `elementals_b.csx` 240×3600, f8=15, dur 910, off −8/−14, delay 65.0, f14=128, keys 14 |
 | | | | b3 `elementals_f.csx` — то же |
-| `vis_dark` | 1150 | `[0,0,1,2,0]` | b2 `dark_b.csx` 150×3600, f8=15, dur 900, off 0/0, delay 64.2857, f14=128, keys 14 |
-| | | | b3 rec0 `dark_f_effect.csx` 320×4320, f8=18, dur 1150, off −12/−55, delay 50.0, f14=256, keys 17 |
-| | | | b3 rec1 `dark_f.csx` 150×3600, f8=15, dur 900, off 0/0, delay 64.2857, f14=128, keys 14 |
+| `vis_dark` | 1150 | `[0,0,1,2,0]` | b2 `dark_b.csx` 150×3600, f8=15, dur 900, off 0/−40, delay 64.2857, f14=128, keys 14 |
+| | | | b3 rec0 `dark_f_effect.csx` 320×4320, f8=18, dur 1150, off −12/−95, delay 50.0, f14=256, keys 17 |
+| | | | b3 rec1 `dark_f.csx` 150×3600, f8=15, dur 900, off 0/−40, delay 64.2857, f14=128, keys 14 |
 
 `scripts/magic.scr` (текстовый, извлечён `glpak extract`) для этих
 записей: `time_apply` 800/700/800/800, `enclosed_space 1`,

@@ -535,7 +535,7 @@ TEST_CASE("mdf real: vis records match the extracted format" *
     CHECK(back->frame_count == 14);
     CHECK(back->duration_ms == 1000);
     CHECK(back->offset_x == 0);
-    CHECK(back->offset_y == 0);
+    CHECK(back->offset_y == -10);
     REQUIRE(back->keys.size() == 2);
     CHECK(back->keys[0].f32(0x04) == doctest::Approx(76.92308f));
     CHECK(back->keys[0].word(0x14) == 128);
@@ -549,7 +549,7 @@ TEST_CASE("mdf real: vis records match the extracted format" *
     CHECK(effect->frame_count == 18);
     CHECK(effect->duration_ms == 1150);
     CHECK(effect->offset_x == -12);
-    CHECK(effect->offset_y == -55);
+    CHECK(effect->offset_y == -95);
     CHECK(effect->keys[0].f32(0x04) == doctest::Approx(50.0f));
     CHECK(effect->keys[0].word(0x14) == 256);
 }
