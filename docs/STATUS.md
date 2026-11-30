@@ -2,6 +2,37 @@
 
 Обновлено: 2026-11-27
 
+## P5g — Visual LE_CastMagic (design approved 2026-11-27)
+
+- **Задача:** `LE_CastMagic` (`0x2000002`): 7 скриптовых вызовов
+  `("vis_light|gods|elementals|dark", x, y)` спавнят EF_MAGIC и рисуют
+  back/front CSX по оригинальному таймингу; общий парсер `.mdf` (97/97).
+- **Research/spec/plan:** `docs/research/p5g-visual-cast-magic.md`,
+  `docs/specs/2026-11-27-p5g-visual-cast-magic-design.md`,
+  `docs/plans/2026-11-27-p5g-visual-cast-magic.md`; **D-118**.
+- **Извлечено:** MDF (`GoldenLand.exe` `0x28928`/`0x2841C`/`0x296DC`):
+  `"MDF "` + timeline + 5 блоков ×{count, record 0x304} + трейлер `1`;
+  record = 7×u32 + startsprite + commonsprite + keys×10×u32; 97/97.
+  Блок 2 = back, блок 3 = front; `record+0x08` = кадров в листе,
+  `+0x18` = длительность, `+0x00/+0x04` = x/y оффсет; `key[0]+0x04` =
+  задержка кадра, `key[1]+0x24` = играемых кадров (= лист−1, кадр 0
+  пустой), `key[0]+0x14` = 128/256 (opacity, D-118). EF_MAGIC: тип 4,
+  `Server.dll` `0x34228`/`0x34064`/`0x22848`; lifetime = MDF timeline,
+  затем `zombie_time` 3000 (`DAT_1407fa98+0x8C`); в сейв не пишется.
+- **Дизайн:** `assets::parse_mdf`; `game::MagicCatalog`/`MagicRuntime`;
+  `NativeServices::magic.cast`; native `0x2000002` supported (39/65);
+  `LevelScreen::cast_magic` (block2 до персон, block3 после, вне масок,
+  bottom-center, CSX sub-rect кадры); `glgame --cast-magic`.
+- **Критерии приёмки:** MDF real 97/97; runtime lifetime; native/VM E2E;
+  real 5 диалогов (7 вызовов); screenshots 4 `vis_*`; полный `ctest`
+  с `GL_GAME_DIR`; manual visual gate (пользователь).
+- **Open Questions (P5g):** `key[0]+0x14` opacity vs render mode;
+  якорность (bottom-center vs center); порядок относительно масок/HUD;
+  поведение в `zombie_time` после `timeline`; не-`vis_*`/блоки 0/1/4.
+  Все приняты как в D-118 и проверяются manual-гейтом.
+- **Статус:** design approved + plan written 2026-11-27; реализация
+  **не начата**; следующий шаг — исполнение плана (Tasks 1–6).
+
 ## P5f — Weapon/shield sets A/B (done 2026-11-27)
 
 - **Задача:** runtime-набор A/B (`local_player+0x6E4`): Z (`vk_weapon_toggle`)
