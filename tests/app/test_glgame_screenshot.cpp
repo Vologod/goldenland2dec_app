@@ -2754,6 +2754,48 @@ TEST_CASE("glgame console game_save writes a slot") {
     CHECK(list_output.find("slot2\t") != std::string::npos);
 }
 
+TEST_CASE("glgame --cast-magic renders the visual magic effect") {
+    const char* game_dir = std::getenv("GL_GAME_DIR");
+    REQUIRE(game_dir != nullptr);
+
+    TempDir temp;
+    const fs::path config = write_test_config(temp.path, true);
+    const fs::path baseline_png = temp.path / "baseline.png";
+    const fs::path cast_png = temp.path / "cast.png";
+
+    const std::vector<std::string> common = {"--level",       "l1_1",
+                                             "--no-persons",  "--camera-x",
+                                             "0",             "--camera-y",
+                                             "0",             "--sim-ms",
+                                             "300"};
+    std::vector<std::string> baseline_args = common;
+    const int baseline_code =
+        run_glgame(screenshot_arguments(game_dir, config, baseline_png, baseline_args));
+    REQUIRE(fs::exists(baseline_png));
+    CHECK(baseline_code == 0);
+
+    std::vector<std::string> cast_args = common;
+    cast_args.insert(cast_args.end(),
+                     {"--cast-magic", "vis_light", "160", "240"});
+    const int cast_code =
+        run_glgame(screenshot_arguments(game_dir, config, cast_png, cast_args));
+    REQUIRE(fs::exists(cast_png));
+    CHECK(cast_code == 0);
+
+    int base_w = 0, base_h = 0, cast_w = 0, cast_h = 0;
+    const auto base = read_png(baseline_png, base_w, base_h);
+    const auto cast = read_png(cast_png, cast_w, cast_h);
+    REQUIRE(base.size() == cast.size());
+    std::size_t changed = 0;
+    for (std::size_t i = 0; i + 3 < base.size(); i += 4) {
+        if (base[i] != cast[i] || base[i + 1] != cast[i + 1] ||
+            base[i + 2] != cast[i + 2])
+            ++changed;
+    }
+    CAPTURE(changed);
+    CHECK(changed > 500);
+}
+
 TEST_CASE("glgame --write-save-slot without a loaded save fails") {
     const char* game_dir = std::getenv("GL_GAME_DIR");
     REQUIRE(game_dir != nullptr);

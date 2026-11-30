@@ -157,6 +157,10 @@ struct Options {
     std::optional<std::uint64_t> seed;
     std::string dialog;
     bool has_dialog = false;
+    std::string cast_magic;
+    bool has_cast_magic = false;
+    int cast_x = 0;
+    int cast_y = 0;
     int click_npc = 0;
     bool has_click_npc = false;
     int click_world_x = 0;
@@ -217,6 +221,7 @@ void print_usage() {
         "  --write-save-slot <n>  Write the loaded snapshot to <save-dir>/slot<n>.sav\n"
         "  --save-title <text>    Title stored in the written save (default: Quick save)\n"
         "  --screenshot <png>   Render the current state, save PNG and exit\n"
+        "  --cast-magic <name> <x> <y> Spawn a visual magic effect at world (x, y)\n"
         "  --exec \"<command>\"   Run a console command after boot (repeatable)\n"
         "  -h, --help           Show this help and exit\n"
         "\n"
@@ -556,6 +561,18 @@ ParseStatus parse_args(int argc, char** argv, Options& options) {
         } else if (arg == "--save-title") {
             if (!next_value(arg, value)) return ParseStatus::error;
             options.save_title = std::string(value);
+        } else if (arg == "--cast-magic") {
+            if (!next_value(arg, value)) return ParseStatus::error;
+            options.cast_magic = std::string(value);
+            if (!next_value(arg, value) || !parse_int(value, options.cast_x)) {
+                std::fputs("glgame: invalid --cast-magic x\n", stderr);
+                return ParseStatus::error;
+            }
+            if (!next_value(arg, value) || !parse_int(value, options.cast_y)) {
+                std::fputs("glgame: invalid --cast-magic y\n", stderr);
+                return ParseStatus::error;
+            }
+            options.has_cast_magic = true;
         } else if (arg == "--screenshot") {
             if (!next_value(arg, value)) return ParseStatus::error;
             if (value.empty()) {
@@ -866,6 +883,26 @@ class Game {
         if (options_.inventory) open_inventory();
         if (options_.character) open_character();
         if (options_.diary) open_diary();
+
+        if (options_.has_cast_magic) {
+            if (!level_) {
+                gl::log(gl::LogLevel::warning,
+                        "glgame: --cast-magic requires a loaded level");
+            } else {
+                const auto cast = level_->cast_magic(
+                    options_.cast_magic, options_.cast_x, options_.cast_y,
+                    level_->simulation().time_ms());
+                if (!cast) {
+                    gl::log(gl::LogLevel::warning,
+                            "glgame: --cast-magic failed: " + cast.error().message);
+                } else {
+                    gl::log(gl::LogLevel::info,
+                            "glgame: cast " + options_.cast_magic + " at (" +
+                                std::to_string(options_.cast_x) + ", " +
+                                std::to_string(options_.cast_y) + ")");
+                }
+            }
+        }
 
         gl::log(gl::LogLevel::info,
                 "glgame: boot complete, state=" + std::string(state_name(state_.state())) +
@@ -1709,6 +1746,21 @@ class Game {
                           : fallback_rng_.coin(probability);
         };
         context->host.services().trade_panel = [this]() { request_trade_panel(); };
+        context->host.services().magic.cast =
+            [this](std::string_view name, std::int32_t x, std::int32_t y) {
+                if (!level_) {
+                    gl::log(gl::LogLevel::warning,
+                            "script magic '" + std::string(name) + "': no level");
+                    return;
+                }
+                const auto result = level_->cast_magic(name, x, y,
+                                                       level_->simulation().time_ms());
+                if (!result) {
+                    gl::log(gl::LogLevel::warning,
+                            "script magic '" + std::string(name) + "': " +
+                                result.error().message);
+                }
+            };
         context->path = std::string(virtual_path);
         context->speaker = std::string(speaker);
         context->sdb = std::move(sdb.value());
