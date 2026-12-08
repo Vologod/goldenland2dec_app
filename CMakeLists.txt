@@ -62,7 +62,10 @@ add_library(gl_assets STATIC
     src/assets/src/image.cpp
     src/assets/src/stb_impl.cpp
     src/assets/src/decode_wav.cpp
+    src/assets/src/decode_ogg.cpp
+    third_party/stb/stb_vorbis.c
 )
+set_source_files_properties(third_party/stb/stb_vorbis.c PROPERTIES COMPILE_FLAGS "-w")
 target_include_directories(gl_assets PUBLIC src/assets/include)
 target_link_libraries(gl_assets PUBLIC miniz)
 target_include_directories(gl_assets PRIVATE third_party/stb)
