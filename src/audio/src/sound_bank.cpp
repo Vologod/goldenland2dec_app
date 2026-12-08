@@ -2,6 +2,7 @@
 #include "gl/assets/cp1251.hpp"
 #include "gl/assets/log.hpp"
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace gl::audio {
@@ -24,7 +25,8 @@ std::vector<std::string> candidates(const std::string& normalized) {
 }
 } // namespace
 
-SoundBank::SoundBank(Loader loader) : loader_(std::move(loader)) {}
+SoundBank::SoundBank(Loader loader, Decoder decoder)
+    : loader_(std::move(loader)), decoder_(std::move(decoder)) {}
 
 void SoundBank::clear() { cache_.clear(); }
 
@@ -39,9 +41,10 @@ std::shared_ptr<const gl::assets::AudioClip> SoundBank::get(std::string_view nam
         auto bytes = loader_(candidate);
         if (!bytes) continue;
         gl::Result<gl::assets::AudioClip> clip =
-            candidate.substr(candidate.size() - 4) == ".ogg"
-                ? gl::assets::decode_ogg(bytes.value())
-                : gl::assets::decode_wav(bytes.value());
+            decoder_ ? decoder_(candidate, bytes.value())
+                     : (candidate.substr(candidate.size() - 4) == ".ogg"
+                            ? gl::assets::decode_ogg(bytes.value())
+                            : gl::assets::decode_wav(bytes.value()));
         if (!clip) {
             gl::log(gl::LogLevel::warning,
                     "audio: cannot decode '" + candidate + "': " + clip.error().message);
