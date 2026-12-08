@@ -1,6 +1,49 @@
 # STATUS
 
-Обновлено: 2026-11-30
+Обновлено: 2026-12-08
+
+## P8a — Audio core + SFX (in progress 2026-12-08)
+
+- **Задача:** SDL audio device, WAV/OGG декодеры, миксер, SoundBank,
+  проводка `D_PlaySound` (диалоговая озвучка `sounds/dialogs/`),
+  CLI `--no-audio`/`--play-sound`/`--master-volume`.
+- **Spec/plan/research:** `docs/specs/2026-12-08-p8a-audio-core-sfx-design.md`,
+  `docs/plans/2026-12-08-p8a-audio-core-sfx.md`,
+  `docs/research/p8a-audio-core-sfx.md`; **D-119**.
+- **Реализовано (Tasks 1–6):**
+  - `assets`: `AudioClip`, `decode_wav` (RIFF PCM), `decode_ogg`
+    (вендоренный `stb_vorbis`), SDL-free; real WAV+OGG декод.
+  - `audio`: `SoundBank` (caller-supplied `Loader`, резолв имя→клип с
+    перебором расширений, кэш), `Mixer` (SPSC-команды, 32 голоса, gain,
+    линейный ресемпл, сумма с clamp).
+  - `platform`: `AudioDevice` (SDL2 `SDL_OpenAudioDevice`, callback →
+    `Mixer::mix`, move-only).
+  - `tools/glgame`: `init_audio()` в конце `boot()` (пропуск при
+    `--no-audio`/screenshot), члены `mixer_`/`sound_bank_`/`audio_device_`
+    (mixer раньше device — порядок разрушения), замена заглушки
+    `play_sound` на `play_sound_effect(name)`, CLI-флаги,
+    `target_link_libraries(... gl_audio)`.
+- **Критерии приёмки:** unit декодеров/микшера/bank; real WAV+OGG; focused
+  `glgame --help`; полный `ctest` с `GL_GAME_DIR`; manual gate
+  (пользователь).
+- **Проверка (2026-12-08, focused; полный `ctest` — контроллер):**
+  - `cmake --build build` → OK (линковка `glgame.exe`).
+  - `gl_audio_tests.exe` → `14 | 14 passed | 0 failed`, assertions
+    `46/46`, `Status: SUCCESS!`.
+  - `gl_assets_tests.exe` → `292 | 292 passed | 0 failed`, assertions
+    `6732/6732`, `Status: SUCCESS!`.
+  - `gl_assets_real_tests.exe --test-case="*audio real*"` → `2 | 2 passed`,
+    assertions `16/16`, `57 skipped`, `Status: SUCCESS!`.
+  - `glgame.exe --help` → перечисляет `--no-audio`, `--play-sound <path>`,
+    `--master-volume <0..100>`.
+- **Статус:** in progress. Automated focused green; полный `ctest` —
+  контроллер. **Manual gate open (пользователь):** реальный звук
+  (`--play-sound "sounds/sunduk.wav"`, `--play-sound "music/gl06.ogg"`,
+  диалог с `D_PlaySound`) — агент manual pass не подтверждает.
+- **Open Questions (P8a):** клиентский литерал диалога — `sounds\dialogs\%s.wav`,
+  но реальные ассеты — `.ogg`; порт резолвит перебором `.wav`→`.ogg`
+  (см. research §5/§7). Точная кривая громкости DARE, прерывание/приоритет
+  диалогового канала и автоплей по `D_Say` — P8d.
 
 ## P5g — Visual LE_CastMagic (done 2026-11-30)
 

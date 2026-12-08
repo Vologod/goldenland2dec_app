@@ -19,6 +19,8 @@
 #include <gl/assets/sdb.hpp>
 #include <gl/assets/specials.hpp>
 #include <gl/assets/vfs.hpp>
+#include <gl/audio/mixer.hpp>
+#include <gl/audio/sound_bank.hpp>
 #include <gl/core/command.hpp>
 #include <gl/core/config.hpp>
 #include <gl/core/console.hpp>
@@ -45,6 +47,7 @@
 #include <gl/game/weapon_set.hpp>
 #include <gl/game/rginf.hpp>
 #include <gl/game/save_restore.hpp>
+#include <gl/platform/audio_device.hpp>
 #include <gl/platform/sdl_context.hpp>
 #include <gl/render/font.hpp>
 #include <gl/render/text.hpp>
@@ -128,6 +131,9 @@ struct Options {
     fs::path font;
     bool font_set = false;
     bool no_font = false;
+    bool no_audio = false;
+    std::optional<std::string> play_sound;
+    int master_volume = 100;
     bool no_persons = false;
     bool no_specials = false;
     bool hero_outfit_none = false;
@@ -190,6 +196,9 @@ void print_usage() {
         "  --dialog <path.cs>   Open a dialog script screen directly (virtual path)\n"
         "  --font <ttf>         TrueType font for dialog text (default: system font)\n"
         "  --no-font            Force ASCII bitmap text (dev/debug, overrides --font)\n"
+        "  --no-audio           Disable audio output (CI/headless)\n"
+        "  --play-sound <path>  Play one sound at startup (debug)\n"
+        "  --master-volume <0..100>  Set master volume (default 100)\n"
         "  --no-persons         Skip NPC sprites on the level\n"
         "  --no-specials        Disable NPC loot specials (deterministic no-specials mode)\n"
         "  --dump-npc <name>    Headless direct-level test: log generated main/trade items for <name>\n"
@@ -367,6 +376,24 @@ ParseStatus parse_args(int argc, char** argv, Options& options) {
             options.font_set = true;
         } else if (arg == "--no-font") {
             options.no_font = true;
+        } else if (arg == "--no-audio") {
+            options.no_audio = true;
+        } else if (arg == "--play-sound") {
+            if (!next_value(arg, value)) return ParseStatus::error;
+            if (value.empty()) {
+                std::fputs("glgame: --play-sound must not be empty\n", stderr);
+                return ParseStatus::error;
+            }
+            options.play_sound = std::string(value);
+        } else if (arg == "--master-volume") {
+            if (!next_value(arg, value)) return ParseStatus::error;
+            int volume = 0;
+            if (!parse_int(value, volume)) {
+                std::fprintf(stderr, "glgame: invalid --master-volume: %.*s\n",
+                             static_cast<int>(value.size()), value.data());
+                return ParseStatus::error;
+            }
+            options.master_volume = std::clamp(volume, 0, 100);
         } else if (arg == "--no-persons") {
             options.no_persons = true;
         } else if (arg == "--no-specials") {
@@ -909,7 +936,35 @@ class Game {
                     ", commands=" + std::to_string(registry_.commands().size()) +
                     ", archives=" + std::to_string(vfs_.archives().size()) +
                     ", console=" + std::string(console_visible_ ? "1" : "0"));
+        init_audio();
         return 0;
+    }
+
+    void init_audio() {
+        if (options_.no_audio || screenshot_mode_) return;
+        mixer_ = std::make_unique<gl::audio::Mixer>();
+        mixer_->set_master_volume(static_cast<float>(options_.master_volume) / 100.0f);
+        sound_bank_ = std::make_unique<gl::audio::SoundBank>(
+            [this](std::string_view path) -> gl::Result<gl::assets::Bytes> {
+                return vfs_.read(path);
+            });
+        auto device = gl::platform::AudioDevice::open(*mixer_);
+        if (!device) {
+            gl::log(gl::LogLevel::warning, "audio: disabled: " + device.error().message);
+            mixer_.reset();
+            sound_bank_.reset();
+            return;
+        }
+        audio_device_.emplace(std::move(device.value()));
+        if (options_.play_sound) play_sound_effect(*options_.play_sound);
+    }
+
+    void play_sound_effect(std::string_view name) {
+        if (!mixer_ || !sound_bank_) {
+            gl::log(gl::LogLevel::debug, "script sound: " + std::string(name));
+            return;
+        }
+        if (auto clip = sound_bank_->get(name)) mixer_->play(std::move(clip));
     }
 
     int screenshot(const fs::path& path) {
@@ -1702,8 +1757,8 @@ class Game {
         context->host.services().signal = [](std::string_view text) {
             gl::log(gl::LogLevel::info, "script signal: " + std::string(text));
         };
-        context->host.services().play_sound = [](std::string_view name) {
-            gl::log(gl::LogLevel::debug, "script sound: " + std::string(name));
+        context->host.services().play_sound = [this](std::string_view name) {
+            play_sound_effect(name);
         };
         context->host.services().exit = [](std::int32_t code) {
             gl::log(gl::LogLevel::info, "script exit: " + std::to_string(code));
@@ -3974,6 +4029,9 @@ class Game {
     std::string input_;
     bool console_visible_ = false;
     bool screenshot_mode_ = false;
+    std::unique_ptr<gl::audio::Mixer> mixer_;
+    std::unique_ptr<gl::audio::SoundBank> sound_bank_;
+    std::optional<gl::platform::AudioDevice> audio_device_;
     bool dirty_ = false;
     bool mouse_down_ = false;
     bool dragging_ = false;
