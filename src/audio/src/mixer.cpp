@@ -40,7 +40,8 @@ std::int16_t clamp16(float value) {
 
 void Mixer::set_output(int sample_rate, int channels) {
     out_rate_.store(sample_rate > 0 ? sample_rate : 44100, std::memory_order_relaxed);
-    out_channels_.store(channels > 0 ? channels : 2, std::memory_order_relaxed);
+    const int valid_channels = (channels == 1 || channels == 2) ? channels : 2;
+    out_channels_.store(valid_channels, std::memory_order_relaxed);
 }
 void Mixer::set_master_volume(float v) {
     master_.store(std::clamp(v, 0.0f, 1.0f), std::memory_order_relaxed);
@@ -50,7 +51,7 @@ void Mixer::play(std::shared_ptr<const gl::assets::AudioClip> clip, float gain) 
     if (!clip || clip->frame_count() == 0) return;
     const int head = head_.load(std::memory_order_relaxed);
     const int next = (head + 1) % kQueueCapacity;
-    if (next == tail_.load(std::memory_order_acquire)) return; // очередь заполнена — дроп
+    if (next == tail_.load(std::memory_order_acquire)) return;
     queue_[head].clip = std::move(clip);
     queue_[head].gain = gain;
     head_.store(next, std::memory_order_release);

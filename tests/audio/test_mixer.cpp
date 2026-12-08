@@ -76,3 +76,41 @@ TEST_CASE("mixer resamples by stepping the source cursor") {
     CHECK(out[0] == 100);   // pos 0
     CHECK(out[2] == 300);   // pos 2.0 после шага 2.0
 }
+
+TEST_CASE("mixer downmixes stereo to mono") {
+    Mixer mixer;
+    mixer.set_output(44100, 1);
+    mixer.play(make_clip(44100, 2, {100, 300, 200, 400}), 1.0f);
+    std::vector<std::int16_t> out(2, 0);
+    mixer.mix(out.data(), 2);
+    CHECK(out[0] == 200); // (100+300)/2
+    CHECK(out[1] == 300); // (200+400)/2
+}
+
+TEST_CASE("mixer caps voices and evicts the oldest") {
+    Mixer mixer;
+    mixer.set_output(44100, 2);
+    for (int i = 0; i < 33; ++i) mixer.play(make_clip(44100, 1, {100}), 1.0f);
+    auto out = run(mixer, 1);
+    CHECK(out[0] == 3200); // 32 voices * 100, oldest evicted not 3300
+}
+
+TEST_CASE("mixer interpolates fractional positions") {
+    Mixer mixer;
+    mixer.set_output(33075, 2); // step = 44100/33075 = 4/3
+    mixer.play(make_clip(44100, 1, {0, 400}), 1.0f);
+    auto out = run(mixer, 2);
+    CHECK(out[0] == 0);
+    CHECK(out[2] > 0);
+    CHECK(out[2] < 400);
+    CHECK(out[2] == 267); // linear interp at pos 4/3 between 400 and 0
+}
+
+TEST_CASE("mixer clamps invalid output channel count to stereo") {
+    Mixer mixer;
+    mixer.set_output(44100, 3); // invalid -> falls back to 2
+    mixer.play(make_clip(44100, 1, {1000}), 1.0f);
+    auto out = run(mixer, 1);
+    CHECK(out[0] == 1000);
+    CHECK(out[1] == 1000);
+}
