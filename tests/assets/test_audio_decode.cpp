@@ -37,6 +37,31 @@ Bytes make_wav(std::uint16_t format, std::uint16_t channels, std::uint32_t rate,
     b.insert(b.end(), pcm.begin(), pcm.end());
     return b;
 }
+Bytes make_wav_extensible(std::uint16_t subformat, std::uint16_t channels, std::uint32_t rate,
+                          std::uint16_t bits, const Bytes& pcm) {
+    Bytes b;
+    put_tag(b, "RIFF");
+    put_u32(b, static_cast<std::uint32_t>(60 + pcm.size()));
+    put_tag(b, "WAVE");
+    put_tag(b, "fmt ");
+    put_u32(b, 40);
+    put_u16(b, 0xFFFE);
+    put_u16(b, channels);
+    put_u32(b, rate);
+    put_u32(b, rate * channels * (bits / 8));
+    put_u16(b, static_cast<std::uint16_t>(channels * (bits / 8)));
+    put_u16(b, bits);
+    put_u16(b, 22);
+    put_u16(b, bits);
+    put_u32(b, 0);
+    put_u16(b, subformat);
+    const std::uint8_t guid_tail[14] = {0, 0, 0, 0, 0x10, 0, 0x80, 0, 0, 0xAA, 0, 0x38, 0x9B, 0x71};
+    b.insert(b.end(), guid_tail, guid_tail + 14);
+    put_tag(b, "data");
+    put_u32(b, static_cast<std::uint32_t>(pcm.size()));
+    b.insert(b.end(), pcm.begin(), pcm.end());
+    return b;
+}
 } // namespace
 
 TEST_CASE("decode_wav reads PCM16 mono") {
@@ -83,4 +108,27 @@ TEST_CASE("decode_wav rejects non-RIFF and non-PCM") {
     put_u16(pcm, 1);
     const Bytes adpcm = make_wav(2, 1, 44100, 16, pcm);
     CHECK_FALSE(decode_wav(adpcm).has_value());
+}
+
+TEST_CASE("decode_wav reads WAVE_FORMAT_EXTENSIBLE PCM16 mono") {
+    Bytes pcm;
+    put_u16(pcm, 1234);
+    put_u16(pcm, static_cast<std::uint16_t>(static_cast<std::int16_t>(-4321)));
+    const Bytes wav = make_wav_extensible(1, 1, 48000, 16, pcm);
+    auto clip = decode_wav(wav);
+    REQUIRE(clip.has_value());
+    CHECK(clip->channels == 1);
+    CHECK(clip->sample_rate == 48000);
+    CHECK(clip->frame_count() == 2);
+    CHECK(clip->samples[0] == 1234);
+    CHECK(clip->samples[1] == -4321);
+}
+
+TEST_CASE("decode_wav rejects extensible non-PCM subformat") {
+    Bytes pcm;
+    put_u16(pcm, 10);
+    const Bytes wav = make_wav_extensible(3, 1, 48000, 16, pcm);
+    auto clip = decode_wav(wav);
+    REQUIRE_FALSE(clip.has_value());
+    CHECK(clip.error().code == gl::ErrorCode::format);
 }
