@@ -35,6 +35,7 @@ add_executable(gl_assets_tests
     test_inv_table.cpp
     test_specials.cpp
     test_mdf.cpp
+    test_audio_decode.cpp
 )
 target_include_directories(gl_assets_tests PRIVATE ${CMAKE_SOURCE_DIR}/third_party)
 target_link_libraries(gl_assets_tests PRIVATE gl_assets)

@@ -61,6 +61,7 @@ add_library(gl_assets STATIC
     src/assets/src/item_name_index.cpp
     src/assets/src/image.cpp
     src/assets/src/stb_impl.cpp
+    src/assets/src/decode_wav.cpp
 )
 target_include_directories(gl_assets PUBLIC src/assets/include)
 target_link_libraries(gl_assets PUBLIC miniz)
