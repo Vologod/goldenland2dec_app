@@ -16,6 +16,10 @@ class Mixer {
     VoiceHandle play(std::shared_ptr<const gl::assets::AudioClip> clip, float gain = 1.0f,
                      bool loop = false);
     VoiceHandle play_stream(std::shared_ptr<StreamSource> stream, float gain = 1.0f);
+    VoiceHandle play_positional_stream(std::shared_ptr<StreamSource> stream, float world_x,
+                                       float world_y, float inner_radius, float outer_radius,
+                                       float gain = 1.0f);
+    void set_listener(float world_x, float world_y);
     void stop(VoiceHandle handle);
     void set_gain(VoiceHandle handle, float gain, std::uint32_t fade_ms = 0);
     void collect();
@@ -24,13 +28,17 @@ class Mixer {
     int output_channels() const;
 
   private:
-    enum class CommandKind { start_clip, start_stream, stop, set_gain };
+    enum class CommandKind { start_clip, start_stream, start_positional, stop, set_gain };
     struct Command {
         CommandKind kind = CommandKind::start_clip;
         VoiceHandle handle = 0;
         std::shared_ptr<const gl::assets::AudioClip> clip;
         std::shared_ptr<StreamSource> stream;
         float gain = 1.0f;
+        float world_x = 0.0f;
+        float world_y = 0.0f;
+        float inner_radius = 0.0f;
+        float outer_radius = 0.0f;
         std::uint32_t fade_ms = 0;
         bool loop = false;
     };
@@ -44,6 +52,12 @@ class Mixer {
         float fade_step = 0.0f;
         bool loop = false;
         bool active = false;
+        bool positional = false;
+        float world_x = 0.0f;
+        float world_y = 0.0f;
+        float inner_radius = 0.0f;
+        float outer_radius = 0.0f;
+        float base_gain = 1.0f;
         std::uint64_t order = 0;
     };
     static constexpr int kQueueCapacity = 256;
@@ -56,6 +70,7 @@ class Mixer {
     bool apply_command(const Command& command);
     bool start_voice_clip(const Command& command);
     bool start_voice_stream(const Command& command);
+    bool start_voice_positional(const Command& command);
     Voice* find_voice(VoiceHandle handle);
     Voice* choose_slot();
     void deactivate_voice(Voice& voice);
@@ -72,6 +87,8 @@ class Mixer {
     std::atomic<int> out_rate_{44100};
     std::atomic<int> out_channels_{2};
     std::atomic<float> master_{1.0f};
+    std::atomic<float> listener_x_{0.0f};
+    std::atomic<float> listener_y_{0.0f};
 
     std::array<std::int16_t, kMaxChunk * 2> scratch_{};
     std::array<float, kMaxChunk * 2> accum_{};

@@ -1,6 +1,7 @@
 #include <doctest/doctest.h>
 #include "gl/audio/mixer.hpp"
 #include "gl/audio/stream_source.hpp"
+#include <cmath>
 #include <cstdint>
 #include <memory>
 #include <thread>
@@ -317,4 +318,52 @@ TEST_CASE("mixer retains a start command when no voice can be evicted") {
     CHECK_FALSE(life->destroyed);
     mixer.collect();
     CHECK_FALSE(life->destroyed); // the now-active voice owns the stream
+}
+
+TEST_CASE("mixer positional voice inside radius is audible") {
+    Mixer mixer;
+    mixer.set_output(44100, 2);
+    mixer.set_listener(0.0f, 0.0f);
+    auto life = std::make_shared<StreamLife>();
+    mixer.play_positional_stream(std::make_shared<FakeStream>(life), 0.0f, 0.0f, 5.0f, 100.0f);
+    auto out = run(mixer, 1);
+    CHECK(out[0] == out[1]);
+    CHECK(out[0] > 0);
+    CHECK(out[0] < 1000);
+    const float mag = std::sqrt(static_cast<float>(out[0]) * out[0] +
+                                static_cast<float>(out[1]) * out[1]);
+    CHECK(mag == doctest::Approx(1000.0f).epsilon(0.01));
+}
+
+TEST_CASE("mixer positional voice outside radius is silent") {
+    Mixer mixer;
+    mixer.set_output(44100, 2);
+    mixer.set_listener(0.0f, 0.0f);
+    auto life = std::make_shared<StreamLife>();
+    mixer.play_positional_stream(std::make_shared<FakeStream>(life), 200.0f, 0.0f, 5.0f, 100.0f);
+    auto out = run(mixer, 4);
+    for (std::int16_t sample : out) CHECK(sample == 0);
+}
+
+TEST_CASE("mixer positional voice pans right") {
+    Mixer mixer;
+    mixer.set_output(44100, 2);
+    mixer.set_listener(0.0f, 0.0f);
+    auto life = std::make_shared<StreamLife>();
+    mixer.play_positional_stream(std::make_shared<FakeStream>(life), 50.0f, 0.0f, 5.0f, 100.0f);
+    auto out = run(mixer, 1);
+    CHECK(out[1] > out[0]);
+}
+
+TEST_CASE("mixer positional voice fades with distance") {
+    Mixer mixer;
+    mixer.set_output(44100, 2);
+    mixer.set_listener(0.0f, 0.0f);
+    auto life = std::make_shared<StreamLife>();
+    mixer.play_positional_stream(std::make_shared<FakeStream>(life), 50.0f, 0.0f, 5.0f, 100.0f);
+    auto out = run(mixer, 1);
+    CHECK(out[0] > 0);
+    CHECK(out[0] < 1000);
+    CHECK(out[1] > 0);
+    CHECK(out[1] < 1000);
 }

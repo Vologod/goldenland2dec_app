@@ -49,6 +49,10 @@ void Mixer::set_master_volume(float v) {
 }
 int Mixer::output_rate() const { return out_rate_.load(std::memory_order_relaxed); }
 int Mixer::output_channels() const { return out_channels_.load(std::memory_order_relaxed); }
+void Mixer::set_listener(float world_x, float world_y) {
+    listener_x_.store(world_x, std::memory_order_relaxed);
+    listener_y_.store(world_y, std::memory_order_relaxed);
+}
 
 Mixer::VoiceHandle Mixer::allocate_handle() {
     const VoiceHandle handle = next_handle_;
@@ -92,6 +96,25 @@ Mixer::VoiceHandle Mixer::play_stream(std::shared_ptr<StreamSource> stream, floa
     return handle;
 }
 
+Mixer::VoiceHandle Mixer::play_positional_stream(std::shared_ptr<StreamSource> stream,
+                                                  float world_x, float world_y,
+                                                  float inner_radius, float outer_radius,
+                                                  float gain) {
+    if (!stream) return 0;
+    const VoiceHandle handle = allocate_handle();
+    Command command;
+    command.kind = CommandKind::start_positional;
+    command.handle = handle;
+    command.stream = std::move(stream);
+    command.gain = gain;
+    command.world_x = world_x;
+    command.world_y = world_y;
+    command.inner_radius = inner_radius;
+    command.outer_radius = outer_radius;
+    if (!push_command(std::move(command))) return 0;
+    return handle;
+}
+
 void Mixer::stop(VoiceHandle handle) {
     if (handle == 0) return;
     Command command;
@@ -125,6 +148,7 @@ bool Mixer::apply_command(const Command& command) {
     switch (command.kind) {
     case CommandKind::start_clip: return start_voice_clip(command);
     case CommandKind::start_stream: return start_voice_stream(command);
+    case CommandKind::start_positional: return start_voice_positional(command);
     case CommandKind::stop: {
         Voice* voice = find_voice(command.handle);
         if (voice) deactivate_voice(*voice);
@@ -195,6 +219,7 @@ bool Mixer::start_voice_clip(const Command& command) {
     voice->target = command.gain;
     voice->fade_step = 0.0f;
     voice->loop = command.loop;
+    voice->positional = false;
     voice->order = next_order_++;
     voice->active = true;
     return true;
@@ -211,6 +236,29 @@ bool Mixer::start_voice_stream(const Command& command) {
     voice->target = command.gain;
     voice->fade_step = 0.0f;
     voice->loop = false;
+    voice->positional = false;
+    voice->order = next_order_++;
+    voice->active = true;
+    return true;
+}
+
+bool Mixer::start_voice_positional(const Command& command) {
+    Voice* voice = choose_slot();
+    if (!voice) return false;
+    voice->handle = command.handle;
+    voice->clip.reset();
+    voice->stream = command.stream;
+    voice->pos = 0.0;
+    voice->gain = 1.0f;
+    voice->target = 1.0f;
+    voice->fade_step = 0.0f;
+    voice->loop = false;
+    voice->positional = true;
+    voice->world_x = command.world_x;
+    voice->world_y = command.world_y;
+    voice->inner_radius = command.inner_radius;
+    voice->outer_radius = command.outer_radius;
+    voice->base_gain = command.gain;
     voice->order = next_order_++;
     voice->active = true;
     return true;
@@ -274,6 +322,8 @@ void Mixer::mix(std::int16_t* out, int frames) {
     const int out_channels = out_channels_.load(std::memory_order_relaxed);
     const int out_rate = out_rate_.load(std::memory_order_relaxed);
     const float master = master_.load(std::memory_order_relaxed);
+    const float listener_x = listener_x_.load(std::memory_order_relaxed);
+    const float listener_y = listener_y_.load(std::memory_order_relaxed);
 
     int done = 0;
     while (done < frames) {
@@ -287,16 +337,42 @@ void Mixer::mix(std::int16_t* out, int frames) {
                 int got = voice.stream->pull(scratch_.data(), chunk);
                 if (got > chunk) got = chunk;
                 if (got < 0) got = 0;
+                float gain_left = voice.gain;
+                float gain_right = voice.gain;
+                if (voice.positional) {
+                    const float dx = voice.world_x - listener_x;
+                    const float dy = voice.world_y - listener_y;
+                    const float distance = std::sqrt(dx * dx + dy * dy);
+                    float att = 0.0f;
+                    if (voice.outer_radius <= voice.inner_radius) {
+                        att = distance < voice.outer_radius ? 1.0f : 0.0f;
+                    } else if (distance <= voice.inner_radius) {
+                        att = 1.0f;
+                    } else if (distance < voice.outer_radius) {
+                        att = std::clamp(1.0f - (distance - voice.inner_radius) /
+                                                     (voice.outer_radius - voice.inner_radius),
+                                         0.0f, 1.0f);
+                    }
+                    if (voice.outer_radius > 0.0f) {
+                        const float pan = std::clamp(dx / voice.outer_radius, -1.0f, 1.0f);
+                        const float amp = att * voice.base_gain * voice.gain;
+                        gain_left = amp * std::sqrt((1.0f - pan) * 0.5f);
+                        gain_right = amp * std::sqrt((1.0f + pan) * 0.5f);
+                    } else {
+                        gain_left = 0.0f;
+                        gain_right = 0.0f;
+                    }
+                }
                 bool faded_out = false;
                 for (int f = 0; f < chunk; ++f) {
                     if (f < got) {
                         const float left = static_cast<float>(scratch_[f * 2]);
                         const float right = static_cast<float>(scratch_[f * 2 + 1]);
                         if (out_channels == 1) {
-                            accum_[f] += (left + right) * 0.5f * voice.gain;
+                            accum_[f] += (left * gain_left + right * gain_right) * 0.5f;
                         } else {
-                            accum_[f * 2] += left * voice.gain;
-                            accum_[f * 2 + 1] += right * voice.gain;
+                            accum_[f * 2] += left * gain_left;
+                            accum_[f * 2 + 1] += right * gain_right;
                         }
                     }
                     advance_fade(voice);
