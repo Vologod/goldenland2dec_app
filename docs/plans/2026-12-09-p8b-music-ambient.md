@@ -36,7 +36,7 @@ Research/spec: `docs/research/p8b-music-ambient.md`, `docs/specs/2026-12-09-p8b-
 
 Обязательные пункты (указать файл, SHA-256, VA/RVA, инструмент, наблюдение):
 
-1. `Client.dll` `FUN_120bef2c` (RVA `0xbef2c`): срезает завершающее 4-символьное расширение, затем перебирает список расширений из `.data` `PTR_DAT_120f9040` и берёт первый существующий файл (vtable `DAT_12110f38+4`). Снять **точный порядок и набор** строк из массива `PTR_DAT_120f9040` (objdump `-s -j .data` + расшифровать указатели; записать порядок, напр. `.ogg`, `.wav`).
+1. `Client.dll` `FUN_120bef2c` (RVA `0xbef2c`): срезает завершающее 4-символьное расширение, затем перебирает список расширений из `.data` `PTR_DAT_120f9040` и берёт первый существующий файл (vtable `DAT_12110f38+4`). Снять **точный порядок и набор** строк из массива `PTR_DAT_120f9040` (objdump `-s -j .data` + расшифровать указатели; записать Порядок, напр. `.wav`, `.ogg`).
 2. `Client.dll` стрим-менеджер: `FUN_120bfba4`→`FUN_120bfc00`→`FUN_120c0e78` (type 1/2 = `DARE_StreamCreateFile`), `DARE_StreamPlay_16` call-site (RVA и аргументы; подтвердить loop-аргумент). Указать, что музыка — stream, не sample.
 3. Громкости/фейд: `Client.dll`/`Server.dll` чтение `gv_sound_music_vol` (default `0x23`), `gv_sound_effect_vol` (100), `gv_sound_speak_vol` (100), `gv_sound_fading` (300); как применяются к DARE (`MusicSetVolume`/`ChannelSetAttributes`), единицы.
 4. Эмбиент день/ночь: определить, как `BLK_SENV` strings (music/day/night) попадают в клиент (host `GoldenLand.exe`/сообщение) и каким механизмом играются (stream/sample); политика переключения день↔ночь (порог фактора `Client.dll`/clock `+0xc`).
@@ -162,7 +162,8 @@ using FileLoader = std::function<gl::Result<gl::assets::Bytes>(std::string_view)
 struct ResolvedAudio { std::string path; bool ogg = false; };
 std::optional<ResolvedAudio> resolve_audio_path(const FileLoader& loader, std::string_view name);
 ```
-- Порядок расширений: `.ogg`, затем `.wav` (provisional; research Task 1 может изменить — тогда править только этот список).
+- Порядок расширений: `.wav`, затем `.ogg` (verified research Task 1: массив
+  `PTR_DAT_120f9040` = `.wav`, `.ogg`, sentinel).
 
 - [ ] **Step 1: Падающий тест**
 
@@ -181,7 +182,7 @@ namespace {
 Bytes tiny() { return Bytes{1, 2, 3}; }
 } // namespace
 
-TEST_CASE("resolve_audio_path probes .ogg before .wav") {
+TEST_CASE("resolve_audio_path probes .wav before .ogg") {
     std::vector<std::string> tried;
     FileLoader loader = [&](std::string_view p) -> gl::Result<Bytes> {
         tried.emplace_back(p);
@@ -192,7 +193,9 @@ TEST_CASE("resolve_audio_path probes .ogg before .wav") {
     REQUIRE(r.has_value());
     CHECK(r->path == "music/gl06.ogg");
     REQUIRE(!tried.empty());
-    CHECK(tried.front() == "music/gl06.ogg");
+    CHECK(tried.front() == "music/gl06.wav");
+    REQUIRE(tried.size() >= 2);
+    CHECK(tried[1] == "music/gl06.ogg");
 }
 
 TEST_CASE("resolve_audio_path keeps an existing explicit path") {
@@ -245,7 +248,7 @@ std::optional<ResolvedAudio> resolve_audio_path(const FileLoader& loader, std::s
         }
     }
     if (base.size() > 4 && base[base.size() - 4] == '.') base.resize(base.size() - 4);
-    for (const char* ext : {".ogg", ".wav"}) {
+    for (const char* ext : {".wav", ".ogg"}) {
         const std::string candidate = base + ext;
         if (loader && loader(candidate)) return ResolvedAudio{candidate, ext[1] == 'o'};
     }

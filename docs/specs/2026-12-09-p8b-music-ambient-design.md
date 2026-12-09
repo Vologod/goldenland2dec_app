@@ -91,10 +91,10 @@ struct LvlData { /* ... */ LvlEnvironment environment; };
 2. Если путь уже оканчивается на известное аудио-расширение (`.wav`/`.ogg`) и
    файл существует — вернуть его.
 3. Иначе срезать `.xxx` (если последние 4 символа — `.<ext>`) и перебрать
-   кандидатов `base + ext` в порядке расширений. Порядок по умолчанию
-   **`.ogg`, `.wav`** (совпадает с shipped: `music\GL06.wav` → `gl06.ogg`).
-   Точный порядок/набор из `PTR_DAT_120f9040` фиксирует research Task 1; при
-   расхождении порядок правится без изменения интерфейса.
+   кандидатов `base + ext` в порядке расширений. Порядок — **`.wav`, затем
+   `.ogg`** (подтверждено research Task 1: массив `PTR_DAT_120f9040` =
+   `.wav`, `.ogg`, sentinel; поэтому `music\GL06.wav` → пробуем `gl06.wav`
+   (нет) → `gl06.ogg` есть; `dayloop.wav` найден сразу).
 4. Не найдено — `std::nullopt` + warning.
 
 `SoundBank` (P8a, для SFX) не меняется; для музыки/эмбиента используется
@@ -257,8 +257,8 @@ class Soundscape {
 - `gl_assets_real_tests`: `l1_1` → `music` = `music\GL06.wav`, day/night
   пути dayloop/nightloop, `sounds.size()==4` (или фактическое).
 - `gl_audio_tests`:
-  - `resolve_audio_path`: `.wav`→существующий `.ogg`; порядок `.ogg`→`.wav`;
-    промах.
+  - `resolve_audio_path`: `.wav`→существующий `.ogg`; порядок `.wav`→`.ogg`
+    (подтверждён research); промах.
   - `AudioStream`: реальный короткий OGG/WAV стрим — `pull` даёт ненулевые
     кадры, луп повторяет (значения совпадают на стыке), `finished` для
     не-loop; `request_stop`/деструктор без зависаний.
