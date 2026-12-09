@@ -32,16 +32,17 @@ struct StreamLife {
 
 class FakeStream : public StreamSource {
   public:
-    explicit FakeStream(std::shared_ptr<StreamLife> life, std::int16_t value = 1000)
-        : life_(std::move(life)), value_(value) {}
+    explicit FakeStream(std::shared_ptr<StreamLife> life, std::int16_t left = 1000,
+                        std::int16_t right = 1000)
+        : life_(std::move(life)), left_(left), right_(right) {}
     ~FakeStream() override {
         life_->destroyed = true;
         life_->dtor_thread = std::this_thread::get_id();
     }
     int pull(std::int16_t* out, int frames) override {
         for (int f = 0; f < frames; ++f) {
-            out[f * 2] = value_;
-            out[f * 2 + 1] = value_;
+            out[f * 2] = left_;
+            out[f * 2 + 1] = right_;
         }
         return frames;
     }
@@ -50,7 +51,8 @@ class FakeStream : public StreamSource {
 
   private:
     std::shared_ptr<StreamLife> life_;
-    std::int16_t value_;
+    std::int16_t left_;
+    std::int16_t right_;
 };
 } // namespace
 
@@ -208,4 +210,111 @@ TEST_CASE("mixer retired stream is destroyed on main thread") {
     mixer.collect();
     CHECK(life->destroyed);
     CHECK(life->dtor_thread == std::this_thread::get_id());
+}
+
+TEST_CASE("mixer rounds once at output") {
+    Mixer mixer;
+    mixer.set_output(44100, 2);
+    mixer.set_master_volume(0.5f);
+    mixer.play(make_clip(44100, 1, {1}), 0.5f);
+    auto out = run(mixer, 1);
+    CHECK(out[0] == 0); // round(1 * 0.5 * 0.5) == 0
+    CHECK(out[1] == 0);
+}
+
+TEST_CASE("mixer downmixes stream to mono") {
+    Mixer mixer;
+    mixer.set_output(44100, 1);
+    auto life = std::make_shared<StreamLife>();
+    mixer.play_stream(std::make_shared<FakeStream>(life, 1000, 3000), 1.0f);
+    std::vector<std::int16_t> out(4, 0);
+    mixer.mix(out.data(), 4);
+    CHECK(out[0] == 2000); // (1000 + 3000) / 2
+    CHECK(out[1] == 2000);
+}
+
+TEST_CASE("mixer fade in from silent") {
+    Mixer mixer;
+    mixer.set_output(44100, 2);
+    auto handle = mixer.play(make_clip(44100, 1, std::vector<std::int16_t>(4096, 1000)), 0.0f);
+    mixer.set_gain(handle, 1.0f, 10);
+    auto out = run(mixer, 2000);
+    CHECK(out[0] == 0);
+    CHECK(out[2 * 100] > 0);
+    CHECK(out[2 * 100] < 1000);
+    CHECK(out[2 * 500] == 1000);
+}
+
+TEST_CASE("mixer evicts a stream voice when full") {
+    Mixer mixer;
+    mixer.set_output(44100, 2);
+    auto life = std::make_shared<StreamLife>();
+    mixer.play_stream(std::make_shared<FakeStream>(life), 1.0f);
+    for (int i = 0; i < 32; ++i) mixer.play(make_clip(44100, 1, {100}), 1.0f);
+    auto out = run(mixer, 1);
+    CHECK(out[0] == 3200);
+    CHECK(life->stopped);
+    CHECK_FALSE(life->destroyed);
+    mixer.collect();
+    CHECK(life->destroyed);
+}
+
+TEST_CASE("mixer parks a stream when the retired ring is full and retries") {
+    Mixer mixer;
+    mixer.set_output(44100, 2);
+    auto fill_life = std::make_shared<StreamLife>();
+    for (int i = 0; i < 255; ++i) {
+        auto handle = mixer.play_stream(std::make_shared<FakeStream>(fill_life), 1.0f);
+        run(mixer, 1);
+        mixer.stop(handle);
+        run(mixer, 1);
+    }
+
+    auto life = std::make_shared<StreamLife>();
+    auto handle = mixer.play_stream(std::make_shared<FakeStream>(life), 1.0f);
+    run(mixer, 1);
+    mixer.stop(handle);
+    run(mixer, 1);
+    CHECK(life->stopped);
+    CHECK_FALSE(life->destroyed);
+
+    mixer.collect();
+    CHECK_FALSE(life->destroyed); // still parked in the inactive voice
+
+    run(mixer, 1); // retry moves the parked stream into the freed ring
+    CHECK_FALSE(life->destroyed);
+    mixer.collect();
+    CHECK(life->destroyed);
+}
+
+TEST_CASE("mixer retains a start command when no voice can be evicted") {
+    Mixer mixer;
+    mixer.set_output(44100, 2);
+    auto fill_life = std::make_shared<StreamLife>();
+    for (int i = 0; i < 255; ++i) {
+        auto handle = mixer.play_stream(std::make_shared<FakeStream>(fill_life), 1.0f);
+        run(mixer, 1);
+        mixer.stop(handle);
+        run(mixer, 1);
+    }
+
+    auto parked_life = std::make_shared<StreamLife>();
+    std::vector<Mixer::VoiceHandle> parked;
+    for (int i = 0; i < 32; ++i) {
+        parked.push_back(mixer.play_stream(std::make_shared<FakeStream>(parked_life), 1.0f));
+        run(mixer, 1);
+    }
+    for (auto handle : parked) mixer.stop(handle);
+    run(mixer, 1); // ring full -> all 32 streams are parked in inactive voices
+
+    auto life = std::make_shared<StreamLife>();
+    mixer.play_stream(std::make_shared<FakeStream>(life), 1.0f);
+    run(mixer, 1); // no evictable slot -> start command fails and keeps ownership
+    CHECK_FALSE(life->destroyed);
+
+    mixer.collect();
+    run(mixer, 1); // parked streams retire, then the retained start applies
+    CHECK_FALSE(life->destroyed);
+    mixer.collect();
+    CHECK_FALSE(life->destroyed); // the now-active voice owns the stream
 }

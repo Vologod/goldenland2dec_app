@@ -53,9 +53,9 @@ class Mixer {
 
     bool push_command(Command command);
     void drain_commands();
-    void apply_command(const Command& command);
-    void start_voice_clip(const Command& command);
-    void start_voice_stream(const Command& command);
+    bool apply_command(const Command& command);
+    bool start_voice_clip(const Command& command);
+    bool start_voice_stream(const Command& command);
     Voice* find_voice(VoiceHandle handle);
     Voice* choose_slot();
     void deactivate_voice(Voice& voice);
@@ -74,7 +74,7 @@ class Mixer {
     std::atomic<float> master_{1.0f};
 
     std::array<std::int16_t, kMaxChunk * 2> scratch_{};
-    std::array<std::int32_t, kMaxChunk * 2> accum_{};
+    std::array<float, kMaxChunk * 2> accum_{};
 
     std::array<std::shared_ptr<StreamSource>, kRetiredCapacity> retired_{};
     std::atomic<int> retired_head_{0};

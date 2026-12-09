@@ -32,12 +32,10 @@ float interpolate(const gl::assets::AudioClip& clip, double pos, int out_channel
     return s0 + (s1 - s0) * frac;
 }
 std::int16_t clamp16(float value) {
+    if (!std::isfinite(value)) return value > 0.0f ? 32767 : (value < 0.0f ? -32768 : 0);
     if (value > 32767.0f) return 32767;
     if (value < -32768.0f) return -32768;
     return static_cast<std::int16_t>(std::lround(value));
-}
-std::int32_t scaled_sample(float sample, float gain) {
-    return static_cast<std::int32_t>(std::lround(sample * gain));
 }
 } // namespace
 
@@ -115,7 +113,7 @@ void Mixer::set_gain(VoiceHandle handle, float gain, std::uint32_t fade_ms) {
 void Mixer::drain_commands() {
     int tail = tail_.load(std::memory_order_relaxed);
     while (tail != head_.load(std::memory_order_acquire)) {
-        apply_command(queue_[tail]);
+        if (!apply_command(queue_[tail])) break;
         queue_[tail].clip.reset();
         queue_[tail].stream.reset();
         tail = (tail + 1) % kQueueCapacity;
@@ -123,18 +121,18 @@ void Mixer::drain_commands() {
     }
 }
 
-void Mixer::apply_command(const Command& command) {
+bool Mixer::apply_command(const Command& command) {
     switch (command.kind) {
-    case CommandKind::start_clip: start_voice_clip(command); break;
-    case CommandKind::start_stream: start_voice_stream(command); break;
+    case CommandKind::start_clip: return start_voice_clip(command);
+    case CommandKind::start_stream: return start_voice_stream(command);
     case CommandKind::stop: {
         Voice* voice = find_voice(command.handle);
         if (voice) deactivate_voice(*voice);
-        break;
+        return true;
     }
     case CommandKind::set_gain: {
         Voice* voice = find_voice(command.handle);
-        if (!voice) break;
+        if (!voice) return true;
         voice->target = command.gain;
         if (command.fade_ms == 0) {
             voice->gain = command.gain;
@@ -145,9 +143,10 @@ void Mixer::apply_command(const Command& command) {
                 std::max<long long>(1, static_cast<long long>(command.fade_ms) * rate / 1000);
             voice->fade_step = (command.gain - voice->gain) / static_cast<float>(frames);
         }
-        break;
+        return true;
     }
     }
+    return true;
 }
 
 Mixer::Voice* Mixer::find_voice(VoiceHandle handle) {
@@ -185,9 +184,9 @@ Mixer::Voice* Mixer::choose_slot() {
     return nullptr;
 }
 
-void Mixer::start_voice_clip(const Command& command) {
+bool Mixer::start_voice_clip(const Command& command) {
     Voice* voice = choose_slot();
-    if (!voice) return;
+    if (!voice) return false;
     voice->handle = command.handle;
     voice->clip = command.clip;
     voice->stream.reset();
@@ -198,11 +197,12 @@ void Mixer::start_voice_clip(const Command& command) {
     voice->loop = command.loop;
     voice->order = next_order_++;
     voice->active = true;
+    return true;
 }
 
-void Mixer::start_voice_stream(const Command& command) {
+bool Mixer::start_voice_stream(const Command& command) {
     Voice* voice = choose_slot();
-    if (!voice) return;
+    if (!voice) return false;
     voice->handle = command.handle;
     voice->clip.reset();
     voice->stream = command.stream;
@@ -213,6 +213,7 @@ void Mixer::start_voice_stream(const Command& command) {
     voice->loop = false;
     voice->order = next_order_++;
     voice->active = true;
+    return true;
 }
 
 void Mixer::advance_fade(Voice& voice) {
@@ -278,7 +279,7 @@ void Mixer::mix(std::int16_t* out, int frames) {
     while (done < frames) {
         const int chunk = std::min(kMaxChunk, frames - done);
         const int accum_len = chunk * out_channels;
-        for (int i = 0; i < accum_len; ++i) accum_[i] = 0;
+        for (int i = 0; i < accum_len; ++i) accum_[i] = 0.0f;
 
         for (Voice& voice : voices_) {
             if (!voice.active) continue;
@@ -292,10 +293,10 @@ void Mixer::mix(std::int16_t* out, int frames) {
                         const float left = static_cast<float>(scratch_[f * 2]);
                         const float right = static_cast<float>(scratch_[f * 2 + 1]);
                         if (out_channels == 1) {
-                            accum_[f] += scaled_sample((left + right) * 0.5f, voice.gain);
+                            accum_[f] += (left + right) * 0.5f * voice.gain;
                         } else {
-                            accum_[f * 2] += scaled_sample(left, voice.gain);
-                            accum_[f * 2 + 1] += scaled_sample(right, voice.gain);
+                            accum_[f * 2] += left * voice.gain;
+                            accum_[f * 2 + 1] += right * voice.gain;
                         }
                     }
                     advance_fade(voice);
@@ -310,8 +311,7 @@ void Mixer::mix(std::int16_t* out, int frames) {
                 for (int f = 0; f < chunk; ++f) {
                     for (int ch = 0; ch < out_channels; ++ch)
                         accum_[f * out_channels + ch] +=
-                            scaled_sample(interpolate(clip, voice.pos, ch, out_channels),
-                                          voice.gain);
+                            interpolate(clip, voice.pos, ch, out_channels) * voice.gain;
                     advance_fade(voice);
                     voice.pos += step;
                     if (voice.loop) {
@@ -332,8 +332,7 @@ void Mixer::mix(std::int16_t* out, int frames) {
 
         for (int f = 0; f < chunk; ++f)
             for (int ch = 0; ch < out_channels; ++ch) {
-                const float value =
-                    static_cast<float>(accum_[f * out_channels + ch]) * master;
+                const float value = accum_[f * out_channels + ch] * master;
                 out[static_cast<std::size_t>(done + f) * out_channels + ch] = clamp16(value);
             }
         done += chunk;
