@@ -1,0 +1,174 @@
+# P8c — Positional / 3D ambient design
+
+Дата: 2026-12-09. Статус: approved (design), реализация не начата.
+
+Research: `docs/research/p8c-positional-audio.md` (Task 1 плана). Решение: **D-121**.
+
+## 1. Цель
+
+Воспроизводить позиционные источники окружения из `BLK_SENV`
+(`LvlEnvironment.sounds`) так, как в оригинале: 3D-затухание и панорама
+относительно слушателя-камеры, гейтинг по расстоянию/радиусу и по
+дню/ночи, интервалы/приоритеты. Продолжение P8a/P8b.
+
+## 2. Scope
+
+Входит:
+
+- `audio`: spatial-голоса в `Mixer` (мировая позиция источника, общий
+  listener, per-frame distance-gain + L/R pan в пределах радиуса), и
+  контроллер `Ambience` (эмиттеры из `LvlEnvSound`: активация по дистанции/
+  радиусу, день/ночь-гейтинг, интервалы, лимит/приоритет).
+- `glgame`: listener из **камеры** `LevelScreen` каждый кадр; запуск/стоп
+  эмиттеров при загрузке/смене/выходе уровня; день/ночь из календаря.
+- Research Task 1: точная семантика записи `BLK_SENV`, модель
+  затухания/пана DARE, интервалы/приоритеты (из `Client.dll`).
+- Тесты: unit (маппинг/декод, spatial gain/pan, гейтинг, интервалы), real
+  `l1_1` (4 записи), manual audible gate.
+
+Не входит (P8d/позже):
+
+- глобальная карта и `.dsc` soundmap;
+- точная кривая громкости DARE (используем найденную/линейную — см. §7);
+- UI/погода, Android suspend/resume;
+- физическое EAX/окклюзия/реверберация (DARE EAX) — учитываем только если
+  research покажет, что оригинал реально использует EAX-параметры
+  (`gv_sound_eax`).
+
+## 3. Архитектура и слои
+
+SDL только в `platform`/`tools`; `audio`/`assets` SDL-free.
+
+```
+assets/    LvlEnvSound (уже есть, P8b) — без изменений API
+audio/     Mixer (spatial stream voices) + Ambience (эмиттеры) — SDL-free
+app/       LevelScreen: отдаёт мировую позицию+ориентацию камеры (listener)
+tools/glgame  связывание Ambience + камера + день/ночь
+```
+
+- `Ambience` в `audio` (знает `LvlEnvSound`, `Mixer`); `glgame` —
+  координатор верхнего уровня.
+- Listener — из камеры (`LevelScreen`/`glgame`), не из `audio`.
+
+## 4. Research Task 1 (gates parity)
+
+`docs/research/p8c-positional-audio.md` — из `Client.dll` (файл, SHA, RVA,
+инструмент):
+
+1. `FUN_120bcd1c` (RVA `0xbcd1c`, size 783) и `FUN_120bd02c`: логика
+   активации/затухания/пана; listener pos (`+0x38/+0x3c`) и orientation
+   (`+0x44/+0x50/+0x5c`); `_DAT_12131dcc/dc8/de0`, `DAT_12131dd0`.
+2. In-memory запись источника (stride `0x3c`): позиция `+0xc/+0x10/+0x14`,
+   радиус `+0x28`, флаги `+0x34` (бит `0x40`; биты `1/2` — день/ночь,
+   сравнение с `_DAT_12131dcc/dc8`), тайминги `+0x4/+0x74/+0x78`, канал/
+   приоритет.
+3. **Маппинг 48-байт `BLK_SENV`-записи** (`path` + `x,y,z,radius,vol_a,
+   vol_b,field6,field7,a,b,c,d`) → in-memory 0x3c запись: что есть что
+   (`vol_a/vol_b` = день/ночь-громкость? `field6/7` = min/max интервал?
+   `a,b,c` = флаги/приоритет?). Подтвердить данными `l1_1`.
+4. Как записи заполняются из `BLK_SENV` (клиент/host/сообщение). Если
+   статически не выводится — пометить unverified + предложить live-оракул
+   (чтение памяти запущенной игры) как отдельный шаг; не выдумывать.
+5. DARE 3D: `Set3DPosition` (pos+orientation), `Set3DFactors(-1,1,1)`,
+   `Apply3D`, `ChannelSet3DPosition`, `SamplePlay3DEx`, `StreamPlay` —
+   модель attenuation/pan (rolloff, min/max distance), единицы (мира vs
+   экрана).
+
+При расхождении с provisional (§7) — правки в spec/DECISIONS.
+
+## 5. Данные
+
+Используем существующий `gl::assets::LvlEnvSound` / `LvlEnvironment`
+(P8b): `x,y,z,radius,vol_a,vol_b,field6,field7,a,b,c,d`. Research §4.3
+даёт точный смысл; до подтверждения поля читаются как есть (не
+переименовываем).
+
+## 6. Listener = камера
+
+Оригинал (`FUN_120bcd1c`): listener pos = `param_1+0x38/+0x3c` (мировые
+координаты камеры в пикселях/тайлах), orientation vectors
+`+0x44/+0x50/+0x5c`; `DARE_Set3DPosition`, `Set3DFactors(-1,1,1)`.
+Порт: `LevelScreen` отдаёт мировую позицию центра камеры (и направление/up
+для пана). Точные единицы (пиксели мира vs клетки) — research §4.1;
+listener пересчитывается каждый кадр (как оригинал).
+
+## 7. Затухание и панорама
+
+Per-voice (аудио-поток): позиция источника (мира) − listener → `dx,dy`;
+`dist² < radius²` = слышим (как оригинал, квадрат без sqrt для гейта).
+Внутри радиуса — attenuation и L/R-пан по ориентации listener.
+Параметры (rolloff, кривая, pan-модель, `Set3DFactors`) — из research §4.5.
+Если точная DARE-модель не извлекается — **provisional**:
+- `att = clamp(1 - dist/radius, 0, 1)` (линейно);
+- pan: `pan = clamp(dx / radius, -1, 1)`, equal-power `L=cos, R=sin`;
+- gain = `att * day/night-множитель * vol`;
+это осознанное отклонение до верификации (запись в DECISIONS/STATUS), не
+выдумка вместо оригинала.
+
+## 8. `Ambience` контроллер
+
+- `Ambience(Mixer&, FileLoader, StreamFactory={})`; на `apply(const
+  std::vector<LvlEnvSound>&)` создаёт эмиттеры (резолв пути, loop-стрим,
+  позиция/радиус/объёмы/интервалы/флаги по research).
+- `update(listener_x, listener_y, listener_dir, day_night)` каждый кадр:
+  для каждого эмиттера — активен ли (`in radius`, день/ночь-флаги,
+  интервал/таймер); запускает/гасит/держит spatial-голос; обновляет
+  позицию/громкость; соблюдает лимит/приоритет каналов.
+- `stop()`; `music_playing`-аналог не нужен; при отсутствии записей —
+  no-op.
+- Интервалы/рандом — по research §4.2 (детерминированный RNG в тестах).
+
+## 9. Mixer (spatial)
+
+Дополнение к P8b Mixer: spatial-голос хранит `world_x/world_y`, `radius`,
+`base_gain`; в `mix` per-sample применяет `att*pan*base_gain` к стерео
+стрима (L/R раздельно) при текущем `listener_` (atomic/снапшот на кадр).
+`set_listener` — main->audio через SPSC команду/atomic snapshot (без
+блокировок). Лимит/приоритет — как research §4.2; иначе общий пул P8a/P8b.
+Retire-очередь как P8b.
+
+## 10. glgame/LevelScreen
+
+- `LevelScreen` (или `glgame`) отдаёт `camera_world_center()` +
+  `camera_forward/up` (мировые координаты; из камеры изо-вида). Точная
+  формула — из существующего кода камеры (P1) + research единиц.
+- `Game` держит `Ambience`; на `load_level`/`load-save` — `apply(sounds)`;
+  каждый кадр после календаря — `update(camera..., day_night_factor>=0.5)`;
+  при смене/выходе/ESC — `stop()` (как P8b soundscape).
+- `--no-audio`/screenshot — без аудио.
+
+## 11. Ошибки / деградация
+
+- Нет файла/декод — warning, эмиттер пропускается; игра продолжается.
+- Нет listener/камеры — эмиттеры тихие (или не стартуют).
+- Underrun/ошибка стрима — тишина; для loop — повтор без падения.
+- Невалидные записи (radius<=0, пустой путь) — пропуск + warning.
+
+## 12. Тестирование / приёмка
+
+- Unit: decode/маппинг `l1_1` записей (synthetic+real), spatial gain/pan
+  math (позиции/камера), `dist²<radius²` гейт, день/ночь-флаги, интервалы
+  (deterministic), лимит/приоритет; fake streams для детерминизма.
+- Real: `l1_1` → 4 записи; эмиттеры активируются в радиусе камеры.
+- Manual (пользователь): позиционные звуки затухают/панорамируются при
+  движении камеры/героя; день/ночь влияет.
+- Полный `ctest` с `GL_GAME_DIR` — контроллер.
+
+## 13. Файлы/сборка
+
+- `src/audio/include/gl/audio/ambience.hpp`, `src/audio/src/ambience.cpp`.
+- `src/audio/{include,src}`: spatial-расширение `Mixer` (или
+  `spatial_mixer`), тесты `tests/audio/test_ambience.cpp`,
+  `test_spatial.cpp`; real в `gl_audio_real_tests` (если нужно — env).
+- `tools/glgame/main.cpp`, `src/app/...level_screen` (listener accessor).
+- CMake: `gl_audio` источники/тест-кейсы.
+
+## 14. Осознанные ограничения / отклонения
+
+- Listener = камера (подтверждено `FUN_120bcd1c`); точные единицы/модель —
+  research.
+- Если DARE attenuation/pan/EAX не извлекается — provisional linear+equal-
+  power (DECISIONS/STATUS), заменяется после live-оракула.
+- Интервалы/рандом и приоритеты каналов — только если research подтвердит;
+  иначе повторяем наблюдаемое поведение.
+- EAX/окклюзия/реверберация — вне P8c, если не подтверждены.
