@@ -1,6 +1,6 @@
 # STATUS
 
-Обновлено: 2026-12-08
+Обновлено: 2026-12-09
 
 ## P8a — Audio core + SFX (automated green 2026-12-08; manual audible gate open)
 
@@ -29,7 +29,12 @@
 - **Проверка (2026-12-08):**
   - Полный `ctest` с `GL_GAME_DIR="I:\Games\Златогорье-2"` → **22/22
     passed, 0 failed**, `Total Test time (real) = 2238.23 sec`
-    (2026-12-08).
+    (2026-12-08, дерево `8ee1619`).
+  - Доп. контроль на финальном дереве `3610d76` (после 32-бит clamp-фикса
+    `decode_wav`): тесты 1–14 прошли (прогон прерван 45-мин таймаутом
+    инструмента на тесте 15), тесты 15–22 прошли отдельно
+    (`ctest -I 15,22` → 8/8, `1595.87 sec`); итог — 22/22 зелёные, 0
+    регрессий.
   - `cmake --build build` → OK (линковка `glgame.exe`).
   - `gl_audio_tests.exe` → `14 | 14 passed | 0 failed`, assertions
     `46/46`, `Status: SUCCESS!`.
