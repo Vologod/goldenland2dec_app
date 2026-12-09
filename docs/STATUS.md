@@ -28,7 +28,9 @@
     `run_interactive()` каждый кадр `set_day_night(day_night_factor>=0.5)` +
     `update()`; `stop()` при смене/загрузке уровня и на выходе. `--no-audio`/
     screenshot → `soundscape_` null (проверки null). Флаги P8a не менялись.
-- **Проверка (2026-12-09, focused; полный `ctest` — контроллер):**
+- **Проверка (2026-12-09):**
+  - Полный `ctest` с `GL_GAME_DIR` на финальном дереве `c4f1fcd` → **23/23
+    passed, 0 failed**, `Total Test time (real) = 2450.69 sec` (2026-12-09).
   - `cmake --build build` → OK (`glgame` пересобран, `main.cpp.obj`).
   - `gl_audio_tests.exe` → `37 | 37 passed | 0 failed`, assertions
     `212/212`, `Status: SUCCESS!`.
@@ -38,9 +40,9 @@
     passed | 0 failed | 50 skipped`, assertions `8048/8048`,
     `Status: SUCCESS!`.
   - `glgame.exe --help` → без изменений (P8a флаги на месте).
-- **Статус:** in progress; automated focused green. **Manual audible gate open
-  (пользователь):** реальная музыка уровня + день/ночной эмбиент — агент
-  manual pass не подтверждает.
+- **Статус:** automated green (полный `ctest` 23/23). **Manual audible gate
+  open (пользователь):** реальная музыка уровня + день/ночной эмбиент —
+  агент manual pass не подтверждает.
 - **Open Questions (P8b):** порог день/ночь `0.5` provisional (оригинал
   unverified, research §4); `.dsc` глобальная карта/позиционный звук — P8c;
   точная кривая громкости DARE и приоритеты каналов — P8d.
