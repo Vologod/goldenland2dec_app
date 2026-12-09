@@ -120,6 +120,25 @@ TEST_CASE("ambience starts a positional voice and stays audible inside range") {
     CHECK(any_audible(out));
 }
 
+TEST_CASE("ambience uses field6 not field3 as inner attenuation distance") {
+    Mixer mixer;
+    mixer.set_output(22050, 2);
+    std::vector<OpenRecord> log;
+    Ambience ambience(mixer, make_loader(), make_factory(log));
+
+    LvlEnvSound sound = make_sound("sounds/locations/mech.wav", 0, 75, 50, 1.0f, 100, 0);
+    sound.radius = 1.0f;
+    ambience.apply({sound});
+    REQUIRE(log.size() == 1);
+
+    ambience.update(0.0f, 0.0f, true);
+    auto out = run(mixer, 8);
+
+    const float mag = std::sqrt(static_cast<float>(out[0]) * out[0] +
+                                static_cast<float>(out[1]) * out[1]);
+    CHECK(std::fabs(mag - 500.0f) <= 20.0f);
+}
+
 TEST_CASE("ambience positional voice is silent outside range") {
     Mixer mixer;
     mixer.set_output(22050, 2);

@@ -34,10 +34,10 @@
     passed, 0 failed**, `Total Test time (real) = 2078.24 sec` (2026-12-09).
   - `cmake --build build` → OK (`main.cpp.obj` пересобран, `glgame.exe`
     слинкован).
-  - `gl_audio_tests.exe` → `52 | 52 passed | 0 failed`, assertions
-    `332/332`, `Status: SUCCESS!`.
-  - `camera_tests.exe` → `17 | 17 passed | 0 failed`, assertions
-    `60/60`, `Status: SUCCESS!`.
+  - `gl_audio_tests.exe` → `53 | 53 passed | 0 failed`, assertions
+    `334/334`, `Status: SUCCESS!`.
+  - `camera_tests.exe` → `18 | 18 passed | 0 failed`, assertions
+    `64/64`, `Status: SUCCESS!`.
   - `gl_audio_real_tests.exe` (с `GL_GAME_DIR`) → `1 | 1 passed | 0 failed`,
     assertions `5/5`, `Status: SUCCESS!`.
   - `glgame.exe --help` → без изменений (P8a флаги на месте).
@@ -45,9 +45,10 @@
   open (пользователь):** реальный позиционный эмбиент с камерой-слушателем
   — агент manual pass не подтверждает.
 - **Open Questions (P8c):** точная кривая затухания/панорамы DARE
-  аппроксимирована (линейное расстояние + equal-power pan, задокументировано
-  в research/D-121); поля `vol_b`/`field6`/`interval`/`priority` не
-  моделируются. Полный `ctest` запускает контроллер.
+  аппроксимирована (линейное расстояние + equal-power pan;
+  `field6` — inner/minDist, `field7` — outer/maxDistance; задокументировано
+  в research/D-121). Не моделируются: `vol_b`, интервалы/планировщик,
+  приоритет каналов, ось z, граница `d²<=r²` (порт: строгое `<`).
 
 ## P8b — Music + day/night ambient (in progress; manual audible gate open)
 
