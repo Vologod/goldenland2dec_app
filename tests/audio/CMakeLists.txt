@@ -4,6 +4,7 @@ add_executable(gl_audio_tests
     test_mixer.cpp
     test_audio_path.cpp
     test_audio_stream.cpp
+    test_soundscape.cpp
 )
 target_include_directories(gl_audio_tests PRIVATE ${CMAKE_SOURCE_DIR}/third_party)
 target_link_libraries(gl_audio_tests PRIVATE gl_audio)
