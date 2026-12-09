@@ -2,6 +2,51 @@
 
 Обновлено: 2026-12-09
 
+## P8c — Positional / 3D ambient (in progress; manual audible gate open)
+
+- **Задача:** позиционный/3D-эмбиент уровня из `BLK_SENV` (записи
+  `environment.sounds`): слушатель = позиция камеры, звуки активируются по
+  радиусу/день-ночь, громкость/панорама с учётом расстояния; проводка в
+  `glgame`.
+- **Spec/plan/research:** `docs/specs/2026-12-09-p8c-positional-audio-design.md`,
+  `docs/plans/2026-12-09-p8c-positional-audio.md`,
+  `docs/research/p8c-positional-audio.md`; **D-121** (live-verified
+  `BLK_SENV`→`0x3c` маппинг, слушатель-камера, DARE 3D).
+- **Реализовано (Tasks 1–5):**
+  - `render`: `camera_world_center(Camera, w, h)` → `CameraWorld{x,y}`
+    (Task 2), центр вьюпорта в мировых координатах.
+  - `assets`: `LvlEnvSound`/`LvlEnvironment::sounds` из `BLK_SENV`
+    (Task 1, P8b-парсер).
+  - `audio`: `Mixer` пространственные потоковые голоса
+    (`set_listener`/`play_positional_stream`, дистанционный gate
+    `dist^2<radius^2`, затухание, L/R-панорама; Task 3) и SDL-free
+    `Ambience` (`apply`/`update`/`stop`, активация по радиусу/день-ночь;
+    Task 4).
+  - `tools/glgame`: `ambience_` создаётся в `init_audio()` после
+    `soundscape_`; `apply_level_audio()` применяет
+    `level_->level().environment.sounds`; в `run_interactive()` каждый
+    кадр `camera_world_center(level_->camera(), viewport_*)` + день/ночь
+    → `Ambience::update` (только в состоянии level, при `level_`);
+    `stop()` при смене/загрузке уровня, ESC→меню и выходе. `--no-audio`/
+    screenshot → `ambience_` null (проверки null).
+- **Проверка (2026-12-09, focused; полный `ctest` — контроллер):**
+  - `cmake --build build` → OK (`main.cpp.obj` пересобран, `glgame.exe`
+    слинкован).
+  - `gl_audio_tests.exe` → `52 | 52 passed | 0 failed`, assertions
+    `332/332`, `Status: SUCCESS!`.
+  - `camera_tests.exe` → `17 | 17 passed | 0 failed`, assertions
+    `60/60`, `Status: SUCCESS!`.
+  - `gl_audio_real_tests.exe` (с `GL_GAME_DIR`) → `1 | 1 passed | 0 failed`,
+    assertions `5/5`, `Status: SUCCESS!`.
+  - `glgame.exe --help` → без изменений (P8a флаги на месте).
+- **Статус:** in progress; focused-наборы зелёные. **Manual audible gate
+  open (пользователь):** реальный позиционный эмбиент с камерой-слушателем
+  — агент manual pass не подтверждает.
+- **Open Questions (P8c):** точная кривая затухания/панорамы DARE
+  аппроксимирована (линейное расстояние + equal-power pan, задокументировано
+  в research/D-121); поля `vol_b`/`field6`/`interval`/`priority` не
+  моделируются. Полный `ctest` запускает контроллер.
+
 ## P8b — Music + day/night ambient (in progress; manual audible gate open)
 
 - **Задача:** уровень `BLK_SENV` → музыка (поток, loop) + дневной/ночной

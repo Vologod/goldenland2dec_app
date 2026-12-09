@@ -19,6 +19,7 @@
 #include <gl/assets/sdb.hpp>
 #include <gl/assets/specials.hpp>
 #include <gl/assets/vfs.hpp>
+#include <gl/audio/ambience.hpp>
 #include <gl/audio/mixer.hpp>
 #include <gl/audio/sound_bank.hpp>
 #include <gl/audio/soundscape.hpp>
@@ -50,6 +51,7 @@
 #include <gl/game/save_restore.hpp>
 #include <gl/platform/audio_device.hpp>
 #include <gl/platform/sdl_context.hpp>
+#include <gl/render/camera.hpp>
 #include <gl/render/font.hpp>
 #include <gl/render/text.hpp>
 #include <gl/script/dialog_session.hpp>
@@ -966,6 +968,9 @@ class Game {
         soundscape_->set_music_volume(std::clamp(music_vol, 0, 100) / 100.0f);
         soundscape_->set_ambient_volume(std::clamp(effect_vol, 0, 100) / 100.0f);
         soundscape_->set_fade_ms(static_cast<std::uint32_t>(std::max(0, fade_ms)));
+        ambience_ = std::make_unique<gl::audio::Ambience>(
+            *mixer_,
+            [this](std::string_view p) -> gl::Result<gl::assets::Bytes> { return vfs_.read(p); });
         apply_level_audio();
         if (options_.play_sound) play_sound_effect(*options_.play_sound);
     }
@@ -974,6 +979,7 @@ class Game {
         if (!soundscape_ || !level_) return;
         const bool day = gl::game::day_night_factor(calendar_.now()) >= 0.5;
         soundscape_->apply(level_->level().environment, day);
+        if (ambience_) ambience_->apply(level_->level().environment.sounds);
     }
 
     void play_sound_effect(std::string_view name) {
@@ -1049,6 +1055,13 @@ class Game {
                 soundscape_->set_day_night(gl::game::day_night_factor(calendar_.now()) >= 0.5);
                 soundscape_->update();
             }
+            if (ambience_ && level_ &&
+                state_.state() == gl::core::AppState::level) {
+                const auto center = gl::render::camera_world_center(
+                    level_->camera(), viewport_width_, viewport_height_);
+                ambience_->update(center.x, center.y,
+                                  gl::game::day_night_factor(calendar_.now()) >= 0.5);
+            }
 
             const float delta_seconds = static_cast<float>(delta_ms) / 1000.0f;
             SDL_Event event;
@@ -1089,6 +1102,7 @@ class Game {
 
         if (console_visible_) SDL_StopTextInput();
         if (soundscape_) soundscape_->stop();
+        if (ambience_) ambience_->stop();
         return save_config() ? 0 : 2;
     }
 
@@ -2746,6 +2760,7 @@ class Game {
         character_overlay_.close();
         inventory_overlay_.close();
         if (soundscape_) soundscape_->stop();
+        if (ambience_) ambience_->stop();
         if (pending_restore_ == nullptr) {
             character_outfit_.reset();
             save_globals_.clear();
@@ -3520,6 +3535,7 @@ class Game {
                 mouse_down_ = false;
                 dragging_ = false;
                 if (soundscape_) soundscape_->stop();
+                if (ambience_) ambience_->stop();
                 level_.reset();
                 triggers_.clear();
                 state_.transition(gl::core::AppState::menu);
@@ -4057,6 +4073,7 @@ class Game {
     std::unique_ptr<gl::audio::Mixer> mixer_;
     std::unique_ptr<gl::audio::SoundBank> sound_bank_;
     std::unique_ptr<gl::audio::Soundscape> soundscape_;
+    std::unique_ptr<gl::audio::Ambience> ambience_;
     std::optional<gl::platform::AudioDevice> audio_device_;
     bool dirty_ = false;
     bool mouse_down_ = false;
