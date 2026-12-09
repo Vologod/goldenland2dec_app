@@ -1057,7 +1057,7 @@ class Game {
             }
             if (ambience_ && level_ &&
                 state_.state() == gl::core::AppState::level) {
-                const auto center = gl::render::camera_world_center(
+                const auto center = gl::render::camera_world_center_cells(
                     level_->camera(), viewport_width_, viewport_height_);
                 ambience_->update(center.x, center.y,
                                   gl::game::day_night_factor(calendar_.now()) >= 0.5);

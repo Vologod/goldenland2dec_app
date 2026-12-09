@@ -105,6 +105,20 @@ TEST_CASE("camera world center is viewport center in world units") {
     CHECK(c2.y == 75.0f);
 }
 
+TEST_CASE("camera world center in cells divides by cell size") {
+    gl::render::Camera cam;
+    cam.x = 240.0f;
+    cam.y = 180.0f;
+    cam.zoom = 1.0f;
+    auto c = gl::render::camera_world_center_cells(cam, 240, 180);
+    CHECK(c.x == doctest::Approx(15.0f));
+    CHECK(c.y == doctest::Approx(15.0f));
+    cam.zoom = 2.0f;
+    auto c2 = gl::render::camera_world_center_cells(cam, 240, 180);
+    CHECK(c2.x == doctest::Approx(12.5f));
+    CHECK(c2.y == doctest::Approx(12.5f));
+}
+
 TEST_CASE("clamp_camera accounts for zoom") {
     gl::render::Camera camera;
     camera.zoom = 4.0f;

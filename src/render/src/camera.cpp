@@ -5,10 +5,21 @@
 
 namespace gl::render {
 
+namespace {
+constexpr float kCellW = 24.0f;
+constexpr float kCellH = 18.0f;
+} // namespace
+
 CameraWorld camera_world_center(const Camera& camera, int screen_w, int screen_h) {
     const float z = camera.zoom > 0.0f ? camera.zoom : 1.0f;
     return CameraWorld{camera.x + static_cast<float>(screen_w) / (2.0f * z),
                        camera.y + static_cast<float>(screen_h) / (2.0f * z)};
+}
+
+CameraWorld camera_world_center_cells(const Camera& camera, int screen_w, int screen_h) {
+    const float z = camera.zoom > 0.0f ? camera.zoom : 1.0f;
+    return CameraWorld{(camera.x + static_cast<float>(screen_w) / (2.0f * z)) / kCellW,
+                       (camera.y + static_cast<float>(screen_h) / (2.0f * z)) / kCellH};
 }
 
 SDL_FRect to_screen(const Camera& camera, float world_x, float world_y, float w, float h) {

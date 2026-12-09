@@ -10,6 +10,8 @@ Ambience::Ambience(Mixer& mixer, FileLoader loader, StreamFactory factory)
     : mixer_(mixer), loader_(std::move(loader)),
       factory_(factory ? std::move(factory) : StreamFactory(open_stream)) {}
 
+Ambience::~Ambience() { stop(); }
+
 void Ambience::apply(const std::vector<gl::assets::LvlEnvSound>& sounds) {
     stop();
     for (const auto& sound : sounds) {

@@ -17,6 +17,7 @@ using StreamFactory = std::function<std::shared_ptr<StreamSource>(
 class Ambience {
   public:
     Ambience(Mixer& mixer, FileLoader loader, StreamFactory factory = {});
+    ~Ambience();
 
     void apply(const std::vector<gl::assets::LvlEnvSound>& sounds);
     void update(float listener_x, float listener_y, bool day);
