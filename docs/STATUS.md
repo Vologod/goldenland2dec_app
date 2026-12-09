@@ -68,8 +68,12 @@
   `field6` — inner/minDist, `field7` — outer/maxDistance; задокументировано
   в research/D-121). Не моделируются: `vol_b`, интервалы/планировщик,
   приоритет каналов, ось z, граница `d²<=r²` (порт: строгое `<`).
+  - **User oracle (2026-12-09):** в оригинале `bulk` не звучит постоянно
+    (периодически/редко), а `mech` заметно тише, чем сейчас в порте →
+    нужны интервалы/рандом (`a,b`) и `vol_b`/другая база громкости;
+    отложено в P8c-followup/P8d.
 
-## P8b — Music + day/night ambient (in progress; manual audible gate open)
+## P8b — Music + day/night ambient (automated green 2026-12-09; manual audible gate open)
 
 - **Задача:** уровень `BLK_SENV` → музыка (поток, loop) + дневной/ночной
   эмбиент, громкости/фейд из `gv_sound_*`, переключение день↔ночь по

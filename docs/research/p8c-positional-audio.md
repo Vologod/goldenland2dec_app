@@ -441,3 +441,9 @@ build\bin\glpak.exe extract "I:\Games\Златогорье-2" --file "levels/lvl
 - Exact match e.g. rec0: x=7,y=13,z=0,field3=5,vol_a=1,vol_b=1,field6=4.1,field7=63.8,a=25,b=40,c=0x80,d=0.
 - Conclusion: **mapping now verified via live memory** (was host-side unverified); outer audibility distance = field7 (+0x28), inner attenuation distance = field6 (+0x24, DARE minDist); field3 (+0x18) is the random-offset radius, NOT attenuation. Day/night bits 0x1/0x2 are NOT set on l1_1 (c=0x80/0x8).
 - Remaining: exact per-sample attenuation/pan curve inside dare.dll (client computes volume; 3D pan/rolloff by DARE) - still unverified.
+
+### User oracle observations (2026-12-09, original game, l1_1)
+
+- No continuous `bulk` ambience is heard in the original (bulk is periodic/rare, not a constant loop).
+- `mech` plays much quieter in the original than the port's current output.
+- Implies the interval/random scheduling (`a,b`), `vol_b`/secondary volume, and/or a different attenuation/volume base matter. The current port approximation (`vol_a`-only continuous loop, linear inner=field6..outer=field7) overestimates bulk presence and mech loudness. Deferred to a P8c-followup / P8d.
