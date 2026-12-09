@@ -1,0 +1,56 @@
+#include "gl/audio/ambience.hpp"
+#include "gl/assets/log.hpp"
+#include <algorithm>
+#include <string>
+#include <utility>
+
+namespace gl::audio {
+
+Ambience::Ambience(Mixer& mixer, FileLoader loader, StreamFactory factory)
+    : mixer_(mixer), loader_(std::move(loader)),
+      factory_(factory ? std::move(factory) : StreamFactory(open_stream)) {}
+
+void Ambience::apply(const std::vector<gl::assets::LvlEnvSound>& sounds) {
+    stop();
+    for (const auto& sound : sounds) {
+        if (sound.path.empty() || sound.field7 <= 0.0f) continue;
+        auto resolved = resolve_audio_path(loader_, sound.path);
+        if (!resolved) continue;
+        auto bytes = loader_(resolved->path);
+        if (!bytes) {
+            gl::log(gl::LogLevel::warning, "ambience: cannot load audio: " + resolved->path);
+            continue;
+        }
+        auto data = std::make_shared<const gl::assets::Bytes>(std::move(bytes.value()));
+        auto stream = factory_(std::move(data),
+                               resolved->ogg ? StreamFormat::ogg : StreamFormat::wav, true,
+                               mixer_.output_rate());
+        if (!stream) {
+            gl::log(gl::LogLevel::warning, "ambience: cannot open stream: " + resolved->path);
+            continue;
+        }
+        const float volume = std::clamp(sound.vol_a, 0.0f, 1.0f);
+        const Mixer::VoiceHandle handle = mixer_.play_positional_stream(
+            std::move(stream), sound.x, sound.y, sound.radius, sound.field7, volume);
+        if (handle == 0) continue;
+        emitters_.push_back(Emitter{handle, sound.c, volume});
+    }
+}
+
+void Ambience::update(float listener_x, float listener_y, bool day) {
+    mixer_.set_listener(listener_x, listener_y);
+    for (const Emitter& emitter : emitters_) {
+        const bool night_only = (emitter.flags & 0x1u) != 0;
+        const bool day_only = (emitter.flags & 0x2u) != 0;
+        const bool muted = (night_only && day) || (day_only && !day);
+        mixer_.set_gain(emitter.handle, muted ? 0.0f : emitter.volume, 0);
+    }
+}
+
+void Ambience::stop() {
+    for (const Emitter& emitter : emitters_) mixer_.stop(emitter.handle);
+    emitters_.clear();
+    mixer_.collect();
+}
+
+} // namespace gl::audio

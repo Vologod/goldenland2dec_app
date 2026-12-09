@@ -4,6 +4,7 @@ add_library(gl_audio STATIC
     src/audio_path.cpp
     src/audio_stream.cpp
     src/soundscape.cpp
+    src/ambience.cpp
 )
 target_include_directories(gl_audio PUBLIC include)
 target_link_libraries(gl_audio PUBLIC gl_assets)
