@@ -17,7 +17,7 @@ Research: `docs/research/p8b-music-ambient.md` (Task 1 плана). Решени
 
 - `assets`: экспонировать `LvlEnvironment` из `BLK_SENV` (music, day_ambient,
   night_ambient, записи позиционных источников как raw для P8c).
-- `audio`: потоковый `AudioStream` (OGG через `stb_vorbis`, WAV) с
+- `audio`: потоковый PCM `StreamSource` + `open_stream` (OGG через `stb_vorbis`, WAV) с
   декод-потоком и SPSC-кольцом; луп; ресемпл к частоте устройства на
   worker-потоке; расширение `Mixer` (stream-голоса, луп sample-голосов,
   handles/stop/fade); контроллер `Soundscape` (музыка + день/ночь эмбиент,
@@ -43,7 +43,7 @@ Research: `docs/research/p8b-music-ambient.md` (Task 1 плана). Решени
 
 ```
 assets/    parse_lvl -> LvlEnvironment (music/day/night/sounds)
-audio/     AudioStream (поток PCM), Mixer (stream+sample голоса), Soundscape
+audio/     StreamSource/open_stream (поток PCM), Mixer (stream+sample голоса), Soundscape
 platform/  AudioDevice (callback -> Mixer::mix) — без изменений API
 tools/glgame  Soundscape wiring; config gv_sound_*
 ```
@@ -100,26 +100,34 @@ struct LvlData { /* ... */ LvlEnvironment environment; };
 `SoundBank` (P8a, для SFX) не меняется; для музыки/эмбиента используется
 отдельный резолвер (они не `sounds/dialogs/`).
 
-## 6. `AudioStream` (потоковый PCM)
+## 6. Потоковый PCM: `StreamSource` + `open_stream`
 
-`src/audio/include/gl/audio/audio_stream.hpp`:
+`src/audio/include/gl/audio/stream_source.hpp` (интерфейс) и
+`audio_stream.hpp` (фабрика):
 
 ```cpp
-class AudioStream {
+class StreamSource {                 // интерфейс; конкретная реализация — в .cpp
   public:
-    enum class Format { wav, ogg };
-    static std::unique_ptr<AudioStream> open(
-        std::shared_ptr<const gl::assets::Bytes> bytes, Format format,
-        bool loop, int out_rate);
-    ~AudioStream();               // request_stop + join worker
-    AudioStream(const AudioStream&) = delete; // move not needed
-    // Audio-thread: копирует до `frames` стерео S16 при out_rate.
-    // Возвращает сколько кадров заполнено (0..frames); при underrun остаток 0.
-    int pull(std::int16_t* out, int frames);
-    bool finished() const;        // не-loop достиг EOF, больше данных не будет
-    void request_stop();          // main thread; worker выходит без задержки
+    virtual ~StreamSource() = default;
+    virtual int pull(std::int16_t* out, int frames) = 0; // audio-thread
+    virtual bool finished() const = 0;                   // не-loop достиг EOF
+    virtual void request_stop() = 0;                     // main thread
+    virtual bool valid() const { return true; }
 };
+
+enum class StreamFormat { wav, ogg };
+
+std::shared_ptr<StreamSource> open_stream(
+    std::shared_ptr<const gl::assets::Bytes> bytes, StreamFormat format,
+    bool loop, int out_rate);
 ```
+
+- Конкретная реализация (в `audio_stream.cpp`) владеет worker-потоком;
+  деструктор — `request_stop` + join worker. Копирование запрещено; поток
+  открывается через `open_stream` и удерживается `shared_ptr`.
+- `pull`: копирует до `frames` стерео S16 при `out_rate`; возвращает сколько
+  кадров заполнено (0..frames); при underrun остаток — ноль.
+- Аудио-поток взаимодействует только через виртуальные методы `StreamSource`.
 
 Worker-поток (off real-time):
 - Decode: OGG — `stb_vorbis_open_memory` + `get_samples_short_interleaved`;
@@ -136,7 +144,7 @@ Worker-поток (off real-time):
   позиция не «убегает», продолжение после заполнения.
 
 `Mixer::output_rate()`/`output_channels()` (2, stereo) дают `out_rate` для
-`open`.
+`open_stream`.
 
 ## 7. Расширение `Mixer`
 
@@ -146,7 +154,7 @@ Worker-поток (off real-time):
 using VoiceHandle = std::uint32_t;
 VoiceHandle play(std::shared_ptr<const gl::assets::AudioClip> clip,
                  float gain = 1.0f, bool loop = false);
-VoiceHandle play_stream(std::shared_ptr<const AudioStream> stream, float gain = 1.0f);
+VoiceHandle play_stream(std::shared_ptr<const StreamSource> stream, float gain = 1.0f);
 void stop(VoiceHandle handle);
 void set_gain(VoiceHandle handle, float gain, std::uint32_t fade_ms = 0);
 void collect();               // main thread: освобождает retired (потоки/клипы)
@@ -160,10 +168,10 @@ int output_channels() const;
 - Голос: `handle`, `gain`→`target` с шагом фейда (per-sample, `fade_ms`),
   `loop` для sample (по EOF `pos -= frame_count`), stream — вызывает
   `stream->pull` в выходной буфер и применяет gain; не-loop EOF → deactivate.
-- **Retirement:** stream-голоса держат `shared_ptr<const AudioStream>`;
+- **Retirement:** stream-голоса держат `shared_ptr<const StreamSource>`;
   при deactivate/stop аудио-поток перемещает `shared_ptr` в SPSC-очередь
   retired; `collect()` (main thread) освобождает их → деструктор
-  `AudioStream` (join worker) выполняется на main-потоке, не на аудио.
+  `StreamSource` (join worker) выполняется на main-потоке, не на аудио.
   Sample-клипы тоже могут освобождаться через retired (страховка, хотя
   `SoundBank` их удерживает).
 - Границы: не более 32 голосов (как P8a), вытеснение старейшего; stream и
@@ -175,8 +183,8 @@ int output_channels() const;
 
 ```cpp
 using FileLoader = std::function<gl::Result<gl::assets::Bytes>(std::string_view)>;
-using StreamFactory = std::function<std::shared_ptr<AudioStream>(
-    std::shared_ptr<const gl::assets::Bytes>, AudioStream::Format, bool, int)>;
+using StreamFactory = std::function<std::shared_ptr<StreamSource>(
+    std::shared_ptr<const gl::assets::Bytes>, StreamFormat, bool, int)>;
 
 class Soundscape {
   public:
@@ -208,7 +216,7 @@ class Soundscape {
 - Path-резолв через `resolve_audio_path(loader, name)`; формат по
   расширению (`.ogg`→ogg, иначе wav). Если stream открыть не удалось —
   warning, тишина.
-- `factory` по умолчанию — `AudioStream::open`; в тестах подменяется
+- `factory` по умолчанию — `open_stream`; в тестах подменяется
   фейковым потоком для детерминизма.
 
 ## 9. Громкости и конфиг (паритет)
@@ -237,7 +245,10 @@ class Soundscape {
   `soundscape.update()` (collect).
 - При смене уровня/New Game/закрытии — `soundscape.stop()` до сброса уровня.
 - `--no-audio`/screenshot — `Soundscape` не создаётся.
-- `Soundscape` уничтожается до `Mixer`/`AudioDevice` (порядок членов).
+- Порядок членов в glgame: `mixer_ → sound_bank_ → soundscape_ →
+  audio_device_`; при уничтожении объекты идут в обратном порядке —
+  **device → soundscape → bank → mixer** (callback устройства останавливается
+  первым, mixer уничтожается последним).
 
 ## 11. Ошибки / деградация
 
@@ -259,7 +270,7 @@ class Soundscape {
 - `gl_audio_tests`:
   - `resolve_audio_path`: `.wav`→существующий `.ogg`; порядок `.wav`→`.ogg`
     (подтверждён research); промах.
-  - `AudioStream`: реальный короткий OGG/WAV стрим — `pull` даёт ненулевые
+  - `StreamSource`/`open_stream`: реальный короткий OGG/WAV стрим — `pull` даёт ненулевые
     кадры, луп повторяет (значения совпадают на стыке), `finished` для
     не-loop; `request_stop`/деструктор без зависаний.
   - `Mixer`: sample-loop (возврат к началу), stream-голос (pull→выход),
@@ -298,7 +309,7 @@ ctest --test-dir build --output-on-failure
 - `src/audio/src/audio_path.cpp` (резолвер) + заголовок.
 - `tools/glgame/main.cpp` — config `gv_sound_*`, `Soundscape` wiring.
 - Тесты: `tests/audio/test_audio_stream.cpp`, `test_soundscape.cpp`,
-  `test_resolve_path.cpp`, доп. кейсы `test_mixer.cpp`;
+  `test_audio_path.cpp`, доп. кейсы `test_mixer.cpp`;
   `tests/assets/test_lvl.cpp` (+ real).
 
 ## 14. Осознанные ограничения / отклонения
@@ -311,6 +322,16 @@ ctest --test-dir build --output-on-failure
 - Глобальная карта и позиционные эмиттеры — вне P8b.
 - Один источник музыки и один эмбиент-канал (day/night); layered/edit
   сцены — нет.
+- **Инвариант освобождения sample-голосов:** голоса `AudioClip` освобождаются
+  `clip.reset()` на аудио-потоке; это безопасно, потому что `SoundBank`
+  удерживает каждый клип на всё время жизни процесса. Потоки, в отличие от
+  клипов, освобождаются на main-потоке через retired-очередь и
+  `Mixer::collect()`.
+- **Инвариант резолва пути:** резолвер сначала пробует явный существующий
+  `.wav`/`.ogg`, затем срезает расширение и перебирает `.wav`→`.ogg`.
+  Оригинал всегда срезает расширение; расхождение возможно только если
+  существуют оба файла `foo.wav` и `foo.ogg` (в поставляемых данных такого
+  нет).
 
 ## 15. Research Task 1 (до кода; gates parity)
 

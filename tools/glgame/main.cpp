@@ -3519,6 +3519,7 @@ class Game {
             if (symbol == SDLK_ESCAPE) {
                 mouse_down_ = false;
                 dragging_ = false;
+                if (soundscape_) soundscape_->stop();
                 level_.reset();
                 triggers_.clear();
                 state_.transition(gl::core::AppState::menu);
