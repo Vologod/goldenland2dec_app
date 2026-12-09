@@ -128,29 +128,33 @@ git commit -m "feat: add camera world center listener helper"
 void set_listener(float world_x, float world_y);            // main thread; atomic snapshot
 void set_listener_orientation(float dir_x, float dir_y);    // fixed for iso; optional
 VoiceHandle play_positional_stream(std::shared_ptr<StreamSource> stream,
-                                   float world_x, float world_y, float radius,
+                                   float world_x, float world_y,
+                                   float inner_radius, float outer_radius,
                                    float gain = 1.0f);
 ```
+
+(Live mapping: outer distance = `LvlEnvSound.field7` (client gate `+0x28`);
+inner full-volume radius = `LvlEnvSound.radius` (field3, `+0x18`).)
 
 - [ ] **Step 1: Тесты (fake stream, listener, radius/pan)**
 
 Добавить в `tests/audio/test_mixer.cpp`:
-- `positional voice inside radius is audible`: fake stream constant 1000; listener (0,0); source (0,0) radius 100 → output ~1000.
-- `positional voice outside radius is silent`: source (200,0) radius 100 → output 0.
-- `positional voice pans right`: listener (0,0), source (50,0) radius 100, stereo → right channel > left.
-- `positional voice fades with distance`: source (50,0) radius 100 → amplitude between 0 and 1000 (provisional linear `1-dist/radius`).
+- `positional voice inside radius is audible`: fake stream constant 1000; listener (0,0); source (0,0), inner=5, outer=100 → output ~1000.
+- `positional voice outside radius is silent`: source (200,0), inner=5, outer=100 → output 0.
+- `positional voice pans right`: listener (0,0), source (50,0), inner=5, outer=100, stereo → right channel > left.
+- `positional voice fades with distance`: source (50,0), inner=5, outer=100 → amplitude between 0 and 1000 (documented linear `att = clamp(1 - (d-inner)/(outer-inner),0,1)`).
 (Модель provisional из spec §7; research Task 1 может уточнить константы — тесты допускают пересчёт.)
 
 - [ ] **Step 2: Реализовать (snapshot listener, per-frame gain/pan)**
 
-- `Voice` доп. поля: `bool positional=false; float world_x,world_y,radius,base_gain;`.
-- `Command` доп.: `kind=start_positional`, `world_x/world_y/radius`.
+- `Voice` доп. поля: `bool positional=false; float world_x,world_y,inner_radius,outer_radius,base_gain;`.
+- `Command` доп.: `kind=start_positional`, `world_x/world_y/inner_radius/outer_radius`.
 - `Mixer` атомики: `std::atomic<float> listener_x_, listener_y_`; `set_listener` store.
 - В `mix` (chunk): для positional-голоса:
-  - `dx = world_x - listener_x`, `dy = ...`; `d2=dx*dx+dy*dy`;
-  - `if (d2 >= radius*radius) skip` (silent; no output);
-  - provisional: `att = clamp(1 - sqrt(d2)/radius, 0, 1)`;
-  - `pan = clamp(dx / radius, -1, 1)`; `l = att*base_gain*sqrt((1-pan)/2)`, `r = att*base_gain*sqrt((1+pan)/2)` (equal-power);
+  - `dx = world_x - listener_x`, `dy = ...`; `d = sqrt(dx*dx+dy*dy)`;
+  - `if (d >= outer_radius) skip` (silent; no output);
+  - `att = (d <= inner_radius) ? 1 : clamp(1 - (d-inner_radius)/(outer_radius-inner_radius), 0, 1)` (outer>inner; если outer<=inner — `att = (d<outer?1:0)`); documented approximation (DARE curve unverified);
+  - `pan = clamp(dx / outer_radius, -1, 1)`; `l = att*base_gain*sqrt((1-pan)/2)`, `r = att*base_gain*sqrt((1+pan)/2)` (equal-power);
   - применить `l/r` к stereo-сэмплам стрима (split L/R), master — как обычно.
   - Не-positional стримы — без изменений.
 - `std::sqrt` в mix допустим (RT), без аллокаций.
@@ -210,10 +214,11 @@ class Ambience {
 
 - [ ] **Step 2: Реализовать**
 
-- `apply`: для каждой записи с непустым `path` и `radius>0` — резолв, создать loop-стрим через factory, `play_positional_stream(..., x, y, radius, gain)`; сохранить handle+record. Не резолвится — warning, пропуск.
-- `update`: `mixer.set_listener(listener_x, listener_y)`; для каждого эмиттера — активность: внутри радиуса и (день/ночь-гейт по research). Пока просто держим голос играющим (loop); при выходе за радиус — `mixer.set_gain(handle,0)`/тишина (логика gain в spatial смешивании уже даёт 0 вне радиуса; голос можно не трогать). День/ночь — `set_gain`/отдельные голоса по research.
+- `apply`: для каждой записи с непустым `path` и `field7 > 0` — резолв, создать loop-стрим через factory, `play_positional_stream(..., x, y, /*inner=*/radius, /*outer=*/field7, /*gain=*/vol_a)`; сохранить handle+record. Не резолвится — warning, пропуск.
+- `update`: `mixer.set_listener(listener_x, listener_y)`; spatial-миксер сам даёт att=0 вне `outer=field7`; отдельный старт/стоп не обязателен (loop держим). День/ночь — гейт по `c`-битам `0x1`(ночь)/`0x2`(день) из research (на l1_1 не выставлены) через `set_gain(handle, 0/vol_a)`.
 - `stop`: `mixer.stop` всех handle, `collect`.
-- Лимит/приоритет каналов — если research подтвердит; иначе общий пул.
+- Лимит/приоритет каналов — общий пул (research не подтвердил отдельную модель).
+- Volumes: base = `vol_a` (clamp 0..1); `vol_b`/`field6` и точная кривая DARE — недоступны, документированное ограничение (STATUS/spec §14).
 
 - [ ] **Step 3: Прогнать**
 
