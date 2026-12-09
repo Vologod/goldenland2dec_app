@@ -30,7 +30,8 @@ Result<AudioClip> decode_wav(std::span<const std::uint8_t> data) {
         const std::uint8_t* chunk = data.data() + off;
         std::uint32_t chunk_size = rd_u32(chunk + 4);
         const std::size_t body = off + 8;
-        if (body + chunk_size > data.size()) chunk_size = static_cast<std::uint32_t>(data.size() - body);
+        if (body > data.size()) break;
+        if (chunk_size > data.size() - body) chunk_size = static_cast<std::uint32_t>(data.size() - body);
         if (tag_eq(chunk, "fmt ")) {
             if (chunk_size < 16) return fmt_error("short fmt chunk");
             format = rd_u16(data.data() + body);

@@ -2,7 +2,7 @@
 
 Обновлено: 2026-12-08
 
-## P8a — Audio core + SFX (in progress 2026-12-08)
+## P8a — Audio core + SFX (automated green 2026-12-08; manual audible gate open)
 
 - **Задача:** SDL audio device, WAV/OGG декодеры, миксер, SoundBank,
   проводка `D_PlaySound` (диалоговая озвучка `sounds/dialogs/`),
@@ -26,7 +26,10 @@
 - **Критерии приёмки:** unit декодеров/микшера/bank; real WAV+OGG; focused
   `glgame --help`; полный `ctest` с `GL_GAME_DIR`; manual gate
   (пользователь).
-- **Проверка (2026-12-08, focused; полный `ctest` — контроллер):**
+- **Проверка (2026-12-08):**
+  - Полный `ctest` с `GL_GAME_DIR="I:\Games\Златогорье-2"` → **22/22
+    passed, 0 failed**, `Total Test time (real) = 2238.23 sec`
+    (2026-12-08).
   - `cmake --build build` → OK (линковка `glgame.exe`).
   - `gl_audio_tests.exe` → `14 | 14 passed | 0 failed`, assertions
     `46/46`, `Status: SUCCESS!`.
@@ -36,8 +39,8 @@
     assertions `16/16`, `57 skipped`, `Status: SUCCESS!`.
   - `glgame.exe --help` → перечисляет `--no-audio`, `--play-sound <path>`,
     `--master-volume <0..100>`.
-- **Статус:** in progress. Automated focused green; полный `ctest` —
-  контроллер. **Manual gate open (пользователь):** реальный звук
+- **Статус:** automated green (полный `ctest` 22/22, focused-наборы
+  зелёные). **Manual audible gate open (пользователь):** реальный звук
   (`--play-sound "sounds/sunduk.wav"`, `--play-sound "music/gl06.ogg"`,
   диалог с `D_PlaySound`) — агент manual pass не подтверждает.
 - **Open Questions (P8a):** клиентский литерал диалога — `sounds\dialogs\%s.wav`,
