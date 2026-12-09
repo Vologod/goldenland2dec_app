@@ -1,5 +1,6 @@
 #pragma once
 #include "gl/assets/audio_clip.hpp"
+#include "gl/audio/stream_source.hpp"
 #include <array>
 #include <atomic>
 #include <cstdint>
@@ -8,29 +9,60 @@
 namespace gl::audio {
 class Mixer {
   public:
+    using VoiceHandle = std::uint32_t;
+
     void set_output(int sample_rate, int channels);
     void set_master_volume(float v);
-    void play(std::shared_ptr<const gl::assets::AudioClip> clip, float gain = 1.0f);
+    VoiceHandle play(std::shared_ptr<const gl::assets::AudioClip> clip, float gain = 1.0f,
+                     bool loop = false);
+    VoiceHandle play_stream(std::shared_ptr<StreamSource> stream, float gain = 1.0f);
+    void stop(VoiceHandle handle);
+    void set_gain(VoiceHandle handle, float gain, std::uint32_t fade_ms = 0);
+    void collect();
     void mix(std::int16_t* out, int frames);
+    int output_rate() const;
+    int output_channels() const;
 
   private:
+    enum class CommandKind { start_clip, start_stream, stop, set_gain };
     struct Command {
+        CommandKind kind = CommandKind::start_clip;
+        VoiceHandle handle = 0;
         std::shared_ptr<const gl::assets::AudioClip> clip;
+        std::shared_ptr<StreamSource> stream;
         float gain = 1.0f;
+        std::uint32_t fade_ms = 0;
+        bool loop = false;
     };
     struct Voice {
+        VoiceHandle handle = 0;
         std::shared_ptr<const gl::assets::AudioClip> clip;
+        std::shared_ptr<StreamSource> stream;
         double pos = 0.0;
         float gain = 1.0f;
-        std::uint64_t order = 0;
+        float target = 1.0f;
+        float fade_step = 0.0f;
+        bool loop = false;
         bool active = false;
+        std::uint64_t order = 0;
     };
     static constexpr int kQueueCapacity = 256;
     static constexpr int kMaxVoices = 32;
+    static constexpr int kMaxChunk = 1024;
+    static constexpr int kRetiredCapacity = 256;
 
+    bool push_command(Command command);
     void drain_commands();
-    void start_command(const Command& command);
-    void start_voice(const std::shared_ptr<const gl::assets::AudioClip>& clip, float gain);
+    void apply_command(const Command& command);
+    void start_voice_clip(const Command& command);
+    void start_voice_stream(const Command& command);
+    Voice* find_voice(VoiceHandle handle);
+    Voice* choose_slot();
+    void deactivate_voice(Voice& voice);
+    bool release_stream(Voice& voice);
+    bool retire_stream(std::shared_ptr<StreamSource>& stream);
+    void advance_fade(Voice& voice);
+    VoiceHandle allocate_handle();
 
     std::array<Command, kQueueCapacity> queue_{};
     std::atomic<int> head_{0};
@@ -40,5 +72,14 @@ class Mixer {
     std::atomic<int> out_rate_{44100};
     std::atomic<int> out_channels_{2};
     std::atomic<float> master_{1.0f};
+
+    std::array<std::int16_t, kMaxChunk * 2> scratch_{};
+    std::array<std::int32_t, kMaxChunk * 2> accum_{};
+
+    std::array<std::shared_ptr<StreamSource>, kRetiredCapacity> retired_{};
+    std::atomic<int> retired_head_{0};
+    std::atomic<int> retired_tail_{0};
+
+    VoiceHandle next_handle_ = 1;
 };
 } // namespace gl::audio

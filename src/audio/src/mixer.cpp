@@ -36,6 +36,9 @@ std::int16_t clamp16(float value) {
     if (value < -32768.0f) return -32768;
     return static_cast<std::int16_t>(std::lround(value));
 }
+std::int32_t scaled_sample(float sample, float gain) {
+    return static_cast<std::int32_t>(std::lround(sample * gain));
+}
 } // namespace
 
 void Mixer::set_output(int sample_rate, int channels) {
@@ -46,71 +49,294 @@ void Mixer::set_output(int sample_rate, int channels) {
 void Mixer::set_master_volume(float v) {
     master_.store(std::clamp(v, 0.0f, 1.0f), std::memory_order_relaxed);
 }
+int Mixer::output_rate() const { return out_rate_.load(std::memory_order_relaxed); }
+int Mixer::output_channels() const { return out_channels_.load(std::memory_order_relaxed); }
 
-void Mixer::play(std::shared_ptr<const gl::assets::AudioClip> clip, float gain) {
-    if (!clip || clip->frame_count() == 0) return;
+Mixer::VoiceHandle Mixer::allocate_handle() {
+    const VoiceHandle handle = next_handle_;
+    ++next_handle_;
+    if (next_handle_ == 0) next_handle_ = 1;
+    return handle;
+}
+
+bool Mixer::push_command(Command command) {
     const int head = head_.load(std::memory_order_relaxed);
     const int next = (head + 1) % kQueueCapacity;
-    if (next == tail_.load(std::memory_order_acquire)) return;
-    queue_[head].clip = std::move(clip);
-    queue_[head].gain = gain;
+    if (next == tail_.load(std::memory_order_acquire)) return false;
+    queue_[head] = std::move(command);
     head_.store(next, std::memory_order_release);
+    return true;
+}
+
+Mixer::VoiceHandle Mixer::play(std::shared_ptr<const gl::assets::AudioClip> clip, float gain,
+                               bool loop) {
+    if (!clip || clip->frame_count() == 0) return 0;
+    const VoiceHandle handle = allocate_handle();
+    Command command;
+    command.kind = CommandKind::start_clip;
+    command.handle = handle;
+    command.clip = std::move(clip);
+    command.gain = gain;
+    command.loop = loop;
+    if (!push_command(std::move(command))) return 0;
+    return handle;
+}
+
+Mixer::VoiceHandle Mixer::play_stream(std::shared_ptr<StreamSource> stream, float gain) {
+    if (!stream) return 0;
+    const VoiceHandle handle = allocate_handle();
+    Command command;
+    command.kind = CommandKind::start_stream;
+    command.handle = handle;
+    command.stream = std::move(stream);
+    command.gain = gain;
+    if (!push_command(std::move(command))) return 0;
+    return handle;
+}
+
+void Mixer::stop(VoiceHandle handle) {
+    if (handle == 0) return;
+    Command command;
+    command.kind = CommandKind::stop;
+    command.handle = handle;
+    push_command(std::move(command));
+}
+
+void Mixer::set_gain(VoiceHandle handle, float gain, std::uint32_t fade_ms) {
+    if (handle == 0) return;
+    Command command;
+    command.kind = CommandKind::set_gain;
+    command.handle = handle;
+    command.gain = gain;
+    command.fade_ms = fade_ms;
+    push_command(std::move(command));
 }
 
 void Mixer::drain_commands() {
     int tail = tail_.load(std::memory_order_relaxed);
     while (tail != head_.load(std::memory_order_acquire)) {
-        start_command(queue_[tail]);
+        apply_command(queue_[tail]);
         queue_[tail].clip.reset();
+        queue_[tail].stream.reset();
         tail = (tail + 1) % kQueueCapacity;
         tail_.store(tail, std::memory_order_release);
     }
 }
 
-void Mixer::start_command(const Command& command) {
-    if (command.clip) start_voice(command.clip, command.gain);
+void Mixer::apply_command(const Command& command) {
+    switch (command.kind) {
+    case CommandKind::start_clip: start_voice_clip(command); break;
+    case CommandKind::start_stream: start_voice_stream(command); break;
+    case CommandKind::stop: {
+        Voice* voice = find_voice(command.handle);
+        if (voice) deactivate_voice(*voice);
+        break;
+    }
+    case CommandKind::set_gain: {
+        Voice* voice = find_voice(command.handle);
+        if (!voice) break;
+        voice->target = command.gain;
+        if (command.fade_ms == 0) {
+            voice->gain = command.gain;
+            voice->fade_step = 0.0f;
+        } else {
+            const long long rate = out_rate_.load(std::memory_order_relaxed);
+            const long long frames =
+                std::max<long long>(1, static_cast<long long>(command.fade_ms) * rate / 1000);
+            voice->fade_step = (command.gain - voice->gain) / static_cast<float>(frames);
+        }
+        break;
+    }
+    }
 }
 
-void Mixer::start_voice(const std::shared_ptr<const gl::assets::AudioClip>& clip, float gain) {
-    int slot = -1;
-    for (int i = 0; i < kMaxVoices; ++i) {
-        if (!voices_[i].active) { slot = i; break; }
+Mixer::Voice* Mixer::find_voice(VoiceHandle handle) {
+    if (handle == 0) return nullptr;
+    for (Voice& voice : voices_)
+        if (voice.active && voice.handle == handle) return &voice;
+    return nullptr;
+}
+
+Mixer::Voice* Mixer::choose_slot() {
+    for (Voice& voice : voices_)
+        if (!voice.active && voice.stream) retire_stream(voice.stream);
+    for (Voice& voice : voices_)
+        if (!voice.active && !voice.stream) return &voice;
+    int oldest = -1;
+    std::uint64_t best = std::numeric_limits<std::uint64_t>::max();
+    for (int i = 0; i < kMaxVoices; ++i)
+        if (voices_[i].active && voices_[i].order < best) {
+            best = voices_[i].order;
+            oldest = i;
+        }
+    if (oldest >= 0 && release_stream(voices_[oldest])) {
+        voices_[oldest].active = false;
+        voices_[oldest].clip.reset();
+        return &voices_[oldest];
     }
-    if (slot < 0) {
-        std::uint64_t oldest = std::numeric_limits<std::uint64_t>::max();
-        for (int i = 0; i < kMaxVoices; ++i) {
-            if (voices_[i].order < oldest) { oldest = voices_[i].order; slot = i; }
+    for (int i = 0; i < kMaxVoices; ++i) {
+        if (i == oldest || !voices_[i].active) continue;
+        if (release_stream(voices_[i])) {
+            voices_[i].active = false;
+            voices_[i].clip.reset();
+            return &voices_[i];
         }
     }
-    Voice& voice = voices_[slot];
-    voice.clip = clip;
-    voice.pos = 0.0;
-    voice.gain = gain;
-    voice.order = next_order_++;
-    voice.active = true;
+    return nullptr;
+}
+
+void Mixer::start_voice_clip(const Command& command) {
+    Voice* voice = choose_slot();
+    if (!voice) return;
+    voice->handle = command.handle;
+    voice->clip = command.clip;
+    voice->stream.reset();
+    voice->pos = 0.0;
+    voice->gain = command.gain;
+    voice->target = command.gain;
+    voice->fade_step = 0.0f;
+    voice->loop = command.loop;
+    voice->order = next_order_++;
+    voice->active = true;
+}
+
+void Mixer::start_voice_stream(const Command& command) {
+    Voice* voice = choose_slot();
+    if (!voice) return;
+    voice->handle = command.handle;
+    voice->clip.reset();
+    voice->stream = command.stream;
+    voice->pos = 0.0;
+    voice->gain = command.gain;
+    voice->target = command.gain;
+    voice->fade_step = 0.0f;
+    voice->loop = false;
+    voice->order = next_order_++;
+    voice->active = true;
+}
+
+void Mixer::advance_fade(Voice& voice) {
+    if (voice.fade_step == 0.0f) return;
+    voice.gain += voice.fade_step;
+    if (voice.fade_step > 0.0f) {
+        if (voice.gain >= voice.target) {
+            voice.gain = voice.target;
+            voice.fade_step = 0.0f;
+        }
+    } else if (voice.gain <= voice.target) {
+        voice.gain = voice.target;
+        voice.fade_step = 0.0f;
+    }
+}
+
+bool Mixer::retire_stream(std::shared_ptr<StreamSource>& stream) {
+    if (!stream) return true;
+    const int head = retired_head_.load(std::memory_order_relaxed);
+    const int next = (head + 1) % kRetiredCapacity;
+    if (next == retired_tail_.load(std::memory_order_acquire)) return false;
+    retired_[head] = std::move(stream);
+    stream.reset();
+    retired_head_.store(next, std::memory_order_release);
+    return true;
+}
+
+bool Mixer::release_stream(Voice& voice) {
+    if (!voice.stream) return true;
+    voice.stream->request_stop();
+    return retire_stream(voice.stream);
+}
+
+void Mixer::deactivate_voice(Voice& voice) {
+    if (!voice.active) return;
+    voice.active = false;
+    if (voice.stream) {
+        voice.stream->request_stop();
+        retire_stream(voice.stream);
+    }
+    voice.clip.reset();
+}
+
+void Mixer::collect() {
+    int tail = retired_tail_.load(std::memory_order_relaxed);
+    while (tail != retired_head_.load(std::memory_order_acquire)) {
+        retired_[tail].reset();
+        tail = (tail + 1) % kRetiredCapacity;
+        retired_tail_.store(tail, std::memory_order_release);
+    }
 }
 
 void Mixer::mix(std::int16_t* out, int frames) {
+    for (Voice& voice : voices_)
+        if (!voice.active && voice.stream) retire_stream(voice.stream);
     drain_commands();
+
     const int out_channels = out_channels_.load(std::memory_order_relaxed);
     const int out_rate = out_rate_.load(std::memory_order_relaxed);
     const float master = master_.load(std::memory_order_relaxed);
-    for (int frame = 0; frame < frames; ++frame) {
-        float accum[2] = {0.0f, 0.0f};
+
+    int done = 0;
+    while (done < frames) {
+        const int chunk = std::min(kMaxChunk, frames - done);
+        const int accum_len = chunk * out_channels;
+        for (int i = 0; i < accum_len; ++i) accum_[i] = 0;
+
         for (Voice& voice : voices_) {
-            if (!voice.active || !voice.clip) continue;
-            const auto& clip = *voice.clip;
-            const double step = static_cast<double>(clip.sample_rate) / out_rate;
-            for (int ch = 0; ch < out_channels; ++ch)
-                accum[ch] += interpolate(clip, voice.pos, ch, out_channels) * voice.gain * master;
-            voice.pos += step;
-            if (voice.pos >= static_cast<double>(clip.frame_count())) {
-                voice.active = false;
-                voice.clip.reset();
+            if (!voice.active) continue;
+            if (voice.stream) {
+                int got = voice.stream->pull(scratch_.data(), chunk);
+                if (got > chunk) got = chunk;
+                if (got < 0) got = 0;
+                bool faded_out = false;
+                for (int f = 0; f < chunk; ++f) {
+                    if (f < got) {
+                        const float left = static_cast<float>(scratch_[f * 2]);
+                        const float right = static_cast<float>(scratch_[f * 2 + 1]);
+                        if (out_channels == 1) {
+                            accum_[f] += scaled_sample((left + right) * 0.5f, voice.gain);
+                        } else {
+                            accum_[f * 2] += scaled_sample(left, voice.gain);
+                            accum_[f * 2 + 1] += scaled_sample(right, voice.gain);
+                        }
+                    }
+                    advance_fade(voice);
+                    if (voice.target == 0.0f && voice.gain == 0.0f) faded_out = true;
+                }
+                if (faded_out || (voice.stream->finished() && got == 0))
+                    deactivate_voice(voice);
+            } else if (voice.clip) {
+                const auto& clip = *voice.clip;
+                const std::size_t count = clip.frame_count();
+                const double step = static_cast<double>(clip.sample_rate) / out_rate;
+                for (int f = 0; f < chunk; ++f) {
+                    for (int ch = 0; ch < out_channels; ++ch)
+                        accum_[f * out_channels + ch] +=
+                            scaled_sample(interpolate(clip, voice.pos, ch, out_channels),
+                                          voice.gain);
+                    advance_fade(voice);
+                    voice.pos += step;
+                    if (voice.loop) {
+                        if (count > 0)
+                            while (voice.pos >= static_cast<double>(count))
+                                voice.pos -= static_cast<double>(count);
+                    } else if (voice.pos >= static_cast<double>(count)) {
+                        deactivate_voice(voice);
+                        break;
+                    }
+                    if (voice.target == 0.0f && voice.gain == 0.0f) {
+                        deactivate_voice(voice);
+                        break;
+                    }
+                }
             }
         }
-        for (int ch = 0; ch < out_channels; ++ch)
-            out[static_cast<std::size_t>(frame) * out_channels + ch] = clamp16(accum[ch]);
+
+        for (int f = 0; f < chunk; ++f)
+            for (int ch = 0; ch < out_channels; ++ch) {
+                const float value =
+                    static_cast<float>(accum_[f * out_channels + ch]) * master;
+                out[static_cast<std::size_t>(done + f) * out_channels + ch] = clamp16(value);
+            }
+        done += chunk;
     }
 }
 } // namespace gl::audio
