@@ -91,6 +91,20 @@ TEST_CASE("zoom_camera_at respects the zoom limits") {
     CHECK(camera.y == doctest::Approx(100.0f));
 }
 
+TEST_CASE("camera world center is viewport center in world units") {
+    gl::render::Camera cam;
+    cam.x = 100.0f;
+    cam.y = 50.0f;
+    cam.zoom = 1.0f;
+    auto c = gl::render::camera_world_center(cam, 200, 100);
+    CHECK(c.x == 200.0f);
+    CHECK(c.y == 100.0f);
+    cam.zoom = 2.0f;
+    auto c2 = gl::render::camera_world_center(cam, 200, 100);
+    CHECK(c2.x == 150.0f);
+    CHECK(c2.y == 75.0f);
+}
+
 TEST_CASE("clamp_camera accounts for zoom") {
     gl::render::Camera camera;
     camera.zoom = 4.0f;

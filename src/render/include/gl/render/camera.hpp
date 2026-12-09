@@ -12,6 +12,13 @@ struct Camera {
     float zoom = 1.0f;
 };
 
+struct CameraWorld {
+    float x = 0.0f;
+    float y = 0.0f;
+};
+
+CameraWorld camera_world_center(const Camera& camera, int screen_w, int screen_h);
+
 SDL_FRect to_screen(const Camera& camera, float world_x, float world_y, float w, float h);
 
 void clamp_camera(Camera& camera, float world_width, float world_height, int screen_w,

@@ -5,6 +5,12 @@
 
 namespace gl::render {
 
+CameraWorld camera_world_center(const Camera& camera, int screen_w, int screen_h) {
+    const float z = camera.zoom > 0.0f ? camera.zoom : 1.0f;
+    return CameraWorld{camera.x + static_cast<float>(screen_w) / (2.0f * z),
+                       camera.y + static_cast<float>(screen_h) / (2.0f * z)};
+}
+
 SDL_FRect to_screen(const Camera& camera, float world_x, float world_y, float w, float h) {
     return SDL_FRect{(world_x - camera.x) * camera.zoom, (world_y - camera.y) * camera.zoom,
                      w * camera.zoom, h * camera.zoom};
