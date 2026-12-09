@@ -142,6 +142,58 @@ TEST_CASE("soundscape volumes clamp and stop closes voices") {
     CHECK(ambient_stream->stop_called);
 }
 
+TEST_CASE("soundscape applies music and ambient volume to mixed output") {
+    Mixer mixer;
+    mixer.set_output(22050, 2);
+    std::vector<OpenRecord> log;
+    Soundscape soundscape(mixer, make_loader(), make_factory(log));
+
+    soundscape.apply(make_env(), true);
+    run(mixer, 8);
+
+    soundscape.set_music_volume(0.5f);
+    soundscape.set_ambient_volume(0.0f);
+    auto quiet = run(mixer, 16);
+    for (auto sample : quiet) CHECK(sample == 500);
+
+    soundscape.set_music_volume(2.0f);
+    auto loud = run(mixer, 16);
+    for (auto sample : loud) CHECK(sample == 1000);
+}
+
+TEST_CASE("soundscape keeps day ambient when the night stream fails to open") {
+    Mixer mixer;
+    mixer.set_output(22050, 2);
+    std::vector<OpenRecord> log;
+    bool fail_night = true;
+    StreamFactory factory = [&log, &fail_night](std::shared_ptr<const Bytes> bytes,
+                                                StreamFormat format, bool loop,
+                                                int rate) -> std::shared_ptr<StreamSource> {
+        if (!bytes) return nullptr;
+        std::string path(bytes->begin(), bytes->end());
+        if (fail_night && path == "sounds/ambience/night.wav") return nullptr;
+        auto stream = std::make_shared<FakeStream>();
+        log.push_back(OpenRecord{std::move(path), format, loop, rate, stream});
+        return stream;
+    };
+    Soundscape soundscape(mixer, make_loader(), factory);
+
+    soundscape.apply(make_env(), true);
+    REQUIRE(log.size() == 2);
+    auto day_stream = log[1].stream;
+    run(mixer, 8);
+
+    soundscape.set_day_night(false);
+    CHECK(log.size() == 2);
+    run(mixer, 8);
+    CHECK_FALSE(day_stream->stop_called);
+
+    fail_night = false;
+    soundscape.set_day_night(false);
+    REQUIRE(log.size() == 3);
+    CHECK(log[2].path == "sounds/ambience/night.wav");
+}
+
 TEST_CASE("soundscape apply with empty music warns and skips music") {
     Mixer mixer;
     mixer.set_output(22050, 2);

@@ -73,13 +73,13 @@ void Soundscape::start_ambient(const std::string& name) {
 
 void Soundscape::set_day_night(bool day) {
     if (!has_env_ || day == day_) return;
-    day_ = day;
     const std::string& name = day ? day_name_ : night_name_;
     if (name.empty()) return;
     auto resolved = resolve_audio_path(loader_, name);
     if (!resolved) return;
     auto stream = open_resolved(*resolved, true);
     if (!stream) return;
+    day_ = day;
     if (ambient_handle_ != 0) mixer_.set_gain(ambient_handle_, 0.0f, fade_ms_);
     ambient_handle_ = mixer_.play_stream(std::move(stream), 0.0f);
     if (ambient_handle_ != 0) mixer_.set_gain(ambient_handle_, ambient_vol_, fade_ms_);
