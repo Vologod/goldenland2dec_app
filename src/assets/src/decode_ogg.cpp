@@ -1,8 +1,6 @@
 #include "gl/assets/audio_clip.hpp"
+#include "stb_vorbis_decl.h"
 #include <cstdlib>
-
-extern "C" int stb_vorbis_decode_memory(const unsigned char* mem, int len, int* channels,
-                                        int* sample_rate, short** output);
 
 namespace gl::assets {
 Result<AudioClip> decode_ogg(std::span<const std::uint8_t> data) {

@@ -63,6 +63,7 @@ add_library(gl_assets STATIC
     src/assets/src/stb_impl.cpp
     src/assets/src/decode_wav.cpp
     src/assets/src/decode_ogg.cpp
+    src/assets/src/ogg_stream.cpp
     third_party/stb/stb_vorbis.c
 )
 set_source_files_properties(third_party/stb/stb_vorbis.c PROPERTIES COMPILE_FLAGS "-w")
