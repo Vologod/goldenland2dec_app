@@ -30,8 +30,10 @@
     `stop()` при смене/загрузке уровня, ESC→меню и выходе. `--no-audio`/
     screenshot → `ambience_` null (проверки null).
 - **Проверка (2026-12-09):**
-  - Полный `ctest` с `GL_GAME_DIR` на финальном дереве `5d8bea4` → **23/23
-    passed, 0 failed**, `Total Test time (real) = 2078.24 sec` (2026-12-09).
+  - Полный `ctest` с `GL_GAME_DIR` на финальном дереве `36fd374` (после
+    `field6`-inner и финальных docs/тестов) → **23/23 passed, 0 failed**,
+    `Total Test time (real) = 2324.86 sec` (2026-12-09).
+  - Ранее: полный `ctest` на `5d8bea4` → 23/23, `2078.24 sec`.
   - `cmake --build build` → OK (`main.cpp.obj` пересобран, `glgame.exe`
     слинкован).
   - `gl_audio_tests.exe` → `53 | 53 passed | 0 failed`, assertions
