@@ -272,3 +272,26 @@ Get-FileHash "I:\Games\Златогорье-2\Client.dll" -Algorithm SHA256
   (музыка `4`, one-shot `0`); точное имя аргумента DARE не документировано.
 - Семантика сентинелов `0xffffffff`/`0xffffff9b` в `DARE_ChannelSetAttributes`
   — точное значение **unverified**; громкость идёт 3-м аргументом (int 0..100).
+
+## 10. Интеграция в `glgame` (Task 8)
+
+Проводка не добавляет новых фактов об оригинале, только использует
+установленные выше значения:
+
+- **Порядок расширений** (Task 3/§1): резолвер перебирает `.wav` → `.ogg`
+  (оригинал, §1/§7.1); shipped-музыка `music/gl0N.ogg` находится вторым
+  кандидатом, ambience `dayloop.wav`/`nightloop.wav` — первым.
+- **Громкости/фейд** (Task 5–7/§3): `gv_sound_music_vol=35` → music gain
+  `35/100`; `gv_sound_effect_vol=100` → ambient gain `1.0`;
+  `gv_sound_fading=300` мс → fade переключения эмбиента день↔ночь.
+  Читаются через `gl::core::Config::get_int`, дефолты — оригинальные.
+- **День/ночь** (Task 7/§4): `day := day_night_factor(calendar_.now()) >= 0.5`,
+  применяется на загрузке уровня и пересчитывается каждый кадр; порог
+  provisional.
+- **Источник данных** (Task 2/§5): `level_->level().environment`
+  (`LvlEnvironment`: `music`, `day_ambient`, `night_ambient`) из `BLK_SENV`;
+  16-байтовый заголовок по-прежнему не используется.
+- **Жизненный цикл:** `Soundscape` создаётся после `AudioDevice` в
+  `init_audio()`; `stop()` при смене/загрузке уровня и на выходе из
+  интерактивного цикла; `update()` (выгрузка отретраенных голосов) — каждый
+  кадр. При `--no-audio`/screenshot `soundscape_` остаётся null.

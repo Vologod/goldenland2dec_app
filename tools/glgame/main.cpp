@@ -21,6 +21,7 @@
 #include <gl/assets/vfs.hpp>
 #include <gl/audio/mixer.hpp>
 #include <gl/audio/sound_bank.hpp>
+#include <gl/audio/soundscape.hpp>
 #include <gl/core/command.hpp>
 #include <gl/core/config.hpp>
 #include <gl/core/console.hpp>
@@ -956,7 +957,23 @@ class Game {
             return;
         }
         audio_device_.emplace(std::move(device.value()));
+        const int music_vol = config_.get_int("gv_sound_music_vol").value_or(35);
+        const int effect_vol = config_.get_int("gv_sound_effect_vol").value_or(100);
+        const int fade_ms = config_.get_int("gv_sound_fading").value_or(300);
+        soundscape_ = std::make_unique<gl::audio::Soundscape>(
+            *mixer_,
+            [this](std::string_view p) -> gl::Result<gl::assets::Bytes> { return vfs_.read(p); });
+        soundscape_->set_music_volume(std::clamp(music_vol, 0, 100) / 100.0f);
+        soundscape_->set_ambient_volume(std::clamp(effect_vol, 0, 100) / 100.0f);
+        soundscape_->set_fade_ms(static_cast<std::uint32_t>(std::max(0, fade_ms)));
+        apply_level_audio();
         if (options_.play_sound) play_sound_effect(*options_.play_sound);
+    }
+
+    void apply_level_audio() {
+        if (!soundscape_ || !level_) return;
+        const bool day = gl::game::day_night_factor(calendar_.now()) >= 0.5;
+        soundscape_->apply(level_->level().environment, day);
     }
 
     void play_sound_effect(std::string_view name) {
@@ -1028,6 +1045,10 @@ class Game {
                 calendar_.advance(now);
             if (has_calendar_)
                 person_runtime_.age_effects(calendar_.now());
+            if (soundscape_) {
+                soundscape_->set_day_night(gl::game::day_night_factor(calendar_.now()) >= 0.5);
+                soundscape_->update();
+            }
 
             const float delta_seconds = static_cast<float>(delta_ms) / 1000.0f;
             SDL_Event event;
@@ -1067,6 +1088,7 @@ class Game {
         }
 
         if (console_visible_) SDL_StopTextInput();
+        if (soundscape_) soundscape_->stop();
         return save_config() ? 0 : 2;
     }
 
@@ -2723,6 +2745,7 @@ class Game {
         diary_overlay_.close();
         character_overlay_.close();
         inventory_overlay_.close();
+        if (soundscape_) soundscape_->stop();
         if (pending_restore_ == nullptr) {
             character_outfit_.reset();
             save_globals_.clear();
@@ -2830,6 +2853,7 @@ class Game {
         pending_talk_tile_.reset();
         update_viewport();
         rebuild_person_runtime(level_->level().persons);
+        apply_level_audio();
         return true;
     }
 
@@ -4031,6 +4055,7 @@ class Game {
     bool screenshot_mode_ = false;
     std::unique_ptr<gl::audio::Mixer> mixer_;
     std::unique_ptr<gl::audio::SoundBank> sound_bank_;
+    std::unique_ptr<gl::audio::Soundscape> soundscape_;
     std::optional<gl::platform::AudioDevice> audio_device_;
     bool dirty_ = false;
     bool mouse_down_ = false;

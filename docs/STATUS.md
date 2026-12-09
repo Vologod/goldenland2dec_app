@@ -2,6 +2,49 @@
 
 Обновлено: 2026-12-09
 
+## P8b — Music + day/night ambient (in progress; manual audible gate open)
+
+- **Задача:** уровень `BLK_SENV` → музыка (поток, loop) + дневной/ночной
+  эмбиент, громкости/фейд из `gv_sound_*`, переключение день↔ночь по
+  календарю; проводка в `glgame`.
+- **Spec/plan/research:** `docs/specs/2026-12-09-p8b-music-ambient-design.md`,
+  `docs/plans/2026-12-09-p8b-music-ambient.md`,
+  `docs/research/p8b-music-ambient.md`; **D-120**.
+- **Реализовано (Tasks 1–8):**
+  - `assets`: `LvlEnvironment` из `BLK_SENV` (`music`, `day_ambient`,
+    `night_ambient`; 16-байтовый заголовок skip), доступен через
+    `Level::environment`.
+  - `audio`: резолвер аудио-путей с перебором расширений `.wav`→`.ogg`
+    (порядок оригинала, research §1); потоковые WAV/OGG (`StreamSource`,
+    `open_stream`); `Mixer` `play_stream`/loop/fade/retire (SPSC, ресемпл на
+    worker, выгрузка отретраенных голосов через `collect`); `Soundscape`
+    (`apply`/`set_day_night`/`set_music_volume`/`set_ambient_volume`/
+    `set_fade_ms`/`update`/`stop`/`music_playing`).
+  - `tools/glgame`: `soundscape_` создаётся в `init_audio()` после
+    `AudioDevice`; громкости music=`gv_sound_music_vol`(35),
+    ambient/effect=`gv_sound_effect_vol`(100), fade=`gv_sound_fading`(300)
+    через `Config::get_int`; `apply_level_audio()` применяет
+    `level_->level().environment` на загрузке уровня/load-save; в
+    `run_interactive()` каждый кадр `set_day_night(day_night_factor>=0.5)` +
+    `update()`; `stop()` при смене/загрузке уровня и на выходе. `--no-audio`/
+    screenshot → `soundscape_` null (проверки null). Флаги P8a не менялись.
+- **Проверка (2026-12-09, focused; полный `ctest` — контроллер):**
+  - `cmake --build build` → OK (`glgame` пересобран, `main.cpp.obj`).
+  - `gl_audio_tests.exe` → `37 | 37 passed | 0 failed`, assertions
+    `212/212`, `Status: SUCCESS!`.
+  - `gl_audio_real_tests.exe` (с `GL_GAME_DIR`) → `1 | 1 passed | 0 failed`,
+    assertions `5/5`, `Status: SUCCESS!`.
+  - `gl_assets_real_tests.exe --test-case="*audio real*,*level*"` → `10 | 10
+    passed | 0 failed | 50 skipped`, assertions `8048/8048`,
+    `Status: SUCCESS!`.
+  - `glgame.exe --help` → без изменений (P8a флаги на месте).
+- **Статус:** in progress; automated focused green. **Manual audible gate open
+  (пользователь):** реальная музыка уровня + день/ночной эмбиент — агент
+  manual pass не подтверждает.
+- **Open Questions (P8b):** порог день/ночь `0.5` provisional (оригинал
+  unverified, research §4); `.dsc` глобальная карта/позиционный звук — P8c;
+  точная кривая громкости DARE и приоритеты каналов — P8d.
+
 ## P8a — Audio core + SFX (automated green 2026-12-08; manual audible gate open)
 
 - **Задача:** SDL audio device, WAV/OGG декодеры, миксер, SoundBank,
