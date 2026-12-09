@@ -439,5 +439,5 @@ build\bin\glpak.exe extract "I:\Games\Златогорье-2" --file "levels/lvl
 | +0x38 | u32 | d |
 
 - Exact match e.g. rec0: x=7,y=13,z=0,field3=5,vol_a=1,vol_b=1,field6=4.1,field7=63.8,a=25,b=40,c=0x80,d=0.
-- Conclusion: **mapping now verified via live memory** (was host-side unverified); outer audibility distance = ield7 (+0x28), inner adius = ield3 (+0x18). Day/night bits 0x1/0x2 are NOT set on l1_1 (c=0x80/0x8).
+- Conclusion: **mapping now verified via live memory** (was host-side unverified); outer audibility distance = field7 (+0x28), inner attenuation distance = field6 (+0x24, DARE minDist); field3 (+0x18) is the random-offset radius, NOT attenuation. Day/night bits 0x1/0x2 are NOT set on l1_1 (c=0x80/0x8).
 - Remaining: exact per-sample attenuation/pan curve inside dare.dll (client computes volume; 3D pan/rolloff by DARE) - still unverified.

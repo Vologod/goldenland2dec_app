@@ -32,16 +32,18 @@ void Ambience::apply(const std::vector<gl::assets::LvlEnvSound>& sounds) {
             continue;
         }
         const float volume = (sound.vol_a > 0.0f) ? std::clamp(sound.vol_a, 0.0f, 1.0f) : 1.0f;
+        float inner = (sound.field6 > 0.0f) ? sound.field6 : 0.0f;
+        if (inner >= sound.field7) inner = 0.0f;
         const Mixer::VoiceHandle handle = mixer_.play_positional_stream(
-            std::move(stream), sound.x, sound.y, sound.radius, sound.field7, volume);
+            std::move(stream), sound.x, sound.y, inner, sound.field7, volume);
         if (handle == 0) continue;
-        emitters_.push_back(Emitter{handle, sound.c});
+        emitters_.push_back(Emitter{handle, sound.c, false});
     }
 }
 
 void Ambience::update(float listener_x, float listener_y, bool day) {
     mixer_.set_listener(listener_x, listener_y);
-    for (const Emitter& emitter : emitters_) {
+    for (Emitter& emitter : emitters_) {
         const bool night_only = (emitter.flags & 0x1u) != 0;
         const bool day_only = (emitter.flags & 0x2u) != 0;
         bool muted = false;
@@ -50,8 +52,12 @@ void Ambience::update(float listener_x, float listener_y, bool day) {
         } else if (night_only) {
             muted = day;
         }
-        mixer_.set_mute(emitter.handle, muted);
+        if (muted != emitter.muted) {
+            mixer_.set_mute(emitter.handle, muted);
+            emitter.muted = muted;
+        }
     }
+    mixer_.collect();
 }
 
 void Ambience::stop() {

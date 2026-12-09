@@ -1,6 +1,6 @@
 # P8c — Positional / 3D ambient design
 
-Дата: 2026-12-09. Статус: approved (design), реализация не начата.
+Дата: 2026-12-09. Статус: implemented (automated green).
 
 Research: `docs/research/p8c-positional-audio.md` (Task 1 плана). Решение: **D-121**.
 
@@ -9,7 +9,8 @@ Research: `docs/research/p8c-positional-audio.md` (Task 1 плана). Реше�
 Воспроизводить позиционные источники окружения из `BLK_SENV`
 (`LvlEnvironment.sounds`) так, как в оригинале: 3D-затухание и панорама
 относительно слушателя-камеры, гейтинг по расстоянию/радиусу и по
-дню/ночи, интервалы/приоритеты. Продолжение P8a/P8b.
+дню/ночи. Продолжение P8a/P8b. Не моделируются (deferred):
+интервалы/планировщик, приоритеты каналов, `vol_b`, ось z.
 
 ## 2. Scope
 
@@ -18,12 +19,13 @@ Research: `docs/research/p8c-positional-audio.md` (Task 1 плана). Реше�
 - `audio`: spatial-голоса в `Mixer` (мировая позиция источника, общий
   listener, per-frame distance-gain + L/R pan в пределах радиуса), и
   контроллер `Ambience` (эмиттеры из `LvlEnvSound`: активация по дистанции/
-  радиусу, день/ночь-гейтинг, интервалы, лимит/приоритет).
+  радиусу, день/ночь-гейтинг; интервалы/приоритеты/`vol_b`/z — deferred).
 - `glgame`: listener из **камеры** `LevelScreen` каждый кадр; запуск/стоп
   эмиттеров при загрузке/смене/выходе уровня; день/ночь из календаря.
 - Research Task 1: точная семантика записи `BLK_SENV`, модель
-  затухания/пана DARE, интервалы/приоритеты (из `Client.dll`).
-- Тесты: unit (маппинг/декод, spatial gain/pan, гейтинг, интервалы), real
+  затухания/пана DARE, интервалы/приоритеты (из `Client.dll`; задокументированы,
+  но не моделируются).
+- Тесты: unit (маппинг/декод, spatial gain/pan, гейтинг), real
   `l1_1` (4 записи), manual audible gate.
 
 Не входит (P8d/позже):
@@ -94,16 +96,14 @@ listener пересчитывается каждый кадр (как ориги
 
 ## 7. Затухание и панорама
 
-Per-voice (аудио-поток): позиция источника (мира) − listener → `dx,dy`;
-`dist² < radius²` = слышим (как оригинал, квадрат без sqrt для гейта).
-Внутри радиуса — attenuation и L/R-пан по ориентации listener.
-Параметры (rolloff, кривая, pan-модель, `Set3DFactors`) — из research §4.5.
-Если точная DARE-модель не извлекается — **provisional**:
-- `att = clamp(1 - dist/radius, 0, 1)` (линейно);
-- pan: `pan = clamp(dx / radius, -1, 1)`, equal-power `L=cos, R=sin`;
-- gain = `att * day/night-множитель * vol`;
-это осознанное отклонение до верификации (запись в DECISIONS/STATUS), не
-выдумка вместо оригинала.
+Per-voice: позиция источника (мира) − listener → `dx,dy`; гейт по внешней
+дистанции `outer=field7` (в оригинале слышно при `d²<=outer²`; порт использует
+строгое `<`, см. §14). Внутри `outer` — attenuation и L/R-пан:
+full-volume до `inner=field6` (DARE minDist, если `field6>0`), линейно до нуля
+на `outer=field7` (DARE maxDistance), equal-power pan по `dx/outer`. Громкость
+`vol_a` — базовый gain. Затухание/пан применяются **на чанк** (константа на
+буфер микшера), не per-sample. Точная кривая DARE (rolloff, `Set3DFactors`)
+не извлекается — осознанное отклонение (DECISIONS D-121/STATUS).
 
 ## 8. `Ambience` контроллер
 
@@ -120,11 +120,12 @@ Per-voice (аудио-поток): позиция источника (мира) 
 
 ## 9. Mixer (spatial)
 
-Дополнение к P8b Mixer: spatial-голос хранит `world_x/world_y`, `radius`,
-`base_gain`; в `mix` per-sample применяет `att*pan*base_gain` к стерео
-стрима (L/R раздельно) при текущем `listener_` (atomic/снапшот на кадр).
-`set_listener` — main->audio через SPSC команду/atomic snapshot (без
-блокировок). Лимит/приоритет — как research §4.2; иначе общий пул P8a/P8b.
+Дополнение к P8b Mixer: spatial-голос хранит `world_x/world_y`,
+`inner_radius`/`outer_radius` (= `field6`/`field7`), `base_gain`; за один
+`mix` вычисляет `att*pan*base_gain` и применяет **константой на чанк** к
+стерео стрима (L/R раздельно) при текущем `listener_` (atomic snapshot на
+кадр), не per-sample. `set_listener` — main->audio через atomic snapshot (без
+блокировок). Отдельного лимита/приоритета нет — общий пул/эвикция P8a/P8b.
 Retire-очередь как P8b.
 
 ## 10. glgame/LevelScreen
@@ -152,7 +153,7 @@ Retire-очередь как P8b.
 - Real: `l1_1` → 4 записи; эмиттеры активируются в радиусе камеры.
 - Manual (пользователь): позиционные звуки затухают/панорамируются при
   движении камеры/героя; день/ночь влияет.
-- Полный `ctest` с `GL_GAME_DIR` — контроллер.
+- Полный `ctest` с `GL_GAME_DIR` — 23/23 (пройдено).
 
 ## 13. Файлы/сборка
 
@@ -173,9 +174,11 @@ Retire-очередь как P8b.
   иначе повторяем наблюдаемое поведение.
 - EAX/окклюзия/реверберация — вне P8c, если не подтверждены.
 - **Live oracle (2026-12-09):** маппинг 48 B→0x3c подтверждён из памяти
-  `GoldenLand.exe`: `+0x18`=radius(field3), `+0x1C`=vol_a, `+0x20`=vol_b,
-  `+0x24`=field6, `+0x28`=**field7 (внешняя дистанция гейта)**, `+0x2C`=a,
-  `+0x30`=b, `+0x34`=c(флаги), `+0x38`=d; listener=камера (cells). Точная
-  кривая DARE (внутри `dare.dll`) не выводима → аппроксимация: full-volume
-  до `inner=field3`, линейно до 0 на `outer=field7`, equal-power pan;
-  `vol_a` — базовый gain. Задокументированное отклонение.
+  `GoldenLand.exe`: `+0x18`=radius(field3, не затухание), `+0x1C`=vol_a,
+  `+0x20`=vol_b, `+0x24`=field6, `+0x28`=**field7 (внешняя дистанция гейта)**,
+  `+0x2C`=a, `+0x30`=b, `+0x34`=c(флаги), `+0x38`=d; listener=камера (cells).
+  Точная кривая DARE (внутри `dare.dll`) не выводима → аппроксимация:
+  full-volume до `inner=field6` (DARE minDist), линейно до 0 на `outer=field7`,
+  equal-power pan, gain на чанк; `vol_a` — базовый gain. Задокументированное
+  отклонение. **Не моделируются (deferred):** интервалы/планировщик, приоритет
+  каналов, `vol_b`, ось z, граница `d²<=outer²` (порт: строгое `<`).

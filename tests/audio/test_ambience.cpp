@@ -57,13 +57,13 @@ StreamFactory make_factory(std::vector<OpenRecord>& log) {
     };
 }
 
-LvlEnvSound make_sound(std::string path, float x, float y, float radius, float vol,
+LvlEnvSound make_sound(std::string path, float x, float y, float field6, float vol,
                        float field7, std::uint32_t flags) {
     LvlEnvSound sound;
     sound.path = std::move(path);
     sound.x = x;
     sound.y = y;
-    sound.radius = radius;
+    sound.field6 = field6;
     sound.vol_a = vol;
     sound.field7 = field7;
     sound.c = flags;
