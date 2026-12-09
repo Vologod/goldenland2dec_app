@@ -2,6 +2,7 @@
 #include "gl/audio/ambience.hpp"
 #include "gl/assets/bytes.hpp"
 #include "gl/assets/lvl.hpp"
+#include <cmath>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -193,4 +194,53 @@ TEST_CASE("ambience stop requests stop on streams") {
     mixer.collect();
 
     CHECK(log[0].stream->stop_called);
+}
+
+TEST_CASE("ambience night-only emitter revives at night without reapplying") {
+    Mixer mixer;
+    mixer.set_output(22050, 2);
+    std::vector<OpenRecord> log;
+    Ambience ambience(mixer, make_loader(), make_factory(log));
+    ambience.apply({make_sound("sounds/locations/mech.wav", 0, 0, 5, 1.0f, 100, 0x1)});
+    REQUIRE(log.size() == 1);
+
+    ambience.update(0.0f, 0.0f, true);
+    auto day = run(mixer, 8);
+    for (std::int16_t sample : day) CHECK(sample == 0);
+    REQUIRE(log.size() == 1);
+
+    ambience.update(0.0f, 0.0f, false);
+    auto night = run(mixer, 8);
+    CHECK(any_audible(night));
+    CHECK(log.size() == 1);
+}
+
+TEST_CASE("ambience applies vol_a once as effective gain") {
+    Mixer mixer;
+    mixer.set_output(22050, 2);
+    std::vector<OpenRecord> log;
+    Ambience ambience(mixer, make_loader(), make_factory(log));
+    ambience.apply({make_sound("sounds/locations/mech.wav", 0, 0, 5, 0.5f, 100, 0)});
+    REQUIRE(log.size() == 1);
+
+    ambience.update(0.0f, 0.0f, true);
+    auto out = run(mixer, 1);
+    const float mag = std::sqrt(static_cast<float>(out[0]) * out[0] +
+                                static_cast<float>(out[1]) * out[1]);
+    CHECK(mag == doctest::Approx(500.0f).epsilon(0.01));
+}
+
+TEST_CASE("ambience treats zero vol_a as full volume") {
+    Mixer mixer;
+    mixer.set_output(22050, 2);
+    std::vector<OpenRecord> log;
+    Ambience ambience(mixer, make_loader(), make_factory(log));
+    ambience.apply({make_sound("sounds/locations/mech.wav", 0, 0, 5, 0.0f, 100, 0)});
+    REQUIRE(log.size() == 1);
+
+    ambience.update(0.0f, 0.0f, true);
+    auto out = run(mixer, 1);
+    const float mag = std::sqrt(static_cast<float>(out[0]) * out[0] +
+                                static_cast<float>(out[1]) * out[1]);
+    CHECK(mag == doctest::Approx(1000.0f).epsilon(0.01));
 }

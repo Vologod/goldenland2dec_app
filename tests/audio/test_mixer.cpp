@@ -367,3 +367,42 @@ TEST_CASE("mixer positional voice fades with distance") {
     CHECK(out[1] > 0);
     CHECK(out[1] < 1000);
 }
+
+TEST_CASE("mixer set_mute silences and restores the same stream voice") {
+    Mixer mixer;
+    mixer.set_output(44100, 2);
+    auto life = std::make_shared<StreamLife>();
+    auto stream = std::make_shared<FakeStream>(life);
+    auto handle = mixer.play_stream(stream, 1.0f);
+    auto audible = run(mixer, 2);
+    CHECK(audible[0] == 1000);
+
+    mixer.set_mute(handle, true);
+    auto muted = run(mixer, 2);
+    for (std::int16_t sample : muted) CHECK(sample == 0);
+
+    mixer.set_mute(handle, false);
+    auto restored = run(mixer, 2);
+    CHECK(restored[0] == 1000);
+    CHECK_FALSE(life->stopped);
+}
+
+TEST_CASE("mixer set_mute silences and restores a positional voice") {
+    Mixer mixer;
+    mixer.set_output(44100, 2);
+    mixer.set_listener(0.0f, 0.0f);
+    auto life = std::make_shared<StreamLife>();
+    auto stream = std::make_shared<FakeStream>(life);
+    auto handle = mixer.play_positional_stream(stream, 0.0f, 0.0f, 5.0f, 100.0f);
+    auto audible = run(mixer, 1);
+    CHECK(audible[0] > 0);
+
+    mixer.set_mute(handle, true);
+    auto muted = run(mixer, 4);
+    for (std::int16_t sample : muted) CHECK(sample == 0);
+
+    mixer.set_mute(handle, false);
+    auto restored = run(mixer, 1);
+    CHECK(restored[0] > 0);
+    CHECK_FALSE(life->stopped);
+}

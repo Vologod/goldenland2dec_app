@@ -22,13 +22,21 @@ class Mixer {
     void set_listener(float world_x, float world_y);
     void stop(VoiceHandle handle);
     void set_gain(VoiceHandle handle, float gain, std::uint32_t fade_ms = 0);
+    void set_mute(VoiceHandle handle, bool muted);
     void collect();
     void mix(std::int16_t* out, int frames);
     int output_rate() const;
     int output_channels() const;
 
   private:
-    enum class CommandKind { start_clip, start_stream, start_positional, stop, set_gain };
+    enum class CommandKind {
+        start_clip,
+        start_stream,
+        start_positional,
+        stop,
+        set_gain,
+        set_mute
+    };
     struct Command {
         CommandKind kind = CommandKind::start_clip;
         VoiceHandle handle = 0;
@@ -41,6 +49,7 @@ class Mixer {
         float outer_radius = 0.0f;
         std::uint32_t fade_ms = 0;
         bool loop = false;
+        bool muted = false;
     };
     struct Voice {
         VoiceHandle handle = 0;
@@ -49,6 +58,7 @@ class Mixer {
         double pos = 0.0;
         float gain = 1.0f;
         float target = 1.0f;
+        float mute = 1.0f;
         float fade_step = 0.0f;
         bool loop = false;
         bool active = false;

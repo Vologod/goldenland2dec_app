@@ -29,11 +29,11 @@ void Ambience::apply(const std::vector<gl::assets::LvlEnvSound>& sounds) {
             gl::log(gl::LogLevel::warning, "ambience: cannot open stream: " + resolved->path);
             continue;
         }
-        const float volume = std::clamp(sound.vol_a, 0.0f, 1.0f);
+        const float volume = (sound.vol_a > 0.0f) ? std::clamp(sound.vol_a, 0.0f, 1.0f) : 1.0f;
         const Mixer::VoiceHandle handle = mixer_.play_positional_stream(
             std::move(stream), sound.x, sound.y, sound.radius, sound.field7, volume);
         if (handle == 0) continue;
-        emitters_.push_back(Emitter{handle, sound.c, volume});
+        emitters_.push_back(Emitter{handle, sound.c});
     }
 }
 
@@ -42,8 +42,13 @@ void Ambience::update(float listener_x, float listener_y, bool day) {
     for (const Emitter& emitter : emitters_) {
         const bool night_only = (emitter.flags & 0x1u) != 0;
         const bool day_only = (emitter.flags & 0x2u) != 0;
-        const bool muted = (night_only && day) || (day_only && !day);
-        mixer_.set_gain(emitter.handle, muted ? 0.0f : emitter.volume, 0);
+        bool muted = false;
+        if (day_only) {
+            muted = !day;
+        } else if (night_only) {
+            muted = day;
+        }
+        mixer_.set_mute(emitter.handle, muted);
     }
 }
 

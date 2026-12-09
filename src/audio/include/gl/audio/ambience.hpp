@@ -26,7 +26,6 @@ class Ambience {
     struct Emitter {
         Mixer::VoiceHandle handle = 0;
         std::uint32_t flags = 0;
-        float volume = 1.0f;
     };
 
     Mixer& mixer_;
