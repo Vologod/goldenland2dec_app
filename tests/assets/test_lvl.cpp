@@ -278,6 +278,48 @@ TEST_CASE("LVL: validates SENV sound records") {
     CHECK(result.has_value());
 }
 
+TEST_CASE("LVL: parses SENV music, ambience and sound fields") {
+    auto blocks = valid_blocks();
+    Bytes payload;
+    put_i32(payload, -1);
+    put_u32(payload, 0xBF800000);
+    put_u32(payload, 0xBF800000);
+    put_u32(payload, 0xBF800000);
+    put_u32(payload, 1);
+    put_string(payload, "music\\GL06.wav");
+    put_string(payload, "sounds\\dayloop.wav");
+    put_string(payload, "sounds\\nightloop.wav");
+    put_string(payload, "sounds\\mech.wav");
+    for (const std::uint32_t bits : {0x3F800000u, 0x40000000u, 0x40400000u, 0x40800000u,
+                                     0x40A00000u, 0x40C00000u, 0x40E00000u, 0x41000000u})
+        put_u32(payload, bits);
+    put_u32(payload, 11);
+    put_u32(payload, 22);
+    put_u32(payload, 33);
+    put_u32(payload, 44);
+    blocks[8].payload = std::move(payload);
+    auto result = parse_lvl(assemble(blocks));
+    REQUIRE(result.has_value());
+    const LvlEnvironment& env = result->environment;
+    CHECK(env.music == "music\\GL06.wav");
+    CHECK(env.day_ambient == "sounds\\dayloop.wav");
+    CHECK(env.night_ambient == "sounds\\nightloop.wav");
+    REQUIRE(env.sounds.size() == 1);
+    CHECK(env.sounds[0].path == "sounds\\mech.wav");
+    CHECK(env.sounds[0].x == doctest::Approx(1.0f));
+    CHECK(env.sounds[0].y == doctest::Approx(2.0f));
+    CHECK(env.sounds[0].z == doctest::Approx(3.0f));
+    CHECK(env.sounds[0].radius == doctest::Approx(4.0f));
+    CHECK(env.sounds[0].vol_a == doctest::Approx(5.0f));
+    CHECK(env.sounds[0].vol_b == doctest::Approx(6.0f));
+    CHECK(env.sounds[0].field6 == doctest::Approx(7.0f));
+    CHECK(env.sounds[0].field7 == doctest::Approx(8.0f));
+    CHECK(env.sounds[0].a == 11);
+    CHECK(env.sounds[0].b == 22);
+    CHECK(env.sounds[0].c == 33);
+    CHECK(env.sounds[0].d == 44);
+}
+
 TEST_CASE("LVL: rejects a wrong block name") {
     auto blocks = valid_blocks();
     blocks[0].name = "BLK_BAD!";

@@ -67,6 +67,7 @@ struct Level {
     std::vector<gl::assets::SefEntrance> entrances;
     std::vector<gl::assets::LvlDescription> triggers;
     std::vector<LevelDoor> doors;
+    gl::assets::LvlEnvironment environment;
     WalkGrid walkable;
 };
 

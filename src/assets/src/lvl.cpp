@@ -1,6 +1,7 @@
 #include "gl/assets/lvl.hpp"
 #include "gl/assets/byte_reader.hpp"
 #include "gl/assets/cp1251.hpp"
+#include <bit>
 #include <new>
 #include <string_view>
 
@@ -136,7 +137,14 @@ Result<std::vector<LvlCellGroup>> parse_cell_groups(std::span<const std::uint8_t
     return groups;
 }
 
-VoidResult validate_environment(std::span<const std::uint8_t> payload) {
+bool read_f32le(ByteReader& reader, float& out) {
+    std::uint32_t raw = 0;
+    if (!reader.read_u32le(raw)) return false;
+    out = std::bit_cast<float>(raw);
+    return true;
+}
+
+Result<LvlEnvironment> parse_environment(std::span<const std::uint8_t> payload) {
     ByteReader reader(payload);
     if (!reader.skip(16))
         return format_error("truncated BLK_SENV header at offset 0");
@@ -144,30 +152,44 @@ VoidResult validate_environment(std::span<const std::uint8_t> payload) {
     if (!reader.read_u32le(sound_count))
         return format_error("truncated BLK_SENV sound count at offset " +
                             std::to_string(reader.position()));
-    std::string ignored;
-    for (int i = 0; i < 3; ++i) {
-        const std::size_t offset = reader.position();
-        if (!read_lvl_string(reader, ignored))
-            return format_error("truncated BLK_SENV string at offset " +
-                                std::to_string(offset));
-    }
+    LvlEnvironment environment;
+    const std::size_t music_offset = reader.position();
+    if (!read_lvl_string(reader, environment.music))
+        return format_error("truncated BLK_SENV music at offset " +
+                            std::to_string(music_offset));
+    const std::size_t day_offset = reader.position();
+    if (!read_lvl_string(reader, environment.day_ambient))
+        return format_error("truncated BLK_SENV day ambient at offset " +
+                            std::to_string(day_offset));
+    const std::size_t night_offset = reader.position();
+    if (!read_lvl_string(reader, environment.night_ambient))
+        return format_error("truncated BLK_SENV night ambient at offset " +
+                            std::to_string(night_offset));
     if (sound_count > reader.remaining().size() / 52)
         return format_error("BLK_SENV sound count exceeds payload at offset " +
                             std::to_string(reader.position()));
+    environment.sounds.reserve(sound_count);
     for (std::uint32_t i = 0; i < sound_count; ++i) {
+        LvlEnvSound sound;
         const std::size_t path_offset = reader.position();
-        if (!read_lvl_string(reader, ignored))
+        if (!read_lvl_string(reader, sound.path))
             return format_error("truncated BLK_SENV sound path at offset " +
                                 std::to_string(path_offset));
         const std::size_t record_offset = reader.position();
-        if (!reader.skip(48))
+        if (!read_f32le(reader, sound.x) || !read_f32le(reader, sound.y) ||
+            !read_f32le(reader, sound.z) || !read_f32le(reader, sound.radius) ||
+            !read_f32le(reader, sound.vol_a) || !read_f32le(reader, sound.vol_b) ||
+            !read_f32le(reader, sound.field6) || !read_f32le(reader, sound.field7) ||
+            !reader.read_u32le(sound.a) || !reader.read_u32le(sound.b) ||
+            !reader.read_u32le(sound.c) || !reader.read_u32le(sound.d))
             return format_error("truncated BLK_SENV sound record at offset " +
                                 std::to_string(record_offset));
+        environment.sounds.push_back(std::move(sound));
     }
     if (!reader.at_end())
         return format_error("BLK_SENV has trailing bytes at offset " +
                             std::to_string(reader.position()));
-    return std::monostate{};
+    return environment;
 }
 
 Result<std::vector<LvlDoor>> parse_doors(std::span<const std::uint8_t> payload) {
@@ -280,8 +302,9 @@ Result<LvlData> parse_lvl(std::span<const std::uint8_t> data) {
                     break;
                 }
                 case 8: {
-                    auto environment = validate_environment(payload);
+                    auto environment = parse_environment(payload);
                     if (!environment.has_value()) return environment.error();
+                    lvl.environment = std::move(environment.value());
                     break;
                 }
                 case 9: {

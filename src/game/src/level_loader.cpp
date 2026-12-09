@@ -93,6 +93,7 @@ Result<Level> load_level(GameVfs &vfs, std::string_view level_name) {
             return contextual(lvl.error(), "cannot parse level LVL", lvl_file);
         level.walkable = build_walk_grid(lvl.value());
         level.triggers = lvl->triggers;
+        level.environment = lvl->environment;
 
         level.doors.reserve(sef->doors.size());
         for (const SefDoor& sef_door : sef->doors) {

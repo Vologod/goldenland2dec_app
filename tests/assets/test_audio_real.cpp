@@ -1,4 +1,5 @@
 #include "gl/assets/audio_clip.hpp"
+#include "gl/assets/lvl.hpp"
 #include "gl/assets/vfs.hpp"
 #include <cstdlib>
 #include <doctest/doctest.h>
@@ -38,6 +39,25 @@ TEST_CASE("audio real: decodes wav and ogg from archives" *
     auto voice = decode_ogg(voice_bytes.value());
     REQUIRE(voice.has_value());
     CHECK(voice->frame_count() > 0);
+}
+
+TEST_CASE("audio real: level environment from BLK_SENV" *
+          doctest::skip(!game_dir_available())) {
+    const char* dir = std::getenv("GL_GAME_DIR");
+    REQUIRE(dir != nullptr);
+    auto vfs = GameVfs::mount(dir);
+    REQUIRE(vfs.has_value());
+    auto data = vfs->read("levels/lvl/l1_1.lvl");
+    REQUIRE(data.has_value());
+    auto lvl = parse_lvl(data.value());
+    REQUIRE(lvl.has_value());
+    CHECK(lvl->environment.music == "music\\GL06.wav");
+    CHECK(lvl->environment.day_ambient == "sounds\\ambience\\grass, field\\dayloop.wav");
+    CHECK(lvl->environment.night_ambient == "sounds\\ambience\\grass, field\\nightloop.wav");
+    CHECK(lvl->environment.sounds.size() == 4);
+    REQUIRE(!lvl->environment.sounds.empty());
+    CHECK(lvl->environment.sounds[0].path == "sounds\\locations\\mech.wav");
+    CHECK(lvl->environment.sounds[1].path == "sounds\\locations\\bulk.wav");
 }
 
 TEST_CASE("audio real: decode_ogg rejects garbage") {

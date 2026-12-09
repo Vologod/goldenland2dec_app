@@ -34,6 +34,18 @@ struct LvlDoor {
     std::string name;
     std::string cell_group;
 };
+struct LvlEnvSound {
+    std::string path;
+    float x = 0, y = 0, z = 0, radius = 0;
+    float vol_a = 0, vol_b = 0, field6 = 0, field7 = 0;
+    std::uint32_t a = 0, b = 0, c = 0, d = 0;
+};
+struct LvlEnvironment {
+    std::string music;
+    std::string day_ambient;
+    std::string night_ambient;
+    std::vector<LvlEnvSound> sounds;
+};
 struct LvlData {
     LvlVersion version;
     LvlMapSize map_size;
@@ -43,6 +55,7 @@ struct LvlData {
     std::vector<LvlDescription> statics, animations, triggers;
     std::vector<LvlCellGroup> cell_groups;
     std::vector<LvlDoor> doors;
+    LvlEnvironment environment;
     std::uint32_t level_floors = 0;
 };
 Result<LvlData> parse_lvl(std::span<const std::uint8_t> data);
