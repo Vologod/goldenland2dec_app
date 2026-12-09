@@ -31,6 +31,9 @@
 - **Проверка (2026-12-09):**
   - Полный `ctest` с `GL_GAME_DIR` на финальном дереве `c4f1fcd` → **23/23
     passed, 0 failed**, `Total Test time (real) = 2450.69 sec` (2026-12-09).
+  - Финальный прогон на дереве `60124a7` (после `soundscape_->stop()` на
+    ESC→меню) с `GL_GAME_DIR` → **23/23 passed, 0 failed**,
+    `Total Test time (real) = 3591.03 sec` (2026-12-09).
   - `cmake --build build` → OK (`glgame` пересобран, `main.cpp.obj`).
   - `gl_audio_tests.exe` → `37 | 37 passed | 0 failed`, assertions
     `212/212`, `Status: SUCCESS!`.
