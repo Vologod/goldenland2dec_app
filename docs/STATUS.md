@@ -2,7 +2,24 @@
 
 Обновлено: 2026-12-09
 
-## P8c — Positional / 3D ambient (in progress; manual audible gate open)
+## Session checkpoint (2026-12-09, end)
+
+- HEAD `47e5296`; рабочее дерево чистое; push не выполнялся.
+- **P8b** (музыка + день/ночь эмбиент) и **P8c** (позиционный/3D эмбиент) —
+  automated green; полный `ctest` с `GL_GAME_DIR` на финальных деревьях:
+  P8b `60124a7` 23/23 (3591.03 s), P8c `36fd374` 23/23 (2324.86 s).
+- **P8c live-оракул:** точный маппинг `BLK_SENV` 48 B → in-memory `0x3c`
+  снят из памяти запущенного `GoldenLand.exe` (PID 15780) и записан в
+  `docs/research/p8c-positional-audio.md`. Не моделируются: точная
+  DARE-кривая затухания/пана, `vol_b`, интервалы/планировщик, приоритеты
+  каналов, z-ось (см. spec §14, D-121).
+- **Manual audible gates OPEN (пользователь):** P8a/P8b/P8c — см. разделы
+  ниже; агент manual pass не подтверждает.
+- `GoldenLand.exe` (PID 15780) был запущен для live-оракула; можно закрыть.
+- **Дальше:** P8d (кривая громкости DARE, приоритеты/лимиты каналов,
+  UI/погода, Android lifecycle) — отдельный spec/plan.
+
+## P8c — Positional / 3D ambient (automated green 2026-12-09; manual audible gate open)
 
 - **Задача:** позиционный/3D-эмбиент уровня из `BLK_SENV` (записи
   `environment.sounds`): слушатель = позиция камеры, звуки активируются по
