@@ -416,7 +416,7 @@ build\bin\glpak.exe extract "I:\Games\Златогорье-2" --file "levels/lvl
 
 ## Live oracle (2026-12-09, GoldenLand.exe PID 15780, Client.dll @0x12000000)
 
-- DAT_12110f14 (RVA 0x110f14) -> manager ptr; +0x04 = records array ptr, +0x08 = count; stride  x3c.
+- DAT_12110f14 (RVA 0x110f14) -> manager ptr; +0x04 = records array ptr, +0x08 = count; stride x3c.
 - Listener cells at manager +0x38/+0x3c (live: (91,78)).
 - Live 0x3c record <-> BLK_SENV 48-byte record (confirmed on l1_1, 4 records):
 
