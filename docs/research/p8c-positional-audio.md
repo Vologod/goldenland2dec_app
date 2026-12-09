@@ -413,3 +413,31 @@ build\bin\glpak.exe extract "I:\Games\Златогорье-2" --file "levels/lvl
 4. **Интервалы:** формула `next = now + field*100 (+rand)` (field ≈ 100 ms);
    привязка к `a,b` — host-side (unverified).
 5. **Приоритет:** один участник на `+0x38`-группу за проход + отсечка 60 s.
+
+## Live oracle (2026-12-09, GoldenLand.exe PID 15780, Client.dll @0x12000000)
+
+- DAT_12110f14 (RVA 0x110f14) -> manager ptr; +0x04 = records array ptr, +0x08 = count; stride  x3c.
+- Listener cells at manager +0x38/+0x3c (live: (91,78)).
+- Live 0x3c record <-> BLK_SENV 48-byte record (confirmed on l1_1, 4 records):
+
+| off | type | meaning |
+|---|---|---|
+| +0x00 | u32 | id (0xFFFF0000 | index+3) |
+| +0x04 | u32 | timer/next ms (not SENV) |
+| +0x08 | u32 | timer/other (not SENV) |
+| +0x0C | f32 | x |
+| +0x10 | f32 | y |
+| +0x14 | f32 | z |
+| +0x18 | f32 | radius = SENV field3 (l1_1 = 5) |
+| +0x1C | f32 | vol_a = field4 |
+| +0x20 | f32 | vol_b = field5 |
+| +0x24 | f32 | field6 |
+| +0x28 | f32 | field7 = outer/distance gate (l1_1 50.4..63.8) |
+| +0x2C | u32 | a |
+| +0x30 | u32 | b |
+| +0x34 | u32 | c = flags (l1_1 0x80 / 0x8) |
+| +0x38 | u32 | d |
+
+- Exact match e.g. rec0: x=7,y=13,z=0,field3=5,vol_a=1,vol_b=1,field6=4.1,field7=63.8,a=25,b=40,c=0x80,d=0.
+- Conclusion: **mapping now verified via live memory** (was host-side unverified); outer audibility distance = ield7 (+0x28), inner adius = ield3 (+0x18). Day/night bits 0x1/0x2 are NOT set on l1_1 (c=0x80/0x8).
+- Remaining: exact per-sample attenuation/pan curve inside dare.dll (client computes volume; 3D pan/rolloff by DARE) - still unverified.
