@@ -36,11 +36,6 @@ class WavStream final : public StreamSource {
         }
         ring_.assign(kRingFrames * 2, 0);
         worker_ = std::thread([this] { run(); });
-        while (!stop_.load(std::memory_order_acquire) &&
-               write_frames_.load(std::memory_order_acquire) == 0 &&
-               !finished_.load(std::memory_order_acquire)) {
-            std::this_thread::yield();
-        }
     }
     ~WavStream() override {
         stop_.store(true, std::memory_order_release);
@@ -73,11 +68,11 @@ class WavStream final : public StreamSource {
         std::uint32_t rate = 0;
         bool have_fmt = false;
         std::size_t off = 12, data_off = 0, data_len = 0;
-        while (off + 8 <= d.size()) {
+        while (off < d.size() && d.size() - off >= 8) {
             const std::uint8_t* c = d.data() + off;
             std::uint32_t csize = rd_u32(c + 4);
             const std::size_t body = off + 8;
-            if (body + csize > d.size()) csize = static_cast<std::uint32_t>(d.size() - body);
+            if (csize > d.size() - body) csize = static_cast<std::uint32_t>(d.size() - body);
             if (tag_eq(c, "fmt ")) {
                 if (csize < 16) return false;
                 format = rd_u16(d.data() + body);
