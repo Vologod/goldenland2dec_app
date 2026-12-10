@@ -20,15 +20,15 @@
 
 | ID | Пункт | Ожидаемый источник | Статус | Evidence | Backlog |
 |---|---|---|---|---|---|
-| P8-1 | Client imports/calls DARE | Client.dll | unverified | - | - |
-| P8-2 | `D_PlaySound` + dialog voice | Client.dll | unverified | - | - |
-| P8-3 | Audio path resolver | Client.dll | unverified | - | - |
-| P8-4 | `gv_sound_*` slots/defaults | Server/Client/config | unverified | - | - |
-| P8-5 | `BLK_SENV` 48B→0x3c | GoldenLand.exe + live | unverified | - | - |
-| P8-6 | Listener/camera mode/orientation | Client.dll + live | unverified | - | - |
-| P8-7 | Music/day-night streams | Client.dll + data | unverified | - | - |
-| P8-8 | Scheduler a,b/flags/timers/group | Client.dll + live | unverified | - | - |
-| P8-9 | `vol_a` EAX, `cfg`, effect volume | Client.dll + live | unverified | - | - |
+| P8-1 | Client imports/calls DARE | Client.dll | verified | ImageBase `0x12000000`; `Dare.dll` IAT FirstThunk RVA `0xF501C`, 31 импортов; thunks `0x120D2458`–`0x120D250C`; `DARE_Init` `0x120C0685`/`0x120C06CA`, `DARE_Start` `0x120C06AC` (§2.1) | - |
+| P8-2 | `D_PlaySound` + dialog voice | Client.dll | verified | Server ID→handler `0x1000007`→`0x1403FCEC` (`0x14042592`–`0x140425A2`); strip ext `0x140435AF`; Client `sounds\dialogs\%s.wav` `0x120A12B6` → load `0x120BFBA4` → play `0x120BF928` (§2.2) | ID-бинд живёт в `Server.dll`, не в Client |
+| P8-3 | Audio path resolver | Client.dll | verified | `0x120BEF2C`: срез `.<ext>` `0x120BEF7C`, порядок `.wav`(`0x121320A0`)→`.ogg`(`0x121320A8`), пустой сентинел `0x12122710`, VFS-exists `0x120BEFDF` (§2.3) | - |
+| P8-4 | `gv_sound_*` slots/defaults | Server/Client/config | verified | `0x120029A7`–`0x12002A0E`: effect=100→`0x12106B08`, speak=100→`0x12106B04`, music=35→`0x12106B00`, eax=1→`0x12106AFC`, fading=300→`0x12106AF8` (§2.4) | server-дубль не разбирался заново |
+| P8-5 | `BLK_SENV` 48B→0x3c | GoldenLand.exe + live | partial | `BLK_SENV` file `0x51CA8`/RVA `0x84CA8`/VA `0x484CA8`; xref `0x4272AA`; ветка `0x4272CD` — virtual-call на `[0x46D864]` (BSS) (§2.5) | live Task 6 `BLK_SENV→0x3c`; разобрать runtime-vtable `[0x46D864]` |
+| P8-6 | Listener/camera mode/orientation | Client.dll + live | verified | `0x120BCD1C`: mode `+0x34`; cells `+0x38/+0x3C`→`+0x44/+0x48`; `+0x4C` z=1.5; front `+0x50..+0x58`; top `+0x5C..+0x64`; `Set3DFactors(-1,1,1)` `0x120BCD8E`; `Set3DPosition`+`Apply3D` `0x120BCE2F` (§2.6) | live значения mode 2 (Task 6) |
+| P8-7 | Music/day-night streams | Client.dll + data | partial | `StreamCreateFile@20` `[0x120F5030]` @`0x120C116B`/`0x120C1208`; `SampleLoad@24` @`0x120C103D`; `StreamPlay@16` @`0x120BFAD0` (flags=4 для music-wrapper `0x120BF240`); `MusicStop/Free` `0x120C04FB`/`0x120C0500` (§2.7) | day/night ambient stream-choice + host-политика — unverified; `MusicHandleEvents` импортирован, прямого `E8`-вызова нет |
+| P8-8 | Scheduler a,b/flags/timers/group | Client.dll + live | verified | `0x120BC5A4`: now/prev `+0x74/+0x78` (`timeGetTime` `0x120BC5BD`), stride `0x3C`, next `+0x04`; flags `+0x34` `0x1/0x2/0x4/0x8/0x40/0x80/0x100` (§2.8); interval `+0x2C/+0x30`; group `+0x38` | live a,b,c,d (Task 6) |
+| P8-9 | `vol_a` EAX, `cfg`, effect volume | Client.dll + live | verified | `cfg=[0x12106B08]+0x8C` `0x120BC62B`/`0x120BCFAB`; `vol_b +0x20` × effect `0x120BCFAB`; `vol_a +0x1C`→`ChannelSetEAXMix` `0x120BD4A3`–`0x120BD4AF` (§2.9) | семантика EAX-аргумента из имени импорта; live effect_volume (Task 6) |
 | P8-10 | DARE 3D API mapping/args | Client.dll + dare.dll | unverified | - | - |
 | P8-11 | DS3D distance/pan | dsound.dll | unverified | - | - |
 | P8-12 | EAX/occlusion/doppler/cone | Client/dare/Server | unverified | - | - |
@@ -36,13 +36,223 @@
 | P8-14 | Manual audible gates | user | open | - | - |
 | P8-15 | Android audio readiness | port | unverified | - | - |
 
-## 2. P8-1..P8-15 details
+## 2. P8-1..P8-9 details (Task 2, static re-derivation)
 
-(per-claim sections, filled by Tasks 2–6: claim, static evidence, data/live evidence,
-port comparison, status, backlog item)
+Все VA ниже для `Client.dll` при `ImageBase=0x12000000`, для `Server.dll` при
+`0x14000000`, для `GoldenLand.exe` при `0x00400000`. Инструмент — `llvm-objdump`
+(дизассемблер) и `llvm-strings`/`llvm-readobj`; сырьё — `Get-FileHash`. Секции
+`Client.dll`: `.text` RVA `0x1000` (raw==RVA), `.rdata` `0xF5000`, `.data`
+`0xF8000` (raw==RVA), `.data1` RVA `0x122000` raw `0x107000`.
+
+### P8-1 — Client импортирует и вызывает DARE (verified)
+
+`llvm-objdump -p Client.dll`: `DLL Name: Dare.dll`, `FirstThunk` RVA `0xF501C`
+(VA `0x120F501C`), 31 символ stdcall (`@N`). IAT-слоты идут подряд:
+idx0 `MusicHandleEvents@0` `0x120F501C`; idx2 `Set3DPosition@16` `0x120F5024`;
+idx3 `Set3DFactors@12` `0x120F5028`; idx5 `StreamCreateFile@20` `0x120F5030`;
+idx6 `SampleLoad@24` `0x120F5034`; idx16 `StreamPlay@16` `0x120F505C`;
+idx17 `SamplePlayEx@24` `0x120F5060`; idx18 `SamplePlay3DEx@32` `0x120F5064`;
+idx22 `ChannelSetAttributes@16` `0x120F5074`; idx24 `ChannelIsActive@4`
+`0x120F507C`; idx25 `ChannelSetEAXMix@8` `0x120F5080`; idx26
+`ChannelSet3DPosition@16` `0x120F5084`; idx27 `Apply3D@0` `0x120F5088`;
+idx28 `ChannelSet3DAttributes@28` `0x120F508C`.
+
+Каждый импорт обёрнут thunk-ом `jmp dword ptr [IAT]` в диапазоне
+`0x120D2458`–`0x120D250C` (напр. `0x120D250C: jmp [0x120F501C]`). Скан `E8`-вызовов
+подтвердил реальные call-site'ы: `DARE_Init` `0x120C0685` и `0x120C06CA`,
+`DARE_CDInit` `0x120C06A7`, `DARE_Start` `0x120C06AC`.
+Статус: **verified**.
+
+### P8-2 — `D_PlaySound` (`0x1000007`) и диалоговая озвучка (verified)
+
+ID→handler (в `Server.dll`): `0x14042592 push 0x1403FCEC`; `0x14042597 push
+0x1000007`; `0x1404259C mov ecx,[0x14088DDC]`; `0x140425A2 call 0x14004D00`
+(регистрация). Т.е. `16777223 = 0x1000007` → `0x1403FCEC`. Handler
+`0x1403FCEC` вызывает `0x1404345C(this,[0x14089740])`; тот чистит
+`this+0x1BC..+0x2BC` и срезает расширение: `0x140435AF cmp eax,0x3` (длина>3),
+`0x140435B4 mov dl,[eax+edi-4]`, `0x140435B8 cmp dl,0x2e`, `0x140435BD mov
+byte ptr [eax+edi-4],0`; затем копирует строку в `this+0x1BC`.
+
+Client-путь: `0x120A12B5 push 0x1212E788` (литерал `sounds\dialogs\%s.wav`,
+`llvm-strings` file `0x113788`), `0x120A12BB call 0x120E692A` (sprintf),
+`0x120A12D0 call 0x120BFBA4` (загрузка в свободный слот), `0x120A132D call
+0x120BF928` (пуск), `0x120A1353 call 0x120BF730` (атрибуты канала). Хэндл
+хранится в `[esi+0x2A0]`.
+Статус: **verified** (бинд ID — общий серверный; Client строит путь и играет).
+
+### P8-3 — резолвер аудио-пути (verified)
+
+`0x120BEF2C`. Срез последнего расширения (длина≥4 и `buf[len-4]=='.'`):
+`0x120BEF7C cmp eax,0x4`; `0x120BEF81 mov dl,[esp+eax-4]`; `0x120BEF85 cmp
+dl,0x2e`; `0x120BEF8A mov byte ptr [esp+eax-4],0`. Таблица расширений
+`[0x120F9040]`: idx0 `0x121320A0` = `.wav`; idx1 `0x121320A8` = `.ogg`;
+idx2 `0x12122710` — пустая строка-сентинел (первый байт `0x00`; текст
+`gv_double_click_speed` начинается только с `+4`); idx3 `0x120F904C` = `NULL`.
+Первая попытка — `.wav` (`0x120BEFB9`), затем цикл `0x120BEFE9 mov
+edi,[4*ebx+0x120F9044]` перебирает `.ogg` и завершается на пустой строке.
+Проверка существования — виртуальный `call [eax+4]` на `[0x12110F38]`
+(`0x120BEFDF`). Вызывается из загрузчика `0x120BFC56`.
+Порядок **`.wav`→`.ogg`** подтверждён (совпадает с p8b, расходится с
+provisional `.ogg`→`.wav`).
+Статус: **verified**.
+
+### P8-4 — `gv_sound_*`: слоты и дефолты (verified)
+
+Регистратор `0x120029A7`–`0x12002A0E` вызывает виртуальный `[vtbl+0x10]`
+`(name, default, 0)` и пишет хэндл в глобал:
+
+| ключ | VA строки | default (push) | глобал-хэндл |
+|---|---|---|---|
+| `gv_sound_effect_vol` | `0x12122AAC` | `0x64` = 100 (`0x120029AD`) | `0x12106B08` |
+| `gv_sound_speak_vol` | `0x12122AC0` | `0x64` = 100 (`0x120029C2`) | `0x12106B04` |
+| `gv_sound_music_vol` | `0x12122AD4` | `0x23` = 35 (`0x120029D7`) | `0x12106B00` |
+| `gv_sound_eax` | `0x12122AE8` | `0x1` (`0x120029EC`) | `0x12106AFC` |
+| `gv_sound_fading` | `0x12122AF8` | `0x12C` = 300 (`0x12002A01`) | `0x12106AF8` |
+
+Статус: **verified** (Client). Дубль регистрации в `Server.dll` в этой задаче
+повторно не дизассемблировался.
+
+### P8-5 — `BLK_SENV` принадлежит `GoldenLand.exe` (partial)
+
+`GoldenLand.exe` SHA-256 `7854019E...09FF` (совпал), ImageBase `0x00400000`.
+`llvm-strings`: `BLK_SENV` только в exe, file-offset `0x51CA8`; в `Client.dll`
+и `Server.dll` строк `SENV`/`dayloop`/`nightloop`/`ambience` нет. Секция
+`.data1` RVA `0x7F000`, raw `0x4C000` ⇒ `0x51CA8` → RVA `0x84CA8` → **VA
+`0x484CA8`** (в p8b это значение записано как «VA `0x84CA8`» — фактически это
+RVA; корректировка). Единственный xref — `0x4272AA push 0x484CA8` в
+LVL-диспетчере блоков (соседи: `BLK_CGRP` `0x4271EB`, `BLK_DOOR` `0x4272CF`).
+Ветка SENV: `0x4272BE mov ecx,[0x46D864]`; `0x4272CD call dword ptr [edx]`
+(virtual-call `vtable[0](&cursor)`). `[0x46D864]` = RVA `0x6D864` лежит в
+`.data` BSS (`VirtualSize 0x39E58 > RawDataSize 0x7000`), т.е. приёмник
+выставляется в рантайме — тело парсера `48B→0x3C` статически не разрешается.
+Статус: **partial**; backlog: live Task 6 (`BLK_SENV→0x3c`) + разбор
+runtime-vtable `[0x46D864]`.
+
+### P8-6 — listener / camera mode / orientation (verified)
+
+Объект — `DAT_12110F14` (`0x120C1486`/`0x120C14AD` загружают
+`[0x12110F14]`). Апдейт `0x120BCD1C`; его вызывает `0x120BDB9B` после записи
+клеток `+0x38/+0x3C` (`0x120BDB93/0x120BDB96`), затем `0x120BDBA9` зовёт
+scheduler `0x120BC5A4`. Камера-режим `[esi+0x34]`:
+`<0`→skip (`0x120BCD28`); `0/1`→дефолты (`0x120BCD33`–`0x120BCD76`);
+`2`→`+0x4C=[+0x40]` (`0x120BCD9B`–`0x120BCDE5`). Дефолты:
+`+0x4C=0x3FC00000` (1.5f), `+0x50=0`, `+0x54=0xBF800000` (−1.0f),
+`+0x58=0`, `+0x5C=0`, `+0x60=0`, `+0x64=0x3F800000` (1.0f). Позиция:
+`0x120BCE0B fild [esi+0x38]`, `0x120BCE0E fild [esi+0x3C]`, `0x120BCE13
+fstp [esi+0x44]`, `0x120BCE16 fstp [esi+0x48]`. Вызовы: `0x120BCD8E call
+0x120C13B0` = `DARE_Set3DFactors@12` с (−1,1,1) (`push 0xBF800000`, `0x3F800000`,
+`0x3F800000`); `0x120BCE2F call 0x120C13C4` = `DARE_Set3DPosition@16(&+0x44,
+0, &+0x50, &+0x5C)` и сразу `DARE_Apply3D@0` (`0x120C13DC`). Per-source
+3D-позиция/атрибуты — `0x120BFAFE` (`ChannelSet3DPosition`), `0x120BD4EE`
+(`ChannelSet3DAttributes`, min/max, 360,360,100).
+Статус: **verified** (static); значения режима 2 — live Task 6.
+
+### P8-7 — музыка/день-ночь как стримы (partial)
+
+Тип ресурса: `0x120BFBA4` выбирает слот `0x10000000+` через `IsActive`
+(`0x120BF800`), `0x120BFC00` резолвит путь (`0x120BEF2C`) и передаёт тип в
+`0x120C0E78`: тип 0 → `_DARE_SampleLoad@24` (`0x120C103D` → thunk
+`0x120D24E8` → `[0x120F5034]`); тип 1 → `_DARE_StreamCreateFile@20`
+(`0x120C116B` → `0x120D24EE` → `[0x120F5030]`); тип 2 → тот же
+`StreamCreateFile` (`0x120C1208`). `_DARE_StreamPlay@16` (`[0x120F505C]`):
+`0x120BFAC2 push edx` (vol), `0x120BFAC3 push ebx` (flags), `0x120BFACA push 1`,
+`0x120BFACC push handle`, `0x120BFAD0 call 0x120D24A6`; `flags=4` когда
+`param_9!=0` (`0x120BFAB3`–`0x120BFABC`). Music-wrapper `0x120BF240` пушит
+`param_9=1` (`0x120BF249`) ⇒ flags=4, затем fade `0x120BF43C`. Строки музыки
+присутствуют (`music\about.ogg` file `0x110FF8`, `music\titles.ogg` `0x111008`,
+`music\snowin_winter.ogg` `0x1115E4`). `_DARE_MusicHandleEvents@0`
+(`[0x120F501C]`) импортирован, но единственная ссылка — сам thunk
+`0x120D250E`; прямого `E8`-вызова в `.text` нет.
+Семантика «flags=4 = loop» выведена из консистентности (не из имени API).
+День/ночь: строк `dayloop`/`nightloop`/`ambience` в Client/Server нет; хост
+владеет `BLK_SENV` (P8-5); выбор stream-vs-sample для ambience и политика
+день↔ночь — **unverified** (как в p8b §4/§9).
+Статус: **partial**; backlog: live/динамика ambience-вызова + host-политика.
+
+### P8-8 — scheduler: интервалы, флаги, таймеры, группа (verified)
+
+Апдейт `0x120BC5A4` на объекте `DAT_12110F14`. Запись stride `0x3C`
+(`[esi+0x04]` массив, `[esi+0x08]` count). Таймеры: `0x120BC5B0 mov
+eax,[esi+0x74]`; `0x120BC5B3 mov [esi+0x78],eax`; `0x120BC5BD call
+[0x120F52E0]` (`timeGetTime`); `0x120BC5D3 mov [esi+0x74],eax`; elapsed —
+double в `[esp+0x38]`. Поля записи: next-event `+0x04` (сравнение с `+0x78`
+`0x120BCA64`), group `+0x38` (`0x120BC9FD`/`0x120BCA42`/`0x120BCB03`),
+interval `a=+0x2C`, `b=+0x30` (play `0x120BD08D`/`0x120BD1A2`), `vol_b=+0x20`,
+`vol_a=+0x1C`. Флаги `+0x34`:
+`0x1`/`0x2` fade-in/out (`0x120BC81F`–`0x120BC845`, `0x120BCEEA`/`0x120BCF00`,
+`0x120BD0CC`/`0x120BD118`);
+`0x4` поворот источника камерой через `fsincos` (`0x120BD392`–`0x120BD3F6`);
+`0x8` loop (`0x120BD19A`–`0x120BD226`, сравнение `+0x2C/+0x30`);
+`0x40` 2D-ветка vs 3D (`0x120BD331`, `0x120BCE8A`);
+`0x80` 3D-затухание (`0x120BCEC6`, `0x120BD33C`);
+`0x100` ре-инициализация EAX (`0x120BD3F9`–`0x120BD411`).
+Статус: **verified** (static); конкретные a,b,c,d — live Task 6.
+
+### P8-9 — `vol_a`/EAX, `cfg`, effect-volume (verified)
+
+`cfg`: `0x120BC626 mov eax,[0x12106B08]`; `0x120BC62B mov edx,[eax+0x8C]`
+(повтор `0x120BC7DC`, `0x120BD2AA`, `0x120BCFAB`). Влияние effect-volume:
+`0x120BCFAB mov eax,[0x12106B08]`; `0x120BCFB0 fild dword [eax+0x8C]`;
+`0x120BCFB6 fmul dword [edx+ebx+0x20]`
+(= effect × `vol_b`) → округление → `ChannelSetAttributes` `0x120BCFE3`
+(thunk `0x120BF884` → `[0x120F5074]`). 3D-ветка: `0x120BD2AA mov
+ebp,[eax+0x8C]`; `0x120BD2BD fld [edx+esi+0x20]` (vol_b) сравнение/масштаб.
+`vol_a (+0x1C)` → EAX-mix: `0x120BD4A3 push [ebp+0x1C]`; `0x120BD4A6 push
+[ebp]`; `0x120BD4AF call 0x120BF7C4`, а `0x120BF7C4` зовёт thunk
+`0x120D2470` = `jmp [0x120F5080]` (`_DARE_ChannelSetEAXMix@8`). Тот же
+effect-volume применяется и в обновлении записей (`0x120BC84F`–`0x120BC88F`).
+Статус: **verified** (static); «EAX» — по имени импорта; live effect_volume —
+Task 6.
 
 ## 3. Findings and backlog
 
+- Порядок расширений — **`.wav` → `.ogg`** (P8-3/P8-7), подтверждён свежим
+  дизассемблером; provisional-вариант `.ogg`→`.wav` в спеке неверен.
+- `[0x120F9048]` кажется «строкой `gv_double_click_speed`», но по указателю
+  `0x12122710` первый байт — `0x00`, т.е. это **пустой сентинел**; текст ключа
+  начинается с `0x12122714`. Перебор реально = `.wav`, `.ogg`.
+- `GoldenLand.exe`: `BLK_SENV` корректно указан как RVA `0x84CA8`; **VA =
+  `0x484CA8`** (в p8b стояло «VA `0x84CA8`»). Парсер за virtual-call на
+  BSS-объект — статически не доказан.
+- `MusicHandleEvents@0` импортирован, но прямого вызова нет — возможен вызов
+  через `vtable`/не-`E8` или мёртвый импорт (не подтверждено).
+- Backlog (P8): **P8-B1** (`P1`) live `BLK_SENV→0x3c` (Task 6); **P8-B2**
+  (`P2`) разобрать `[0x46D864]` runtime-vtable/парсер SENV; **P8-B3** (`P2`)
+  live-подтвердить stream-vs-sample и day↔night policy ambience; **P8-B4**
+  (`P3`) уточнить, вызывается ли `DARE_MusicHandleEvents` в оригинале.
+
 ## 4. What was not checked
 
+- Тело SENV-парсера `GoldenLand.exe` и значения `48B→0x3C` (нужен live,
+  Task 6); live-значения listener/camera/timers/record (Task 6).
+- `Server.dll`-дубль регистрации `gv_sound_*` повторно не дизассемблировался.
+- DARE/DS3D (`P8-10…P8-12`) и порт (`P8-13…P8-15`) — задачи 3–4.
+
 ## 5. Reproduce commands
+
+```powershell
+$od="I:\goldenland2dec\.local\toolchains\llvm-mingw-20261006-ucrt-x86_64\bin\llvm-objdump.exe"
+$rb="I:\goldenland2dec\.local\toolchains\llvm-mingw-20261006-ucrt-x86_64\bin\llvm-readobj.exe"
+$st="I:\goldenland2dec\.local\toolchains\llvm-mingw-20261006-ucrt-x86_64\bin\llvm-strings.exe"
+$g="I:\Games\Златогорье-2"
+Get-FileHash "$g\Client.dll" -Algorithm SHA256
+Get-FileHash "$g\GoldenLand.exe" -Algorithm SHA256
+& $od -p "$g\Client.dll" | Select-String 'ImageBase|Dare.dll|DARE_'
+& $od -p "$g\GoldenLand.exe" | Select-String 'ImageBase'
+& $rb --sections "$g\Client.dll"
+& $rb --sections "$g\GoldenLand.exe"
+& $od -d --x86-asm-syntax=intel --no-show-raw-insn --start-address=0x120bef2c --stop-address=0x120bf100 "$g\Client.dll"
+& $od -d --x86-asm-syntax=intel --no-show-raw-insn --start-address=0x120bc5a4 --stop-address=0x120bccfb "$g\Client.dll"
+& $od -d --x86-asm-syntax=intel --no-show-raw-insn --start-address=0x120bcd1c --stop-address=0x120bd02b "$g\Client.dll"
+& $od -d --x86-asm-syntax=intel --no-show-raw-insn --start-address=0x120bd02c --stop-address=0x120bd652 "$g\Client.dll"
+& $od -d --x86-asm-syntax=intel --no-show-raw-insn --start-address=0x120bf7c4 --stop-address=0x120bfb60 "$g\Client.dll"
+& $od -d --x86-asm-syntax=intel --no-show-raw-insn --start-address=0x120c13b0 --stop-address=0x120c1420 "$g\Client.dll"
+& $od -d --x86-asm-syntax=intel --no-show-raw-insn --start-address=0x1403fcc0 --stop-address=0x1403fd40 "$g\Server.dll"
+& $od -d --x86-asm-syntax=intel --no-show-raw-insn --start-address=0x14042560 --stop-address=0x140425f0 "$g\Server.dll"
+& $od -d --x86-asm-syntax=intel --no-show-raw-insn --start-address=0x4271eb --stop-address=0x4272f0 "$g\GoldenLand.exe"
+& $st -t x "$g\GoldenLand.exe" | Select-String 'SENV|dayloop|nightloop|ambience'
+& $st -t x "$g\Client.dll"  | Select-String 'music\\|sounds\\dialogs'
+```
+
+Ghidra в этой задаче не потребовалась: xref `BLK_SENV` найден побайтовым
+поиском ссылки на строку, диспетчер — `llvm-objdump`. Ошибок Ghidra нет.
