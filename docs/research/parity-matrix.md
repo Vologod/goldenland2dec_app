@@ -337,6 +337,32 @@ ID: `P4a-*`, `P4b-*`, `P4b2-*` — прежние A/B/C из аудита (пе�
 | P5b1-3 | UI | 167 объектов/фильтры/панель | `InventoryOverlay` | research + screenshot tests; manual gate PASSED 2026-11-05 | verified | — | research P5b1; D-045/D-046/D-047 |
 | P5b1-4 | actions | use/drop/equip | не реализовано | — | missing | вне read-only scope | spec P5b1 |
 
+## P8 — аудио (parity audit 2026-12-10, D-124)
+
+Срез программы полной ре-верификации (D-124). Evidence — `parity-audit-p8-2026-12-10.md`
+(статика по `Client.dll`/`Server.dll`/`GoldenLand.exe`/`dare.dll`/`dsound.dll`,
+данные `l1_1`, read-only live `--audio-scan`). Открытые пробелы и приёмка —
+`STATUS.md` → «P8 audit backlog» (P8-B1…B15; `P8-B13` не определён — номерной
+пропуск).
+
+| ID | Подсистема | Пункт | Реализация | Evidence | Статус | Пробел/задача | Источник |
+|---|---|---|---|---|---|---|---|
+| P8-1 | import/init | Client импортирует/вызывает DARE | замена: SDL2 `AudioDevice` | `Dare.dll` IAT `0x120F501C`, 31 импорт; thunks `0x120D2458–0x120D250C` | verified | архитектурная замена (DARE не часть порта) | audit §2.1 |
+| P8-2 | dialog | `D_PlaySound` (`0x1000007`) + диалог | `native_registry.cpp:348-351`; `sound_bank.cpp:17-61`, `main.cpp:986-992` | Server id→handler `0x1000007`→`0x1403FCEC`; `sounds\dialogs\%s.wav` `0x120A12B6`→`0x120BFBA4`/`0x120BF928` | verified | бинд ID — в `Server.dll`; `speak_vol` → P8-B11 | audit §2.2 |
+| P8-3 | path | резолвер аудио-пути `.wav`→`.ogg` | `audio_path.cpp:7-24` | `0x120BEF2C`; `.wav` `0x121320A0`→`.ogg` `0x121320A8`; порядок подтверждён | verified | — | audit §2.3 |
+| P8-4 | config | `gv_sound_*` слоты/дефолты | `main.cpp:962-964` | `0x120029A7–0x12002A0E`: effect=100, speak=100, music=35, eax=1, fading=300 | verified | `speak_vol`/`eax` не читаются → P8-B11/B7 | audit §2.4 |
+| P8-5 | SENV | `BLK_SENV` 48B→0x3c | `parse_lvl`→`LvlEnvironment`; `test_audio_real.cpp:44-75` | `GoldenLand.exe` RVA `0x84CA8`/VA `0x484CA8`, xref `0x4272AA`; live `l1_1` 4 записи 1:1 | verified | runtime-vtable `[0x46D864]` → P8-B2; `mech a` → P8-B14 | audit §2.5/§P8-LIVE |
+| P8-6 | listener | camera mode/z/orientation | `Mixer::set_listener`; `main.cpp:1063` | `0x120BCD1C` mode `+0x34`; live `l1_1` mode2 z=30, front `(0,0,-1)`, top `(0,-1,0)` | verified | порт mode 0/1 (z=1.5) → P8-B12 | audit §2.6/§P8-LIVE |
+| P8-7 | music | music/day-night streams | `soundscape.cpp:50-86`; `audio_stream.cpp` | `StreamCreateFile@20` `[0x120F5030]`; flags `&0x4`=loop (`0x100073AB`) | partial | stream-vs-sample + day↔night policy → P8-B3; `MusicHandleEvents` → P8-B4 | audit §2.7 |
+| P8-8 | scheduler | a,b/flags/timers/group | `ambience.cpp:28-174` | `0x120BC5A4`; timers `+0x74/+0x78`; live a/b/c/d; flags `0x1..0x100` | verified | биты флагов → P8-B9; group `+0x38` → P8-B10; `mech a` → P8-B14 | audit §2.8/§P8-LIVE |
+| P8-9 | volume | `vol_a` EAX/`cfg`/effect volume | `ambience.cpp:64,146-158` (vol_b×effect) | `cfg=[0x12106B08]+0x8C`; `vol_b +0x20`×effect; live effect=100 | verified | EAX-mix (`vol_a`) не моделируется → P8-B7 | audit §2.9/§P8-LIVE |
+| P8-10 | DARE 3D | API mapping/аргументы | `mixer.cpp:407-443`, tangent pan `:52-72` | `dare.dll` `0x10008D70`/`0x10005D70`/`0x10005C20`/`0x10005570`/`0x10007340` | verified | доп. аргументы `SamplePlay3DEx`/`StreamPlay` → P8-B6 | audit §2.10 |
+| P8-11 | DS3D | distance/pan | `mixer.cpp:410-442` | `dsound.dll` distance `0x25ec0`, pan `0x2610e`, tan-law `0x2656d`; константы сверены | partial | speaker geometry `[-90,+90]` → P8-B5; `min/d` vs общая → P8-B8 | audit §2.11 |
+| P8-12 | EAX | EAX/occlusion/doppler/cone | не моделируется | `SetEAXParameters@16` `0x120BD6B0` (gated `gv_sound_eax`); `ChannelSetEAXMix@8` `0x120BD4AF`; cone=360; нет occlusion/doppler | verified | EAX-реверб не моделируется → P8-B7 | audit §2.12 |
+| P8-13 | port | реализация/тесты | `src/audio`, `tools/glgame` | 6 экв./5 partial/1 gap (§6); `gl_audio_tests`, `gl_audio_real_tests` | partial | P8-B7/B8/B9/B10/B11/B12/B14 | audit §6 |
+| P8-14 | manual | audible gates P8a–P8d | — | `STATUS` P8a–P8d: pass пользователя нет | unverified | manual gates `open` (пользователь) | audit §7 |
+| P8-15 | Android | audio readiness | `audio_device.cpp:49-76` | SDL2 backend; open-once, нет lifecycle | partial | pause/resume/reopen/focus → P9 | audit §8 |
+
 ## Не реализовано (P5b2+)
 
 | ID | Подсистема | Пункт | Реализация | Evidence | Статус | Пробел/задача | Источник |
@@ -345,7 +371,6 @@ ID: `P4a-*`, `P4b-*`, `P4b2-*` — прежние A/B/C из аудита (пе�
 | P5b2-2 | P5 | бой/магия/предметы | — | — | missing | нужен RE каждой системы | PROJECT |
 | P6 | мир | карта/квесты/дневник/торговля | `quest_runtime.cpp` | D-094: quest/stage string state + 5 нативов `0x7000000..4`, `0.0`; time-events 0x7000005..7 and trigger 0x9 supported (D-096/D-097); save/UI не сделаны | partial | — | P6a1/P6a2/P6a3 |
 | P7 | UI | все экраны/тач | — | — | missing | — | PROJECT |
-| P8 | аудио | замена `Dare.dll` | — | — | missing | — | PROJECT |
 | P9 | Android | APK/жизненный цикл/тач | — | — | missing | — | PROJECT |
 | P10 | паритет | кампания/баланс | — | — | missing | — | PROJECT |
 

@@ -2,22 +2,53 @@
 
 Обновлено: 2026-12-10
 
-## Current task (2026-12-10) — Parity audit P8: full re-verification
+## P8 parity audit (2026-12-10) — completed (D-124)
 
-- **Spec:** `docs/specs/2026-12-10-parity-audit-p8-design.md` (approved
-  2026-12-10). План — следующий шаг (`writing-plans`).
-- **Задача:** заново подтвердить P8-1…P8-15 (Client/DARE/dsound/SENV/
-  listener/scheduler/volumes/port) по бинарникам, реальным данным и
-  live-памяти; обновить `parity-matrix` и создать приоритетный backlog.
-- **Live:** расширить `tools/live/gl_live_capture` read-only режимом
-  `--audio-scan` (manager/listener/camera mode/rec-поля; без записи в
-  процесс/DRM); иначе `unverified`.
-- **Критерии:** каждый пункт со статусом+evidence; live-захват `l1_1`
-  или причина unverified; matrix/STATUS/D-124; production-код не меняется;
-  `tools/live` 32-bit smoke; docs UTF-8; manual gates — пользователь.
-- **Команды проверки:** 32-bit build `gl_live_capture` + `--help`;
-  `--audio-scan` с запущенной игрой; static `llvm-objdump`/Ghidra;
-  focused `gl_audio_tests`/real (baseline, без изменения кода).
+- **Spec/report:** `docs/specs/2026-12-10-parity-audit-p8-design.md`;
+  `docs/research/parity-audit-p8-2026-12-10.md`; **D-124**.
+- **Что сделано:** статикой (`Client.dll`/`Server.dll`/`GoldenLand.exe`/
+  `dare.dll`/`dsound.dll`), реальными данными (`l1_1`) и read-only live
+  (`--audio-scan`, PID 20272) заново подтверждены P8-1…P8-15; matrix
+  заменена на строки P8-1…P8-15; приоритизированный backlog ниже.
+- **Итог статусов (15):** `verified` 10 — P8-1/2/3/4/5/6/8/9/10/12;
+  `partial` 4 — P8-7/11/13/15; `unverified` 1 — P8-14 (manual gates open).
+- **Live-находки (порт не менялся):**
+  - `camera_mode=2`, listener `z=30`, front `(0,0,-1)`, top `(0,-1,0)`;
+    порт фиксирует mode 0/1 (`z=1.5`, front `(0,-1,0)`, top `(0,0,1)`,
+    `main.cpp:1063`) → **P8-B12**.
+  - `mech +0x2C`(a) live `0` ≠ SENV и prior live `25` → вероятна
+    runtime-мутация `+0x2C` → **P8-B14**.
+  - EAX-реверб используется (`SetEAXParameters`, `gv_sound_eax=1`), порт не
+    моделирует → **P8-B7**.
+  - distance `min/d` (rolloff=1) вместо `min/(min+rolloff(d−min))` → **P8-B8**.
+  - Android lifecycle (pause/resume/reopen/focus) отсутствует → **P9**.
+- **Manual audible gates:** P8a–P8d — `open` (пользователь; агент pass не
+  подтверждает).
+- **Backlog ID gap:** `P8-B13` в исходном отчёте не определён (номерной
+  пропуск); не выдумывается. `P8-B1` закрыт live-захватом (Task 6).
+
+### P8 audit backlog (prioritized; D-124)
+
+P0 (wrong core behavior) открытых пунктов нет; P1 — только закрытый
+`P8-B1`. Остаток — P2 (позиционное аудио/robustness) и P3 (docs/уточнения).
+Приоритеты перенесены из отчёта §3 без изменения.
+
+| ID | Приоритет | Подсистема | Evidence | Acceptance | Проверка | Зависимости |
+|---|---|---|---|---|---|---|
+| P8-B1 | P1 (done) | SENV→0x3c | live `l1_1` 1:1 (§P8-LIVE) | live-маппинг подтверждён | `--audio-scan` | — |
+| P8-B2 | P2 | SENV parser | §2.5; `0x4272CD call [edx]`, `[0x46D864]` (BSS) | тело парсера `48B→0x3C` найдено/доказано | Ghidra/objdump `GoldenLand.exe` `0x4272**` | live |
+| P8-B3 | P2 | ambience | §2.7/§4 | stream-vs-sample + day↔night policy подтверждены | live при смене дня/ночи | live |
+| P8-B4 | P3 | music | §2.7 (import без `E8`) | подтверждено вызывается или мёртвый импорт | objdump xref `0x120D250E` | — |
+| P8-B5 | P2 | DS3D geometry | §2.11 (`[-90,+90]` assumption) | runtime-углы спикеров подтверждают stereo | live listener `+0xb0/+0xac`; `test_mixer` | live |
+| P8-B6 | P3 | DARE extras | §2.10 | доп. аргументы `SamplePlay3DEx`/`StreamPlay` названы | objdump `dare.dll` `0x10005570`/`0x10007340` | — |
+| P8-B7 | P2 | EAX reverb | §2.12; `gv_sound_eax=1` default | EAX-реверб смоделирован или отклонение задокументировано | `gl_audio_tests` + manual audible | новый spec |
+| P8-B8 | P3 | distance | §2.11/§2.12; `mixer.cpp` `min/d` | общая rolloff-формула или подтверждение rolloff=1 | `test_mixer` rolloff≠1 | — |
+| P8-B9 | P2 | scheduler flags | §3 (`0x1/0x2/0x8/0x80/…`) | единая трактовка битов или документированное расхождение | objdump `0x120BC5A4`; `test_ambience` | — |
+| P8-B10 | P3 | group `+0x38` | §3; live `l1_1 d=0` | группа моделируется или доказано, что не влияет | live record `d`; `test_ambience` | — |
+| P8-B11 | P3 | speak_vol | §6.1 P8-4; `main.cpp:962` | `gv_sound_speak_vol` читается и применяется | `test_native_registry`/`test_dialogs` | — |
+| P8-B12 | P2 | camera mode 2 | §P8-LIVE (`0x120BCD1C`) | listener z/orientation по `+0x34` mode 2 | live `--audio-scan`; `test_mixer` | B14/live |
+| P8-B14 | P2 | `mech +0x2C` | §P8-LIVE; prior oracle `p8c:446` | разобрана runtime-мутация `+0x2C` для loop (`c&0x80`) | live до/после loop | live |
+| P8-B15 | P3 | tool naming | §P8-LIVE (`+0x08` heap path) | поле переименовано/задокументировано | rename tool/README + `p8c` | — |
 
 ## P8d — DS3D distance attenuation + stereo pan (automated green 2026-12-10; manual audible gate open)
 

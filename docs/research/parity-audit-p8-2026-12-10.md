@@ -1,7 +1,26 @@
 # Parity audit P8 (audio) — 2026-12-10
 
-Статус: in progress. Метод: static + data + live + port + manual (D-124).
+Статус: completed (2026-12-10, D-124). Метод: static + data + live + port + manual (D-124).
 Источники: Client.dll / Server.dll / GoldenLand.exe / dare.dll / dsound.dll.
+
+## Summary
+
+Первый срез программы полной ре-верификации (D-124). Заново подтверждены
+P8-1…P8-15 статикой (`Client.dll`/`Server.dll`/`GoldenLand.exe`/`dare.dll`/
+`dsound.dll`), реальными данными (`l1_1`) и read-only live (`--audio-scan`,
+PID 20272). Итог по 15 пунктам: **`verified` 10** (P8-1/2/3/4/5/6/8/9/10/12),
+**`partial` 4** (P8-7/11/13/15), **`unverified` 1** (P8-14 — manual audible
+gates `open`, pass пользователя нет).
+
+Live-факты, расходящиеся с портом (не исправлялись в аудите — отдельные
+backlog-задачи): `camera_mode=2`, listener `z=30`, front `(0,0,-1)`,
+top `(0,-1,0)` (**P8-B12**); `mech +0x2C`(a)=0 live ≠ SENV/prior live `25`
+(**P8-B14**, вероятна runtime-мутация); EAX-реверб используется игрой
+(`gv_sound_eax=1` default), порт не моделирует (**P8-B7**); distance
+`min/d` (rolloff=1) vs общая формула (**P8-B8**); нет Android lifecycle
+(**P8-15/P9**). Приоритизированный backlog и приёмка — `docs/STATUS.md`
+(раздел «P8 audit backlog»). `P8-B1` закрыт live-захватом; `P8-B13` в
+исходном отчёте не определён (номерной пропуск, не выдумывается).
 
 ## 0. Evidence baseline
 
