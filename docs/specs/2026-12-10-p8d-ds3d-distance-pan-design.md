@@ -81,7 +81,7 @@
 **Корректировка spec по итогам research (rev.2, gate-escalation):**
 первоначальная версия research подменила MS-pan на Wine equal-power — это
 нарушение binding-гейта. Task 1 переделан: MS `CMultiPan3dObject` pan-закон
-извлечён полностью (§5, §4.4) и §5/§7/D-123 обновлены под tangent-закон.
+извлечён полностью (§5.3, §5.4) и §5/§7/D-123 обновлены под tangent-закон.
 Wine остаётся только кросс-проверкой distance; pan у Wine отличается
 (equal-power vs tangent, behind-source, `d>max`).
 

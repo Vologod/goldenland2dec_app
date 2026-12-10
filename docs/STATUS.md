@@ -33,6 +33,11 @@
     `100% tests passed out of 23`, `Total Test time (real) = 2077.67 sec`.
   - `gl_audio_tests.exe` → `68 | 68 passed | 0 failed`, assertions
     `327/327`, `Status: SUCCESS!`.
+  - **Fix-wave (2026-12-10, final tree):** добавлены `inner=0 → min=1`
+    fallback, near-field front symmetry (`gl_audio_tests`) и combined
+    horizontal+z ambience-тесты → `gl_audio_tests.exe` `71 | 71 passed`,
+    assertions `331/331`; полный `ctest` **23/23 passed, 0 failed**,
+    `Total Test time (real) = 2390.92 sec`.
 - **Статус:** automated green (full `ctest` 23/23). **Manual audible gate
   open (пользователь):** mech заметно тише вдали, панорама east/west
   слышна — агент manual pass не подтверждает.
@@ -80,8 +85,8 @@
 - **Статус:** automated green (full `ctest` 23/23). **Manual audible gate
   open (пользователь):** real positional ambience — `bulk` периодически,
   `mech` тише — агент manual pass не подтверждает.
-- **Дальше:** DARE-кривая затухания/громкости (mech loudness) —
-  отдельный подпроект (P8d).
+- **Дальше:** DARE-кривая затухания/громкости (mech loudness) — реализована
+  в P8d (см. раздел P8d выше; D-123).
 - **Residual (deferred minors):** plan Task 6 embedded D-122 snippet не
   содержит pending-start clause (канонический `docs/DECISIONS.md` — верный);
   `is_active` читает non-atomic `Voice::handle` после atomic `active`
