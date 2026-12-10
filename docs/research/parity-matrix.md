@@ -354,7 +354,7 @@ ID: `P4a-*`, `P4b-*`, `P4b2-*` — прежние A/B/C из аудита (пе�
 | P8-5 | SENV | `BLK_SENV` 48B→0x3c | `parse_lvl`→`LvlEnvironment`; `test_audio_real.cpp:44-75` | `GoldenLand.exe` RVA `0x84CA8`/VA `0x484CA8`, xref `0x4272AA`; live `l1_1` 4 записи 1:1 | verified | runtime-vtable `[0x46D864]` → P8-B2; `mech a` → P8-B14 | audit §2.5/§P8-LIVE |
 | P8-6 | listener | camera mode/z/orientation | `Mixer::set_listener`; `main.cpp:1063` | `0x120BCD1C` mode `+0x34`; live `l1_1` mode2 z=30, front `(0,0,-1)`, top `(0,-1,0)` | verified | порт mode 0/1 (z=1.5) → P8-B12 | audit §2.6/§P8-LIVE |
 | P8-7 | music | music/day-night streams | `soundscape.cpp:50-86`; `audio_stream.cpp` | `StreamCreateFile@20` `[0x120F5030]`; flags `&0x4`=loop (`0x100073AB`) | partial | stream-vs-sample + day↔night policy → P8-B3; `MusicHandleEvents` → P8-B4 | audit §2.7 |
-| P8-8 | scheduler | a,b/flags/timers/group | `ambience.cpp:28-174` | `0x120BC5A4`; timers `+0x74/+0x78`; live a/b/c/d; flags `0x1..0x100` | verified | биты флагов → P8-B9; group `+0x38` → P8-B10; `mech a` → P8-B14 | audit §2.8/§P8-LIVE |
+| P8-8 | scheduler | a,b/flags/timers/group | `ambience.cpp:28-174` | `0x120BC5A4`; timers `+0x74/+0x78`; live a/b/c/d; flags `0x1..0x100` | partial | биты флагов → P8-B9; group `+0x38` → P8-B10; `mech a` → P8-B14 | audit §2.8/§P8-LIVE |
 | P8-9 | volume | `vol_a` EAX/`cfg`/effect volume | `ambience.cpp:64,146-158` (vol_b×effect) | `cfg=[0x12106B08]+0x8C`; `vol_b +0x20`×effect; live effect=100 | verified | EAX-mix (`vol_a`) не моделируется → P8-B7 | audit §2.9/§P8-LIVE |
 | P8-10 | DARE 3D | API mapping/аргументы | `mixer.cpp:407-443`, tangent pan `:52-72` | `dare.dll` `0x10008D70`/`0x10005D70`/`0x10005C20`/`0x10005570`/`0x10007340` | verified | доп. аргументы `SamplePlay3DEx`/`StreamPlay` → P8-B6 | audit §2.10 |
 | P8-11 | DS3D | distance/pan | `mixer.cpp:410-442` | `dsound.dll` distance `0x25ec0`, pan `0x2610e`, tan-law `0x2656d`; константы сверены | partial | speaker geometry `[-90,+90]` → P8-B5; `min/d` vs общая → P8-B8 | audit §2.11 |
@@ -375,6 +375,10 @@ ID: `P4a-*`, `P4b-*`, `P4b2-*` — прежние A/B/C из аудита (пе�
 | P10 | паритет | кампания/баланс | — | — | missing | — | PROJECT |
 
 ## Итог
+
+> Исторический снимок на 2026-11-13 (до P8-аудита D-124). Строки P8-1…P8-15
+> добавлены 2026-12-10 (раздел «P8 — аудио») и в счётчики ниже не входят;
+> актуальные статусы P8 — в том разделе/`STATUS.md` backlog.
 
 Всего строк: **174** (пересчёт 2026-11-13 после P2-9a/b). По статусам
 (old -> new, P2-9a/b): `verified` 51 -> 51, `partial` 75 -> 75,

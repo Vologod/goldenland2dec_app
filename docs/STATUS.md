@@ -8,10 +8,10 @@
   `docs/research/parity-audit-p8-2026-12-10.md`; **D-124**.
 - **Что сделано:** статикой (`Client.dll`/`Server.dll`/`GoldenLand.exe`/
   `dare.dll`/`dsound.dll`), реальными данными (`l1_1`) и read-only live
-  (`--audio-scan`, PID 20272) заново подтверждены P8-1…P8-15; matrix
-  заменена на строки P8-1…P8-15; приоритизированный backlog ниже.
-- **Итог статусов (15):** `verified` 10 — P8-1/2/3/4/5/6/8/9/10/12;
-  `partial` 4 — P8-7/11/13/15; `unverified` 1 — P8-14 (manual gates open).
+  (`--audio-scan`, PID 20272) проведён аудит P8-1…P8-15 (статусы по
+  evidence); matrix заменена на строки P8-1…P8-15; backlog ниже.
+- **Итог статусов (15):** `verified` 9 — P8-1/2/3/4/5/6/9/10/12;
+  `partial` 5 — P8-7/8/11/13/15; `unverified` 1 — P8-14 (manual gates open).
 - **Live-находки (порт не менялся):**
   - `camera_mode=2`, listener `z=30`, front `(0,0,-1)`, top `(0,-1,0)`;
     порт фиксирует mode 0/1 (`z=1.5`, front `(0,-1,0)`, top `(0,0,1)`,
@@ -29,9 +29,10 @@
 
 ### P8 audit backlog (prioritized; D-124)
 
-P0 (wrong core behavior) открытых пунктов нет; P1 — только закрытый
-`P8-B1`. Остаток — P2 (позиционное аудио/robustness) и P3 (docs/уточнения).
-Приоритеты перенесены из отчёта §3 без изменения.
+P0 (wrong core behavior) открытых пунктов нет. P1 (campaign parity):
+`P8-B7` (EAX reverb) и `P8-B12` (camera mode 2) — audible расхождения с
+оригиналом на реальном уровне; плюс закрытый `P8-B1`. Остальное — P2
+(позиционное аудио/robustness) и P3 (docs/уточнения).
 
 | ID | Приоритет | Подсистема | Evidence | Acceptance | Проверка | Зависимости |
 |---|---|---|---|---|---|---|
@@ -41,12 +42,12 @@ P0 (wrong core behavior) открытых пунктов нет; P1 — толь
 | P8-B4 | P3 | music | §2.7 (import без `E8`) | подтверждено вызывается или мёртвый импорт | objdump xref `0x120D250E` | — |
 | P8-B5 | P2 | DS3D geometry | §2.11 (`[-90,+90]` assumption) | runtime-углы спикеров подтверждают stereo | live listener `+0xb0/+0xac`; `test_mixer` | live |
 | P8-B6 | P3 | DARE extras | §2.10 | доп. аргументы `SamplePlay3DEx`/`StreamPlay` названы | objdump `dare.dll` `0x10005570`/`0x10007340` | — |
-| P8-B7 | P2 | EAX reverb | §2.12; `gv_sound_eax=1` default | EAX-реверб смоделирован или отклонение задокументировано | `gl_audio_tests` + manual audible | новый spec |
+| P8-B7 | P1 | EAX reverb | §2.12; `gv_sound_eax=1` default | EAX-реверб смоделирован или отклонение задокументировано | `gl_audio_tests` + manual audible | новый spec |
 | P8-B8 | P3 | distance | §2.11/§2.12; `mixer.cpp` `min/d` | общая rolloff-формула или подтверждение rolloff=1 | `test_mixer` rolloff≠1 | — |
 | P8-B9 | P2 | scheduler flags | §3 (`0x1/0x2/0x8/0x80/…`) | единая трактовка битов или документированное расхождение | objdump `0x120BC5A4`; `test_ambience` | — |
 | P8-B10 | P3 | group `+0x38` | §3; live `l1_1 d=0` | группа моделируется или доказано, что не влияет | live record `d`; `test_ambience` | — |
 | P8-B11 | P3 | speak_vol | §6.1 P8-4; `main.cpp:962` | `gv_sound_speak_vol` читается и применяется | `test_native_registry`/`test_dialogs` | — |
-| P8-B12 | P2 | camera mode 2 | §P8-LIVE (`0x120BCD1C`) | listener z/orientation по `+0x34` mode 2 | live `--audio-scan`; `test_mixer` | B14/live |
+| P8-B12 | P1 | camera mode 2 | §P8-LIVE (`0x120BCD1C`) | listener z/orientation по `+0x34` mode 2 | live `--audio-scan`; `test_mixer` | B14/live |
 | P8-B14 | P2 | `mech +0x2C` | §P8-LIVE; prior oracle `p8c:446` | разобрана runtime-мутация `+0x2C` для loop (`c&0x80`) | live до/после loop | live |
 | P8-B15 | P3 | tool naming | §P8-LIVE (`+0x08` heap path) | поле переименовано/задокументировано | rename tool/README + `p8c` | — |
 
