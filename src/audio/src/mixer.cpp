@@ -54,6 +54,13 @@ void Mixer::set_listener(float world_x, float world_y) {
     listener_y_.store(world_y, std::memory_order_relaxed);
 }
 
+bool Mixer::is_active(VoiceHandle handle) const {
+    if (handle == 0) return false;
+    for (const Voice& voice : voices_)
+        if (voice.active.load(std::memory_order_acquire) && voice.handle == handle) return true;
+    return false;
+}
+
 Mixer::VoiceHandle Mixer::allocate_handle() {
     const VoiceHandle handle = next_handle_;
     ++next_handle_;

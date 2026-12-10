@@ -406,3 +406,19 @@ TEST_CASE("mixer set_mute silences and restores a positional voice") {
     CHECK(restored[0] > 0);
     CHECK_FALSE(life->stopped);
 }
+
+TEST_CASE("mixer reports whether a voice is active") {
+    Mixer mixer;
+    mixer.set_output(44100, 2);
+    CHECK_FALSE(mixer.is_active(0));
+
+    auto handle = mixer.play(make_clip(44100, 1, {1000, 1000}), 1.0f);
+    CHECK_FALSE(mixer.is_active(handle));
+
+    run(mixer, 1);
+    CHECK(mixer.is_active(handle));
+
+    mixer.stop(handle);
+    run(mixer, 1);
+    CHECK_FALSE(mixer.is_active(handle));
+}

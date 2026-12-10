@@ -23,6 +23,7 @@ class Mixer {
     void stop(VoiceHandle handle);
     void set_gain(VoiceHandle handle, float gain, std::uint32_t fade_ms = 0);
     void set_mute(VoiceHandle handle, bool muted);
+    bool is_active(VoiceHandle handle) const;
     void collect();
     void mix(std::int16_t* out, int frames);
     int output_rate() const;
@@ -61,7 +62,7 @@ class Mixer {
         float mute = 1.0f;
         float fade_step = 0.0f;
         bool loop = false;
-        bool active = false;
+        std::atomic<bool> active{false};
         bool positional = false;
         float world_x = 0.0f;
         float world_y = 0.0f;
