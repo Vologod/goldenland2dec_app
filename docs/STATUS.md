@@ -2,6 +2,26 @@
 
 Обновлено: 2026-12-10
 
+## Current task (2026-12-10) — P8d: DS3D distance attenuation + stereo pan
+
+- **Spec:** `docs/specs/2026-12-10-p8d-ds3d-distance-pan-design.md`
+  (approved 2026-12-10). План — следующий шаг (`writing-plans`).
+- **Задача:** заменить provisional-позиционную модель на DS3D-эквивалент,
+  который использует оригинал через `dare.dll`: listener 3D + изо-ориентация
+  (`z=1.5`, front `(0,−1,0)`, top `(0,0,1)`), inverse-distance gain
+  (`min/d`, rolloff=1), stereo equal-power pan по ориентации; source `z`
+  из `LvlEnvSound`; гейт по 3D.
+- **Research-гейт:** Ghidra по `dsound.dll` (RTTI `CSw3dObject`/
+  `CMultiPan3dObject`) + сверка с Wine `sound3d.c`; таблица gain/pan с
+  RVA/константами; при неудаче — STOP без догадок.
+- **Критерии:** research-таблица; Mixer unit gain/pan; Ambience регрессия;
+  full `ctest` с `GL_GAME_DIR` 0 failed; `glgame --help` без изменений;
+  D-123; manual audible gate — пользователь.
+- **Команды проверки:** `cmake --build build`;
+  `build\bin\gl_audio_tests.exe`;
+  `build\bin\gl_assets_real_tests.exe --test-case="*level environment*"`;
+  `ctest --test-dir build --output-on-failure`.
+
 ## P8c-followup — Ambient scheduling + `vol_b` (automated green 2026-12-10; manual audible gate open)
 
 - **Задача:** планировщик позиционного эмбиента как `FUN_120bc5a4`/
