@@ -119,13 +119,16 @@ void stop();
 struct Emitter {
   Mixer::VoiceHandle handle = 0;
   std::shared_ptr<const gl::assets::Bytes> bytes;
-  bool ogg = false;
+  StreamFormat format = StreamFormat::wav;
+  float x = 0.0f, y = 0.0f, inner = 0.0f, outer = 0.0f, gain = 1.0f;
   std::uint32_t flags = 0;
   std::uint32_t interval_min_ms = 0; // a*100
   std::uint32_t interval_span_ms = 0; // (b-a)*100 при 0x8 и a<b, иначе 0
+  std::uint64_t next_ms = 0;
+  std::uint64_t pending_deadline_ms = 0; // дедлайн материализации старта
   bool loop = false;
   bool muted = false;
-  std::uint64_t next_ms = 0;
+  bool seen_active = false; // голос уже был активен после запуска
 };
 ```
 
@@ -137,9 +140,19 @@ struct Emitter {
 1. Если `!have_prev`: `prev_ms = now`, `have_prev = true`.
 2. `mixer_.set_listener(x, y)`.
 3. Для каждого эмиттера:
-   - Если `handle != 0 && mixer_.is_active(handle)` — обновить `mute`
-     по фазе (для active loop с флагами `0x1/0x2`) и продолжить.
-   - `handle = 0` (закончился/не запускался).
+   - Если `handle != 0`:
+     - `mixer_.is_active(handle)` → `seen_active = true`; обновить
+       `mute` по фазе (для active loop с флагами `0x1/0x2`);
+       продолжить.
+     - `seen_active` (голос уже играл и закончился) → `handle = 0`;
+       перейти к проверке `next_ms` (one-shot перепланируется).
+     - иначе (`seen_active == false`) и `now >= pending_deadline_ms` →
+       `mixer_.stop(handle)`, `handle = 0`, `schedule(now)`;
+       продолжить. Это защита от wedge: поставленный, но так и не
+       материализованный/отброшенный старт не блокирует эмиттер.
+     - иначе — ждать (продолжить): старт поставлен, но аудио-callback
+       ещё не подтвердил активность; перезапуск не выполняется.
+   - `handle == 0` (закончился/не запускался/сброшен).
    - Если `next_ms > now` — продолжить.
    - Если `next_ms < prev_ms` — **просрочен**: `next_ms = now +
      interval()`; продолжить (играть в этом кадре нельзя).
@@ -152,7 +165,9 @@ struct Emitter {
      - создать stream с `loop`; если не удалось →
        `next_ms = now + interval()`, продолжить;
      - `handle = mixer_.play_positional_stream(stream, x, y, inner,
-       outer, gain)`; `muted = false`; `next_ms` не менять. При
+       outer, gain)`; `seen_active = false`; `muted = false`;
+       `pending_deadline_ms = now + grace`, где
+       `grace = max(interval_min_ms, 250 ms)`; `next_ms` не менять. При
        `handle == 0` — `next_ms = now + interval()`.
 4. `prev_ms = now`.
 5. `mixer_.collect()`.
@@ -176,15 +191,20 @@ return base + extra
   (`handle` неактивен, `next_ms` старый `< prev_ms`);
 - loop, пока активен, не перезапускается (`ChannelIsActive==1`);
 - ошибки/`cfg==0` перепланируются через интервал (порт-обработка без
-  оригинала; документируется в research).
+  оригинала; документируется в research);
+- поставленный старт, который не материализовался (голос отброшен или
+  потерян), ограничен `pending_deadline_ms` и перепланируется
+  (порт-обработка без оригинала; `grace = max(a*100, 250 ms)`).
 
 ### 5.4 `Mixer::is_active`
 
-`Voice::active` → `std::atomic<bool>` (store release / load acquire);
+`Voice::active` → `std::atomic<bool>`; запись `active = true` —
+дефолтный `seq_cst` store (функционально не слабее release), чтение в
+`is_active` — `active.load(std::memory_order_acquire)`.
 `bool Mixer::is_active(VoiceHandle) const` сканирует `voices_`,
 сравнивая `handle` только после `active.load(acquire)`. `handle`
-пишется аудио-потоком до `active=true` (release), поэтому чтение
-безопасно. `handle == 0` → `false`.
+пишется аудио-потоком до `active=true` (seq_cst, функционально не
+слабее release), поэтому чтение безопасно. `handle == 0` → `false`.
 
 ### 5.5 Проводка `glgame`
 

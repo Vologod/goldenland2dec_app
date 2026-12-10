@@ -10,6 +10,8 @@
 
 namespace gl::audio {
 namespace {
+constexpr std::uint64_t kPendingGraceFloorMs = 250;
+
 float default_random01() {
     static thread_local std::mt19937 rng{static_cast<std::uint32_t>(
         std::chrono::steady_clock::now().time_since_epoch().count())};
@@ -154,7 +156,8 @@ void Ambience::update(float listener_x, float listener_y, bool day, std::uint64_
         }
         emitter.seen_active = false;
         emitter.muted = false;
-        const std::uint64_t grace = std::max<std::uint64_t>(emitter.interval_min_ms, 1u);
+        const std::uint64_t grace =
+            std::max<std::uint64_t>(emitter.interval_min_ms, kPendingGraceFloorMs);
         const std::uint64_t maximum = std::numeric_limits<std::uint64_t>::max();
         emitter.pending_deadline_ms =
             (now_ms > maximum - grace) ? maximum : now_ms + grace;

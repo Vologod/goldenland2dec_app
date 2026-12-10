@@ -255,6 +255,11 @@ git commit -m "feat: expose thread-safe Mixer::is_active"
 - Consumes: `Mixer::play_positional_stream`, `Mixer::set_listener`, `Mixer::set_mute`, `Mixer::stop`, `Mixer::collect`, `Mixer::is_active`; `LvlEnvSound`; `resolve_audio_path`; `open_stream`.
 - Produces: `Ambience::{set_effect_volume,apply,update(x,y,day,now_ms),stop}`; used by Task 5.
 
+> **Post-review fix (2026-12-10):** a queued start that never materializes is
+> guarded by `seen_active` + `pending_deadline_ms` (`grace = max(a*100, 250 ms)`)
+> and rescheduled. The code blocks below are synced to the shipped scheduler so
+> a copy cannot reintroduce the wedge.
+
 - [x] **Step 1: Write the failing tests (full file)**
 
 Replace `tests/audio/test_ambience.cpp` with:
@@ -631,6 +636,51 @@ TEST_CASE("ambience stop requests stop on active streams") {
     mixer.collect();
     CHECK(log[0].stream->stop_called);
 }
+
+TEST_CASE("ambience holds a pending zero-interval loop start for the grace floor") {
+    Mixer mixer;
+    mixer.set_output(22050, 2);
+    std::vector<OpenRecord> log;
+    Ambience ambience(mixer, make_loader(), make_factory(log), fixed_random(0.0f));
+    ambience.apply(
+        {make_sound("sounds/locations/mech.wav", 0, 0, 5, 1.0f, 100, 0x80, 0, 0)});
+
+    ambience.update(0.0f, 0.0f, true, 1000);
+    ambience.update(0.0f, 0.0f, true, 1000);
+    REQUIRE(log.size() == 1);
+
+    ambience.update(0.0f, 0.0f, true, 1001);
+    CHECK(log.size() == 1);
+    run(mixer, 1);
+    CHECK(log.size() == 1);
+    CHECK_FALSE(log[0].stream->stop_called);
+
+    ambience.update(0.0f, 0.0f, true, 1002);
+    CHECK(log.size() == 1);
+}
+
+TEST_CASE("ambience reschedules an emitter whose start never becomes active") {
+    Mixer mixer;
+    mixer.set_output(22050, 2);
+    std::vector<OpenRecord> log;
+    Ambience ambience(mixer, make_loader(), make_factory(log, 2), fixed_random(0.0f));
+    ambience.apply(
+        {make_sound("sounds/locations/bulk.wav", 0, 0, 5, 0.7f, 100, 0x8, 10, 20)});
+
+    ambience.update(0.0f, 0.0f, true, 1000);
+    ambience.update(0.0f, 0.0f, true, 2000);
+    REQUIRE(log.size() == 1);
+
+    run(mixer, 2048);
+
+    ambience.update(0.0f, 0.0f, true, 2001);
+    CHECK(log.size() == 1);
+    ambience.update(0.0f, 0.0f, true, 3000);
+    CHECK(log.size() == 1);
+    ambience.update(0.0f, 0.0f, true, 4000);
+    REQUIRE(log.size() == 2);
+    CHECK(any_audible(run(mixer, 1)));
+}
 ```
 
 - [x] **Step 2: Run tests to verify they fail**
@@ -685,6 +735,7 @@ class Ambience {
         std::uint32_t interval_min_ms = 0;
         std::uint32_t interval_span_ms = 0;
         std::uint64_t next_ms = 0;
+        std::uint64_t pending_deadline_ms = 0;
         bool loop = false;
         bool muted = false;
         bool seen_active = false;
@@ -724,6 +775,8 @@ Replace `src/audio/src/ambience.cpp` with:
 
 namespace gl::audio {
 namespace {
+constexpr std::uint64_t kPendingGraceFloorMs = 250;
+
 float default_random01() {
     static thread_local std::mt19937 rng{static_cast<std::uint32_t>(
         std::chrono::steady_clock::now().time_since_epoch().count())};
@@ -829,8 +882,16 @@ void Ambience::update(float listener_x, float listener_y, bool day, std::uint64_
                 update_mute(emitter, day);
                 continue;
             }
-            if (!emitter.seen_active) continue;
-            emitter.handle = 0;
+            if (emitter.seen_active) {
+                emitter.handle = 0;
+            } else if (now_ms >= emitter.pending_deadline_ms) {
+                mixer_.stop(emitter.handle);
+                emitter.handle = 0;
+                schedule(emitter, now_ms);
+                continue;
+            } else {
+                continue;
+            }
         }
         if (emitter.next_ms > now_ms) continue;
         if (emitter.next_ms < prev_ms_) {
@@ -860,6 +921,11 @@ void Ambience::update(float listener_x, float listener_y, bool day, std::uint64_
         }
         emitter.seen_active = false;
         emitter.muted = false;
+        const std::uint64_t grace =
+            std::max<std::uint64_t>(emitter.interval_min_ms, kPendingGraceFloorMs);
+        const std::uint64_t maximum = std::numeric_limits<std::uint64_t>::max();
+        emitter.pending_deadline_ms =
+            (now_ms > maximum - grace) ? maximum : now_ms + grace;
         update_mute(emitter, day);
     }
     prev_ms_ = now_ms;

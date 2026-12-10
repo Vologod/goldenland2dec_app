@@ -28,11 +28,12 @@
   - `tests/assets/test_audio_real.cpp`: real `l1_1` поля
     (`mech` vol_b 1.0/4.1/63.8/a25/b40/c0x80; `bulk` 0.70/a14/b43/c0x08).
 - **Проверка (2026-12-10):**
-  - Полный `ctest` с `GL_GAME_DIR` на финальном дереве → **23/23 passed,
-    0 failed**, `100% tests passed out of 23`,
-    `Total Test time (real) = 1683.07 sec`.
-  - `gl_audio_tests.exe` → `60 | 60 passed | 0 failed`, assertions
-    `300/300`, `Status: SUCCESS!`.
+  - Полный `ctest` с `GL_GAME_DIR` на финальном дереве (после pending-start
+    grace floor) → **23/23 passed, 0 failed**, `100% tests passed out of 23`,
+    `Total Test time (real) = 1724.62 sec` (2026-12-10).
+  - `gl_audio_tests.exe` → `61 | 61 passed | 0 failed`, assertions
+    `305/305`, `Status: SUCCESS!` (вкл. `ambience holds a pending
+    zero-interval loop start for the grace floor`).
   - `gl_audio_real_tests.exe` (с `GL_GAME_DIR`) → `1 | 1 passed | 0 failed`,
     assertions `5/5`, `Status: SUCCESS!`.
   - `gl_assets_real_tests.exe --test-case="*level environment*"` →

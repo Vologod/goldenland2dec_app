@@ -370,6 +370,28 @@ TEST_CASE("ambience stop requests stop on active streams") {
     CHECK(log[0].stream->stop_called);
 }
 
+TEST_CASE("ambience holds a pending zero-interval loop start for the grace floor") {
+    Mixer mixer;
+    mixer.set_output(22050, 2);
+    std::vector<OpenRecord> log;
+    Ambience ambience(mixer, make_loader(), make_factory(log), fixed_random(0.0f));
+    ambience.apply(
+        {make_sound("sounds/locations/mech.wav", 0, 0, 5, 1.0f, 100, 0x80, 0, 0)});
+
+    ambience.update(0.0f, 0.0f, true, 1000);
+    ambience.update(0.0f, 0.0f, true, 1000);
+    REQUIRE(log.size() == 1);
+
+    ambience.update(0.0f, 0.0f, true, 1001);
+    CHECK(log.size() == 1);
+    run(mixer, 1);
+    CHECK(log.size() == 1);
+    CHECK_FALSE(log[0].stream->stop_called);
+
+    ambience.update(0.0f, 0.0f, true, 1002);
+    CHECK(log.size() == 1);
+}
+
 TEST_CASE("ambience reschedules an emitter whose start never becomes active") {
     Mixer mixer;
     mixer.set_output(22050, 2);
