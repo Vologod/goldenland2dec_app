@@ -58,6 +58,20 @@ TEST_CASE("audio real: level environment from BLK_SENV" *
     REQUIRE(!lvl->environment.sounds.empty());
     CHECK(lvl->environment.sounds[0].path == "sounds\\locations\\mech.wav");
     CHECK(lvl->environment.sounds[1].path == "sounds\\locations\\bulk.wav");
+
+    const auto& mech = lvl->environment.sounds[0];
+    CHECK(mech.vol_b == doctest::Approx(1.0f).epsilon(0.001));
+    CHECK(mech.field6 == doctest::Approx(4.1f).epsilon(0.001));
+    CHECK(mech.field7 == doctest::Approx(63.8f).epsilon(0.001));
+    CHECK(mech.a == 25);
+    CHECK(mech.b == 40);
+    CHECK(mech.c == 0x80u);
+
+    const auto& bulk = lvl->environment.sounds[1];
+    CHECK(bulk.vol_b == doctest::Approx(0.70f).epsilon(0.001));
+    CHECK(bulk.a == 14);
+    CHECK(bulk.b == 43);
+    CHECK(bulk.c == 0x08u);
 }
 
 TEST_CASE("audio real: decode_ogg rejects garbage") {
