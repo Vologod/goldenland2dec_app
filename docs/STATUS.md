@@ -1,6 +1,48 @@
 # STATUS
 
-Обновлено: 2026-12-09
+Обновлено: 2026-12-10
+
+## P8c-followup — Ambient scheduling + `vol_b` (automated green 2026-12-10; manual audible gate open)
+
+- **Задача:** планировщик позиционного эмбиента как `FUN_120bc5a4`/
+  `FUN_120bd02c`: loop (`c&0x80`) vs one-shot, интервалы `a,b`
+  (децисекунды) + random (`c&0x8`), день/ночь-гейт; громкость из `vol_b`
+  (`+0x20`) с `gv_sound_effect_vol`; `Mixer::is_active`; проводка
+  `now_ms`/`effect_vol` в `glgame`.
+- **Spec/plan/research:** `docs/specs/2026-12-10-p8c-followup-ambient-scheduling-design.md`,
+  `docs/plans/2026-12-10-p8c-followup-ambient-scheduling.md`,
+  `docs/research/p8c-followup-ambient-scheduling.md`; **D-122**.
+- **Реализовано (Tasks 1–5):**
+  - `audio`: `Mixer::is_active(handle)` (voice liveness, `Voice::active`
+    — `std::atomic<bool>`).
+  - `audio`: `Ambience` переписан как SDL-free планировщик:
+    `apply`/`update(x,y,day,now_ms)`/`set_effect_volume`/`stop`; loop
+    непрерывен, one-shot перепланируется после конца клипа; интервал
+    `a*100` мс + `round((b-a)*100*rand01)` при `c&0x8 && a<b`; первый
+    запуск через интервал (ветка overdue `+0x04`); активный канал не
+    рестартует; громкость `vol_b` (`0 -> full`) × `effect_vol/100`;
+    `cfg==0` (effect volume 0) → не стартует; `vol_a` не моделируется;
+    default RNG — `std::mt19937` (seed `steady_clock`).
+  - `tools/glgame`: `ambience_->set_effect_volume(effect_vol/100)`,
+    `ambience_->update(..., now_ms)` из `SDL_GetTicks64()`.
+  - `tests/assets/test_audio_real.cpp`: real `l1_1` поля
+    (`mech` vol_b 1.0/4.1/63.8/a25/b40/c0x80; `bulk` 0.70/a14/b43/c0x08).
+- **Проверка (2026-12-10):**
+  - Полный `ctest` с `GL_GAME_DIR` на финальном дереве → **23/23 passed,
+    0 failed**, `100% tests passed out of 23`,
+    `Total Test time (real) = 1683.07 sec`.
+  - `gl_audio_tests.exe` → `60 | 60 passed | 0 failed`, assertions
+    `300/300`, `Status: SUCCESS!`.
+  - `gl_audio_real_tests.exe` (с `GL_GAME_DIR`) → `1 | 1 passed | 0 failed`,
+    assertions `5/5`, `Status: SUCCESS!`.
+  - `gl_assets_real_tests.exe --test-case="*level environment*"` →
+    `1 | 1 passed | 0 failed | 59 skipped`, assertions `21/21`,
+    `Status: SUCCESS!`.
+- **Статус:** automated green (full `ctest` 23/23). **Manual audible gate
+  open (пользователь):** real positional ambience — `bulk` периодически,
+  `mech` тише — агент manual pass не подтверждает.
+- **Дальше:** DARE-кривая затухания/громкости (mech loudness) —
+  отдельный подпроект (P8d).
 
 ## Session checkpoint (2026-12-09, end)
 
