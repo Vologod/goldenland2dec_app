@@ -44,6 +44,11 @@
 - **Дальше:** P8d закрыт как срез DARE/DS3D distance/pan; остальные
   P8-остатки (EAX/reverb, occlusion, surround speaker configs, camera
   mode 2) — отдельные срезы по необходимости.
+- **Residual (deferred minors):** plan Task 5 embedded D-123 snippet всё
+  ещё говорит «fixes» (канонический `docs/DECISIONS.md` — «targets/pending»);
+  нет теста, где одновременно `listener_z≠0` и `source_z≠0`; датированный
+  checkpoint 2026-12-09 всё ещё называет P8d будущим; stereo `[−90,+90]`
+  и `x_ms=dx, z_ms=−dy` — задокументированные допущения.
 
 ## P8c-followup — Ambient scheduling + `vol_b` (automated green 2026-12-10; manual audible gate open)
 
