@@ -229,9 +229,12 @@ min = %g, max = %g, iangle = %d, oangle = %d, outvol %d )`. Запись пол�
 | a6 | outvol (%) | `+0x4e4` | `+0x3c` |
 
 `outvol` валиден `1..100` (`0x10008E99`); вне диапазона — не применяется.
-Конверсия в сотые доли дБ: default `2000·log2(p·0.01)`
-(`0x10008ECB`: `fmul [0x100241C8]`=0.01, `0x10008EDB fmul [0x10024170]`=2000.0);
-ветка «log curves» при `[0x10161080]!=0`: `5000·log10(p)−10000`
+Конверсия в сотые доли дБ: default `2000·log10(p·0.01)` — инструкции
+`0x10008ECB fild [esp+0x34]` (p), `0x10008ECF fmul qword [0x100241C8]`=0.01,
+`0x10008ED5 fldlg2`, `0x10008ED7 fxch st(1)`, `0x10008ED9 fyl2x`,
+`0x10008EDB fmul qword [0x10024170]`=2000.0. `fldlg2`+`fyl2x` считают `log10`
+(`log10(2)·log2(p·0.01)=log10(p·0.01)`), не `log2`.
+Ветка «log curves» при `[0x10161080]!=0`: `5000·log10(p)−10000`
 (`0x10008EB5`–`0x10008EC3`, `0x10024188`=5000.0, `0x10024180`=10000.0).
 Get-зеркало `DARE_ChannelGet3DAttributes@28` (`0x10008390`) отдаёт
 `+0x4d0..+0x4e4` в том же порядке.
@@ -307,12 +310,18 @@ Client call-sites (thunks: `0x120D245E`=ChannelSet3DAttributes,
   `0x51091038`(float)=2.5, `0x51091010`(double)=2.5, `0x51091028`=5.0,
   `0x51090fe8`=0.5, `0x51091048`=301.02999, `0x51091050`=602.05999,
   `0x51091078`(float)=1e9, `0x51090f5c`(float)=1.0.
-- **Геометрия спикеров:** MS берёт углы из `owner+0xb0`/`+0xac`
-  (`SetSpeakerConfig`). Клиент `SetSpeakerConfig` не импортирует/не вызывает
-  (§P8-12), поэтому фактическая геометрия = системная (ожидается stereo wide).
-  Порт фиксирует `[-90°,+90°]` (`mixer.cpp:53`). Это **assumption**, не
-  извлечённая из бинарника ⇒ `partial`; нужна runtime-проверка (P8-B5).
-- **MS vs Wine:** distance совпадает; `d>max` — MS **mute**, Wine clamp
+- **Геометрия спикеров (derived, не прочитано из бинарника):** `owner+0xb0`
+  (массив углов `double[]`) и `owner+0xac` (число спикеров) — поля
+  DSound-объекта по `p8d-ds3d-distance-pan.md`; в этой задаче **напрямую не
+  читались**. Статически подтверждено лишь, что `FUN_510a656d` берёт
+  `[[this+0xec]+0xb0]` как указатель и `count` из аргумента. Клиент
+  `SetSpeakerConfig` не импортирует/не вызывает (§P8-12) ⇒ «stereo wide
+  `[-90°,+90°]`» — **derived assumption**, а не извлечённые углы. Порт
+  фиксирует `[-90°,+90°]` (`mixer.cpp:53`) ⇒ `partial`; нужна
+  runtime-проверка (P8-B5).
+- **MS vs Wine (Wine-сторона carried over из `p8d-ds3d-distance-pan.md` §6,
+  `dlls/dsound/sound3d.c` master, без pin/hash — в этой задаче не
+  перепроверялась):** distance совпадает; `d>max` — MS **mute**, Wine clamp
   (если не `MUTE3DATMAXDISTANCE`); pan — MS **tangent**, Wine equal-power
   (`sqrt`); front (`2 spk ±90`) MS `L=R=0.5`, Wine `0.7071`. Порт берёт MS
   tangent law (`mixer.cpp:52 pan_tangent`) — верно.
