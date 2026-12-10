@@ -96,10 +96,8 @@ bool any_audible(const std::vector<std::int16_t>& out) {
     return false;
 }
 
-float magnitude(const std::vector<std::int16_t>& out, std::size_t frame = 0) {
-    const float left = static_cast<float>(out[frame * 2]);
-    const float right = static_cast<float>(out[frame * 2 + 1]);
-    return std::sqrt(left * left + right * right);
+float amplitude(const std::vector<std::int16_t>& out, std::size_t frame = 0) {
+    return static_cast<float>(out[frame * 2]) + static_cast<float>(out[frame * 2 + 1]);
 }
 
 RandomFn fixed_random(float value) {
@@ -204,7 +202,7 @@ TEST_CASE("ambience uses vol_b as the effective gain") {
     ambience.update(0.0f, 0.0f, true, 1000);
     ambience.update(0.0f, 0.0f, true, 2000);
     auto out = run(mixer, 1);
-    CHECK(magnitude(out) == doctest::Approx(500.0f).epsilon(0.01));
+    CHECK(amplitude(out) == doctest::Approx(500.0f).epsilon(0.01));
 }
 
 TEST_CASE("ambience treats zero vol_b as full volume") {
@@ -218,7 +216,7 @@ TEST_CASE("ambience treats zero vol_b as full volume") {
     ambience.update(0.0f, 0.0f, true, 1000);
     ambience.update(0.0f, 0.0f, true, 2000);
     auto out = run(mixer, 1);
-    CHECK(magnitude(out) == doctest::Approx(1000.0f).epsilon(0.01));
+    CHECK(amplitude(out) == doctest::Approx(1000.0f).epsilon(0.01));
 }
 
 TEST_CASE("ambience ignores vol_a") {
@@ -233,7 +231,7 @@ TEST_CASE("ambience ignores vol_a") {
     ambience.update(0.0f, 0.0f, true, 1000);
     ambience.update(0.0f, 0.0f, true, 2000);
     auto out = run(mixer, 1);
-    CHECK(magnitude(out) == doctest::Approx(1000.0f).epsilon(0.01));
+    CHECK(amplitude(out) == doctest::Approx(1000.0f).epsilon(0.01));
 }
 
 TEST_CASE("ambience scales positional gain by effect volume") {
@@ -248,7 +246,7 @@ TEST_CASE("ambience scales positional gain by effect volume") {
     ambience.update(0.0f, 0.0f, true, 1000);
     ambience.update(0.0f, 0.0f, true, 2000);
     auto out = run(mixer, 1);
-    CHECK(magnitude(out) == doctest::Approx(500.0f).epsilon(0.01));
+    CHECK(amplitude(out) == doctest::Approx(500.0f).epsilon(0.01));
 }
 
 TEST_CASE("ambience does not open streams when effect volume is zero") {
@@ -276,7 +274,7 @@ TEST_CASE("ambience uses field6 as the inner attenuation distance") {
     ambience.update(0.0f, 0.0f, true, 1000);
     ambience.update(0.0f, 0.0f, true, 2000);
     auto out = run(mixer, 1);
-    CHECK(magnitude(out) == doctest::Approx(666.7f).epsilon(0.02));
+    CHECK(amplitude(out) == doctest::Approx(666.7f).epsilon(0.02));
 }
 
 TEST_CASE("ambience is silent outside the outer radius") {

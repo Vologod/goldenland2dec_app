@@ -37,6 +37,39 @@ std::int16_t clamp16(float value) {
     if (value < -32768.0f) return -32768;
     return static_cast<std::int16_t>(std::lround(value));
 }
+
+constexpr float kPi = 3.14159265358979323846f;
+constexpr float kHalfPi = kPi * 0.5f;
+constexpr float kNearThreshold = 2.5f;
+constexpr float kNearScale = 5.0f;
+
+inline float wrap_pi(float a) {
+    while (a > kPi) a -= 2.0f * kPi;
+    while (a <= -kPi) a += 2.0f * kPi;
+    return a;
+}
+
+void pan_tangent(float azimuth, float w, float& gain_left, float& gain_right) {
+    const float angle[2] = {-kHalfPi, kHalfPi};
+    const float d[2] = {wrap_pi(azimuth - angle[0]), wrap_pi(azimuth - angle[1])};
+    int neg = -1, pos = -1;
+    float a = 1e9f, b = 1e9f;
+    for (int i = 0; i < 2; ++i) {
+        if (d[i] <= 0.0f && -d[i] < a) { a = -d[i]; neg = i; }
+        if (d[i] >= 0.0f && d[i] < b) { b = d[i]; pos = i; }
+    }
+    if (a < 1e-5f) {
+        if (neg == 0) gain_left += w; else if (neg == 1) gain_right += w;
+    } else if (b < 1e-5f) {
+        if (pos == 0) gain_left += w; else if (pos == 1) gain_right += w;
+    } else {
+        const float t = std::tan((a / (a + b)) * kHalfPi);
+        const float gn = w / (1.0f + t);
+        const float gp = w * t / (1.0f + t);
+        if (neg == 0) gain_left += gn; else if (neg == 1) gain_right += gn;
+        if (pos == 0) gain_left += gp; else if (pos == 1) gain_right += gp;
+    }
+}
 } // namespace
 
 void Mixer::set_output(int sample_rate, int channels) {
@@ -383,10 +416,26 @@ void Mixer::mix(std::int16_t* out, int frames) {
                         att = distance <= min_distance ? 1.0f : min_distance / distance;
                     }
                     if (voice.outer_radius > 0.0f) {
-                        const float pan = std::clamp(dx / voice.outer_radius, -1.0f, 1.0f);
+                        const float x_ms = dx;
+                        const float z_ms = -dy;
+                        const float r = std::sqrt(x_ms * x_ms + z_ms * z_ms);
                         const float amp = att * voice.base_gain * voice.gain * voice.mute;
-                        gain_left = amp * std::sqrt((1.0f - pan) * 0.5f);
-                        gain_right = amp * std::sqrt((1.0f + pan) * 0.5f);
+                        float pan_l = 0.0f, pan_r = 0.0f;
+                        if (std::fabs(x_ms) < 1e-5f && std::fabs(z_ms) < 1e-5f) {
+                            pan_l = 0.5f;
+                            pan_r = 0.5f;
+                        } else {
+                            float w = 1.0f;
+                            const bool near = std::fabs(x_ms) < kNearThreshold &&
+                                              std::fabs(z_ms) < kNearThreshold &&
+                                              r < kNearThreshold;
+                            if (near) w = r / kNearScale + 0.5f;
+                            const float azimuth = std::atan2(x_ms, z_ms);
+                            pan_tangent(azimuth, w, pan_l, pan_r);
+                            if (near) pan_tangent(azimuth + kPi, 1.0f - w, pan_l, pan_r);
+                        }
+                        gain_left = amp * pan_l;
+                        gain_right = amp * pan_r;
                     } else {
                         gain_left = 0.0f;
                         gain_right = 0.0f;

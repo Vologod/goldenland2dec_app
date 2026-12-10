@@ -330,9 +330,8 @@ TEST_CASE("mixer positional voice inside radius is audible") {
     CHECK(out[0] == out[1]);
     CHECK(out[0] > 0);
     CHECK(out[0] < 1000);
-    const float mag = std::sqrt(static_cast<float>(out[0]) * out[0] +
-                                static_cast<float>(out[1]) * out[1]);
-    CHECK(mag == doctest::Approx(1000.0f).epsilon(0.01));
+    const float amplitude = static_cast<float>(out[0]) + static_cast<float>(out[1]);
+    CHECK(amplitude == doctest::Approx(1000.0f).epsilon(0.01));
 }
 
 TEST_CASE("mixer positional voice outside radius is silent") {
@@ -360,7 +359,8 @@ TEST_CASE("mixer positional voice fades with distance") {
     mixer.set_output(44100, 2);
     mixer.set_listener(0.0f, 0.0f);
     auto life = std::make_shared<StreamLife>();
-    mixer.play_positional_stream(std::make_shared<FakeStream>(life), 50.0f, 0.0f, 5.0f, 100.0f);
+    mixer.play_positional_stream(std::make_shared<FakeStream>(life), 0.0f, -50.0f, 5.0f,
+                                 100.0f);
     auto out = run(mixer, 1);
     CHECK(out[0] > 0);
     CHECK(out[0] < 1000);
@@ -418,9 +418,8 @@ TEST_CASE("mixer positional attenuation is inverse distance") {
         mixer.play_positional_stream(std::make_shared<FakeStream>(life), 0.0f, distances[i],
                                      5.0f, 100.0f);
         auto out = run(mixer, 1);
-        const float mag = std::sqrt(static_cast<float>(out[0]) * out[0] +
-                                    static_cast<float>(out[1]) * out[1]);
-        CHECK(mag == doctest::Approx(expected[i]).epsilon(0.02));
+        const float amplitude = static_cast<float>(out[0]) + static_cast<float>(out[1]);
+        CHECK(amplitude == doctest::Approx(expected[i]).epsilon(0.02));
     }
 }
 
@@ -431,9 +430,8 @@ TEST_CASE("mixer positional gain includes listener z") {
     auto life = std::make_shared<StreamLife>();
     mixer.play_positional_stream(std::make_shared<FakeStream>(life), 0.0f, 0.0f, 1.0f, 100.0f);
     auto out = run(mixer, 1);
-    const float mag = std::sqrt(static_cast<float>(out[0]) * out[0] +
-                                static_cast<float>(out[1]) * out[1]);
-    CHECK(mag == doctest::Approx(250.0f).epsilon(0.02));
+    const float amplitude = static_cast<float>(out[0]) + static_cast<float>(out[1]);
+    CHECK(amplitude == doctest::Approx(250.0f).epsilon(0.02));
 }
 
 TEST_CASE("mixer positional gate includes the outer boundary") {
@@ -444,9 +442,8 @@ TEST_CASE("mixer positional gate includes the outer boundary") {
     mixer.play_positional_stream(std::make_shared<FakeStream>(life), 0.0f, 100.0f, 5.0f,
                                  100.0f);
     auto out = run(mixer, 1);
-    const float mag = std::sqrt(static_cast<float>(out[0]) * out[0] +
-                                static_cast<float>(out[1]) * out[1]);
-    CHECK(mag == doctest::Approx(50.0f).epsilon(0.02));
+    const float amplitude = static_cast<float>(out[0]) + static_cast<float>(out[1]);
+    CHECK(amplitude == doctest::Approx(50.0f).epsilon(0.02));
 }
 
 TEST_CASE("mixer reports whether a voice is active") {
@@ -463,4 +460,65 @@ TEST_CASE("mixer reports whether a voice is active") {
     mixer.stop(handle);
     run(mixer, 1);
     CHECK_FALSE(mixer.is_active(handle));
+}
+
+TEST_CASE("mixer positional pan uses the isometric listener orientation") {
+    struct PanCase {
+        float x, y;
+        float left, right;
+    };
+    const PanCase cases[] = {
+        {5.0f, 0.0f, 0.0f, 1000.0f},
+        {-5.0f, 0.0f, 1000.0f, 0.0f},
+        {0.0f, -5.0f, 500.0f, 500.0f},
+        {0.0f, 5.0f, 500.0f, 500.0f},
+    };
+    for (const PanCase& c : cases) {
+        Mixer mixer;
+        mixer.set_output(44100, 2);
+        mixer.set_listener(0.0f, 0.0f, 0.0f);
+        auto life = std::make_shared<StreamLife>();
+        mixer.play_positional_stream(std::make_shared<FakeStream>(life), c.x, c.y, 5.0f,
+                                     100.0f);
+        auto out = run(mixer, 1);
+        CHECK(out[0] == doctest::Approx(c.left).epsilon(0.01));
+        CHECK(out[1] == doctest::Approx(c.right).epsilon(0.01));
+    }
+}
+
+TEST_CASE("mixer positional pan uses the Microsoft tangent law diagonally") {
+    {
+        Mixer mixer;
+        mixer.set_output(44100, 2);
+        mixer.set_listener(0.0f, 0.0f, 0.0f);
+        auto life = std::make_shared<StreamLife>();
+        mixer.play_positional_stream(std::make_shared<FakeStream>(life), 5.0f, -5.0f, 5.0f,
+                                     100.0f);
+        auto out = run(mixer, 1);
+        CHECK(out[0] == doctest::Approx(207.1f).epsilon(0.02));
+        CHECK(out[1] == doctest::Approx(500.0f).epsilon(0.02));
+    }
+    {
+        Mixer mixer;
+        mixer.set_output(44100, 2);
+        mixer.set_listener(0.0f, 0.0f, 0.0f);
+        auto life = std::make_shared<StreamLife>();
+        mixer.play_positional_stream(std::make_shared<FakeStream>(life), -5.0f, -5.0f, 5.0f,
+                                     100.0f);
+        auto out = run(mixer, 1);
+        CHECK(out[0] == doctest::Approx(500.0f).epsilon(0.02));
+        CHECK(out[1] == doctest::Approx(207.1f).epsilon(0.02));
+    }
+}
+
+TEST_CASE("mixer positional pan blends to the opposite side in the near field") {
+    Mixer mixer;
+    mixer.set_output(44100, 2);
+    mixer.set_listener(0.0f, 0.0f, 0.0f);
+    auto life = std::make_shared<StreamLife>();
+    mixer.play_positional_stream(std::make_shared<FakeStream>(life), 1.0f, 0.0f, 5.0f,
+                                 100.0f);
+    auto out = run(mixer, 1);
+    CHECK(out[0] == doctest::Approx(300.0f).epsilon(0.02));
+    CHECK(out[1] == doctest::Approx(700.0f).epsilon(0.02));
 }
