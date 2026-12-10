@@ -60,6 +60,11 @@ constexpr uint32_t kItemCountOffset = 0xb0;
 constexpr uint32_t kItemModCountOffset = 0x78;
 constexpr uint32_t kItemModArrayOffset = 0x7c;
 constexpr uint32_t kModStride = 0x14;
+constexpr uint32_t kAudioManagerRva = 0x110f14;
+constexpr uint32_t kAudioConfigRva = 0x106b08;
+constexpr uint32_t kAudioRecordStride = 0x3c;
+constexpr uint32_t kAudioMaxRecords = 4096;
+constexpr int kAudioPollMs = 200;
 
 constexpr uint32_t kMaxEntityCount = 1000000;
 constexpr uint32_t kMaxManagerCount = 1000000;
@@ -82,6 +87,7 @@ struct Options {
     std::wstring client_dll = L"Client.dll";
     bool scan_only = false;
     bool price_cw = false;
+    bool audio_scan = false;
     int trace_calls_ms = 0;
 };
 
@@ -115,6 +121,32 @@ struct ScanResult {
     bool manager_read = false;
     bool complete = false;
     std::optional<uint32_t> loot_level;
+};
+
+struct AudioRecord {
+    uint32_t id = 0;
+    uint32_t timer = 0;
+    uint32_t timer_other = 0;
+    float x = 0, y = 0, z = 0;
+    float radius = 0, vol_a = 0, vol_b = 0, min_dist = 0, max_dist = 0;
+    uint32_t a = 0, b = 0, c = 0, d = 0;
+};
+
+struct AudioSnapshot {
+    bool manager_read = false;
+    uint32_t manager = 0;
+    uint32_t count = 0;
+    uint32_t mode = 0;
+    uint32_t listener_cell_x = 0;
+    uint32_t listener_cell_y = 0;
+    float listener_x = 0, listener_y = 0, listener_z = 0;
+    float front_x = 0, front_y = 0, front_z = 0;
+    float top_x = 0, top_y = 0, top_z = 0;
+    uint32_t timer_now = 0;
+    uint32_t timer_prev = 0;
+    std::optional<uint32_t> effect_volume;
+    std::vector<AudioRecord> records;
+    std::vector<std::string> warnings;
 };
 
 struct ThreadSlot {
@@ -262,6 +294,8 @@ void print_usage() {
         "                      [--timeout <sec>] [--server <dll>] [--scan-only]\n"
         "  gl_live_capture.exe --price-cw --pid <pid> --out <file>\n"
         "                      [--client <dll>] [--timeout <sec>]\n"
+        "  gl_live_capture.exe --audio-scan --pid <pid> --out <file>\n"
+        "                      [--client <dll>] [--timeout <sec>]\n"
         "\n"
         "Options:\n"
         "  --pid <pid>          PID of the running 32-bit GoldenLand.exe\n"
@@ -274,6 +308,7 @@ void print_usage() {
         "  --trace-calls <ms>   keep logging NPC spawn calls for <ms> after attach\n"
         "  --scan-only          Scan an already loaded level without breakpoints\n"
         "  --price-cw           Capture the client price x87 control word only\n"
+        "  --audio-scan         Read the Client audio manager/listener snapshot (read-only)\n"
         "  --help, -h           Show this help\n"
         "\n"
         "The tool attaches with DebugActiveProcess, installs hardware execute\n"
@@ -382,6 +417,8 @@ bool parse_args(int argc, wchar_t **argv, Options &options, std::string &error) 
                 return false;
             }
             options.client_dll = value;
+        } else if (key == L"--audio-scan") {
+            options.audio_scan = true;
         } else if (key == L"--price-cw") {
             options.price_cw = true;
         } else if (key == L"--trace-calls") {
@@ -404,6 +441,17 @@ bool parse_args(int argc, wchar_t **argv, Options &options, std::string &error) 
     if (!have_pid) {
         error = "--pid is required";
         return false;
+    }
+    if (options.audio_scan) {
+        if (!have_out) {
+            error = "--out is required with --audio-scan";
+            return false;
+        }
+        if (options.price_cw || options.scan_only) {
+            error = "--audio-scan cannot be combined with --price-cw/--scan-only";
+            return false;
+        }
+        return true;
     }
     if (options.price_cw) {
         if (!have_out) {
@@ -1348,7 +1396,173 @@ int run_price(const Options &options) {
     return 0;
 }
 
+bool read_audio_manager(const MemReader &mem, const ModuleInfo &client, AudioSnapshot &out) {
+    out = AudioSnapshot{};
+    uint32_t manager = 0;
+    if (!mem.u32(client.base + kAudioManagerRva, manager) || manager == 0) {
+        out.warnings.push_back("audio manager pointer is null");
+        return false;
+    }
+    out.manager = manager;
+    uint32_t array = 0;
+    uint32_t count = 0;
+    if (!mem.u32(manager + 0x04, array) || !mem.u32(manager + 0x08, count)) {
+        out.warnings.push_back("audio manager array/count unreadable");
+        return false;
+    }
+    if (count > kAudioMaxRecords) {
+        out.warnings.push_back("audio record count out of range");
+        return false;
+    }
+    if (count != 0 && array == 0) {
+        out.warnings.push_back("audio record array is null");
+        return false;
+    }
+    uint32_t mode = 0, lx = 0, ly = 0, now = 0, prev = 0;
+    if (!mem.u32(manager + 0x34, mode) || !mem.u32(manager + 0x38, lx) ||
+        !mem.u32(manager + 0x3c, ly)) {
+        out.warnings.push_back("camera mode/listener cells unreadable");
+        return false;
+    }
+    out.mode = mode;
+    out.listener_cell_x = lx;
+    out.listener_cell_y = ly;
+    float listener[6] = {};
+    const uint32_t listener_offsets[6] = {0x44, 0x48, 0x4c, 0x50, 0x54, 0x58};
+    for (int i = 0; i < 6; ++i) {
+        if (!mem.read(manager + listener_offsets[i], &listener[i], sizeof(float))) {
+            out.warnings.push_back("listener position/orientation unreadable");
+            return false;
+        }
+    }
+    out.listener_x = listener[0];
+    out.listener_y = listener[1];
+    out.listener_z = listener[2];
+    out.front_x = listener[3];
+    out.front_y = listener[4];
+    out.front_z = listener[5];
+    if (!mem.read(manager + 0x5c, &out.top_x, sizeof(float)) ||
+        !mem.read(manager + 0x60, &out.top_y, sizeof(float)) ||
+        !mem.read(manager + 0x64, &out.top_z, sizeof(float)) ||
+        !mem.u32(manager + 0x74, now) || !mem.u32(manager + 0x78, prev)) {
+        out.warnings.push_back("listener top/timers unreadable");
+        return false;
+    }
+    out.timer_now = now;
+    out.timer_prev = prev;
+    uint32_t config = 0;
+    if (mem.u32(client.base + kAudioConfigRva, config) && config != 0) {
+        uint32_t volume = 0;
+        if (mem.u32(config + 0x8c, volume)) out.effect_volume = volume;
+    }
+    out.records.reserve(count);
+    for (uint32_t i = 0; i < count; ++i) {
+        const uint32_t base = array + i * kAudioRecordStride;
+        AudioRecord r;
+        if (!mem.u32(base + 0x00, r.id) || !mem.u32(base + 0x04, r.timer) ||
+            !mem.u32(base + 0x08, r.timer_other) ||
+            !mem.read(base + 0x0c, &r.x, sizeof(float)) ||
+            !mem.read(base + 0x10, &r.y, sizeof(float)) ||
+            !mem.read(base + 0x14, &r.z, sizeof(float)) ||
+            !mem.read(base + 0x18, &r.radius, sizeof(float)) ||
+            !mem.read(base + 0x1c, &r.vol_a, sizeof(float)) ||
+            !mem.read(base + 0x20, &r.vol_b, sizeof(float)) ||
+            !mem.read(base + 0x24, &r.min_dist, sizeof(float)) ||
+            !mem.read(base + 0x28, &r.max_dist, sizeof(float)) ||
+            !mem.u32(base + 0x2c, r.a) || !mem.u32(base + 0x30, r.b) ||
+            !mem.u32(base + 0x34, r.c) || !mem.u32(base + 0x38, r.d)) {
+            out.warnings.push_back("audio record unreadable at index " + std::to_string(i));
+            return false;
+        }
+        out.records.push_back(r);
+    }
+    out.count = count;
+    out.manager_read = true;
+    return true;
+}
+
+bool write_audio_capture(const std::filesystem::path &path,
+                         const ModuleInfo &client, const AudioSnapshot &snapshot) {
+    std::ofstream out(path, std::ios::binary | std::ios::trunc);
+    if (!out) return false;
+    out << "# gl-audio-live-capture v1\n";
+    out << "# source=gl_live_capture read-only\n";
+    out << "# client_base=0x" << std::hex << client.base << std::dec << "\n";
+    out << "format=gl-audio-live-1\n";
+    out << "manager=0x" << std::hex << snapshot.manager << std::dec << "\n";
+    out << "count=" << snapshot.count << "\n";
+    out << "camera_mode=" << snapshot.mode << "\n";
+    out << "listener_cells=" << snapshot.listener_cell_x << "," << snapshot.listener_cell_y << "\n";
+    out << "listener_pos=" << snapshot.listener_x << "," << snapshot.listener_y << ","
+        << snapshot.listener_z << "\n";
+    out << "listener_front=" << snapshot.front_x << "," << snapshot.front_y << ","
+        << snapshot.front_z << "\n";
+    out << "listener_top=" << snapshot.top_x << "," << snapshot.top_y << ","
+        << snapshot.top_z << "\n";
+    out << "timer_now=" << snapshot.timer_now << "\n";
+    out << "timer_prev=" << snapshot.timer_prev << "\n";
+    if (snapshot.effect_volume)
+        out << "effect_volume=" << *snapshot.effect_volume << "\n";
+    else
+        out << "# effect_volume=unavailable\n";
+    for (const AudioRecord &r : snapshot.records) {
+        out << "sound=" << r.id << "|" << r.timer << "|" << r.timer_other << "|" << r.x
+            << "|" << r.y << "|" << r.z << "|" << r.radius << "|" << r.vol_a << "|"
+            << r.vol_b << "|" << r.min_dist << "|" << r.max_dist << "|" << r.a << "|"
+            << r.b << "|" << r.c << "|" << r.d << "\n";
+    }
+    for (const std::string &warning : snapshot.warnings)
+        out << "# warning=" << warning << "\n";
+    out << "# client_module=" << to_utf8(client.path) << "\n";
+    return out.good();
+}
+
+int run_audio(const Options &options) {
+    if (!enable_debug_privilege())
+        log_warn("SeDebugPrivilege is not available; read may still work");
+    ModuleInfo client;
+    std::string error;
+    if (!find_module(options.pid, options.client_dll, client, error)) {
+        log_error(error);
+        return 2;
+    }
+    log_info("target PID " + std::to_string(options.pid) + ", " + to_utf8(file_name(client.path)) +
+             " base " + address_string(client.base));
+    HANDLE process = OpenProcess(PROCESS_VM_READ | PROCESS_QUERY_INFORMATION, FALSE, options.pid);
+    if (process == nullptr) {
+        log_error("OpenProcess(VmRead|Query) failed: " + wide_error(GetLastError()));
+        return 2;
+    }
+    MemReader mem(process);
+    const auto deadline =
+        std::chrono::steady_clock::now() + std::chrono::seconds(options.timeout_seconds);
+    AudioSnapshot snapshot;
+    bool ok = false;
+    while (std::chrono::steady_clock::now() < deadline) {
+        if (read_audio_manager(mem, client, snapshot) && snapshot.count > 0) {
+            ok = true;
+            break;
+        }
+        Sleep(kAudioPollMs);
+    }
+    const std::filesystem::path path(std::wstring(options.out_path));
+    const bool written = write_audio_capture(path, client, snapshot);
+    if (!written) {
+        log_error("cannot write audio capture " + to_utf8(options.out_path));
+        CloseHandle(process);
+        return 5;
+    }
+    log_info("audio capture: manager=" + address_string(snapshot.manager) +
+             " records=" + std::to_string(snapshot.count) +
+             " camera_mode=" + std::to_string(snapshot.mode) + (ok ? "" : " (incomplete)"));
+    for (const std::string &warning : snapshot.warnings) log_warn(warning);
+    CloseHandle(process);
+    return ok ? 0 : 3;
+}
+
 int run(const Options &options) {
+    if (options.audio_scan)
+        return run_audio(options);
     if (options.price_cw)
         return run_price(options);
 

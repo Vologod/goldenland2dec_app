@@ -140,6 +140,30 @@ price=0x007f
 The `generation=` value comes from the level capture (`source=generation-entry`)
 or from a separate generation capture; the `price=` value comes from this mode.
 
+## Audio snapshot capture (`--audio-scan`)
+
+Read-only snapshot of the Client audio manager for the P8 parity audit.
+
+```powershell
+.\tools\live\gl_live_capture.exe --audio-scan --pid <pid> `
+    --out "$env:TEMP\audio-l1_1.txt" [--timeout 120]
+```
+
+- Requires the 32-bit game running with a level loaded (or load it while the tool
+  polls). It uses `OpenProcess(PROCESS_VM_READ|PROCESS_QUERY_INFORMATION)` and
+  `ReadProcessMemory` only; no breakpoints, `WriteProcessMemory`, remote threads,
+  injection, or DRM bypass.
+- Reads `Client.dll` base (ASLR-safe), `DAT_12110f14` manager (`+0x04` array,
+  `+0x08` count, stride `0x3c`), listener cells/pos/front/top, camera mode `+0x34`,
+  timers `+0x74/+0x78`, and `DAT_12106b08+0x8c` effect volume when readable.
+- Output format `gl-audio-live-1`: `manager`, `count`, `camera_mode`,
+  `listener_cells`, `listener_pos`, `listener_front`, `listener_top`,
+  `timer_now`, `timer_prev`, `effect_volume` (or `# effect_volume=unavailable`),
+  and one `sound=id|timer|timer_other|x|y|z|radius|vol_a|vol_b|min|max|a|b|c|d`
+  row per record. `# warning=` rows explain unreadable fields.
+- Exit codes: 0 capture written, 2 module/process error, 3 timeout/incomplete,
+  5 write error.
+
 ## What it captures
 
 - Server module base from the process module list (ASLR-safe).
