@@ -32,9 +32,9 @@
 | P8-10 | DARE 3D API mapping/args | Client.dll + dare.dll | verified | format-строки `dare.dll` + дизасм: `Set3DFactors(distf,rollf,doppf)` `0x100267D4` (негатив skip, `0x100241B8`=0.0); `ChannelSet3DAttributes(handle,mode,min,max,iangle,oangle,outvol)` `0x10026C74` → `+0x4d0..+0x4e4`; `Apply3D`→CommitDeferredSettings (listener vt `+0x44`); Client `0x120BD4D7..EE` mode=0,min/max=`+0x24/+0x28`,360,360,100; `SamplePlay3DEx@32` `0x120BF9BF/A42`, `StreamPlay@16` `0x120BFAD0` (§2.10) | семантика доп. аргументов StreamPlay(a3)/SamplePlay3DEx (P8-B6) |
 | P8-11 | DS3D distance/pan | dsound.dll | partial | fresh Ghidra+objdump на SHA `6B62…1B5`: distance `FUN_510a5ec0` `min/(min+rolloff(d−min))`, `d≤min→1`, `d>max`→clamp+флаг/mute; `sqrt`=`√(x²+y²+z²)`; pan `FUN_510a610e` `atan2(+0xfc,+0x104)`+near `r<2.5`,`w=r/5+0.5`,2 прохода; tan-law `FUN_510a656d`; константы 602.06/301.03/π/2/1e-5/2.5/5.0/0.5 сверены из памяти (§2.11) | stereo `[−90,+90]` — assumption (live P8-B5); world→listener mapping — derivation |
 | P8-12 | EAX/occlusion/doppler/cone | Client/dare/Server | verified | EAX used: `SetEAXParameters@16` `0x120BD6B0` (gated `gv_sound_eax`→`cfg+0x8C`)+`0x120BE387`; `ChannelSetEAXMix@8` `0x120BD4AF`. Cone used: iangle=oangle=360, outvol=100 `0x120BD4EE`. Occlusion/obstruction/Set3DAlgorithm/SetSpeakerConfig — НЕ импортируются, нет строк → not used. Doppler: нет velocity/doppler-сеттеров; doppf=1 идёт в SetDistanceFactor (quirk) (§2.12) | порт: EAX-реверб не моделируется (P8-B7); distance = `min/d` вместо общей формулы (P8-B8) |
-| P8-13 | Port implementation/tests | src/audio, glgame | unverified | - | - |
-| P8-14 | Manual audible gates | user | open | - | - |
-| P8-15 | Android audio readiness | port | unverified | - | - |
+| P8-13 | Port implementation/tests | src/audio, glgame | partial | Маппинг 1:1 ниже (§6), покрытие тестами — в таблице §6.1; 8/12 реализованы полностью/эквивалентно, 4 — partial/gap | P8-B9 (флаги), P8-B10 (группы), P8-B7 (EAX), P8-B8 (rolloff), P8-B11 (speak_vol) |
+| P8-14 | Manual audible gates | user | open | P8a–P8d: STATUS явного пользовательского pass не содержит → все `open` (§7) | - |
+| P8-15 | Android audio readiness | port | partial | SDL2-бэкенд есть (`audio_device.cpp:49`); open-once + no lifecycle (§8) | P9 backlog: pause/resume, reopen, focus (§8.2) |
 
 ## 2. P8-1..P8-9 details (Task 2, static re-derivation)
 
@@ -383,6 +383,17 @@ Doppler/Velocity`) ⇒ **not used** (статически).
 - DARE `Set3DFactors`: `doppf` ошибочно уходит в `SetDistanceFactor`
   (`+0x2c`), а не в `SetDopplerFactor` (`+0x30`). В игре маскируется
   (значения = дефолтам 1).
+- Backlog (Task 4, порт): **P8-B9** (`P2`) — примирить биты флагов
+  планировщика: §P8-8 Task 2 читает `0x1/0x2`=fade, `0x8`=loop,
+  `0x80`=3D-затухание, а `p8c-followup`/live и порт — `0x1`=night-only,
+  `0x2`=day-only, `0x8`=random interval, `0x80`=loop. Порт следует
+  `p8c-followup`+live-данным (`mech c=0x80` loop, `bulk c=0x8` random),
+  но расхождение с §P8-8 не снято. **P8-B10** (`P3`) — группа `+0x38`
+  не моделируется (`p8c-followup` §2: в `l1_1` `d=0`, поэтому не влияет).
+  **P8-B11** (`P3`) — `gv_sound_speak_vol` (default 100) не читается и не
+  применяется к диалоговой озвучке; порт играет `D_PlaySound` с gain=1.
+  **P8-B12** (`P3`) — camera mode 2 (`+0x4C`) не моделируется: слушатель
+  фиксирован `z=1.5` (`main.cpp:1063`).
 
 ## 4. What was not checked
 
@@ -392,7 +403,9 @@ Doppler/Velocity`) ⇒ **not used** (статически).
 - DARE/DS3D (`P8-10…P8-12`) — **проверено в Task 3** (этот документ, §2.10–2.12).
   Не разрешено статически: геометрия спикеров `[-90,+90]` (P8-B5), доп.
   аргументы `SamplePlay3DEx`/`StreamPlay` (P8-B6), EAX-реверб в порту (P8-B7).
-- Порт (`P8-13…P8-15`) — задача 4; здесь только статус моделирования (§P8-12).
+- Порт (`P8-13…P8-15`) — задача 4 (этот документ, §6–§8).
+- Порт: `speak_vol`, EAX-reverb, общая rolloff-формула, группы и camera
+  mode 2 не моделируются (§6.2, §6.3); Android lifecycle отсутствует (§8).
 
 ## 5. Reproduce commands
 
@@ -449,3 +462,98 @@ Task 2 (P8-1…P8-9): Ghidra не потребовалась — xref `BLK_SENV`
 поиском ссылки на строку, диспетчер — `llvm-objdump`. Task 3 (P8-10…P8-12)
 использовала и `llvm-objdump`, и повторную декомпиляцию Ghidra (`reverify3.c`).
 Ошибок Ghidra нет.
+
+## 6. P8-13 — порт: реализация и тесты (Task 4)
+
+Метод: статический аудит кода `src/audio`, `src/platform` (audio device),
+`tools/glgame`, `tests/audio`, `tests/assets` (`grep`/`read`), без запуска
+полного `ctest`. Тестами считаются только реально существующие `TEST_CASE`
+(имена приведены дословно).
+
+### 6.1 Покрытие по каждому P8-пункту
+
+| ID | Реализовано в порту | Тест(ы) | Отклонение |
+|---|---|---|---|
+| P8-1 DARE import/init | Нет DARE: замена — SDL2 `AudioDevice` (`src/platform/src/audio_device.cpp:49-76`) | — (не воспроизводимо 1:1, DARE не часть порта) | Архитектурная замена; не gap |
+| P8-2 `D_PlaySound`+диалог | `native_registry.cpp:348-351`,`:380` (`0x1000007`); `main.cpp:986-992`,`1797-1799`; префикс `sounds/dialogs/` + `.wav`→`.ogg` в `sound_bank.cpp:17-25`,`:33-61` | `test_native_registry.cpp` — `native registry dispatches supported services` (`:46`, play_sound `:68-70`), `native registry rejects a supported call with missing arguments` (`:85`); `test_sound_bank.cpp` — `sound bank prefixes dialog paths and resolves the .wav candidate`, `...falls back to .ogg when .wav is missing`; `test_dialogs.cpp:211-227`; real: `test_audio_real.cpp:14` (декод диалог `.ogg`) | Порт не срезает расширение, а резолвит через `SoundBank` (эквивалентно на ассетах); `gv_sound_speak_vol` не применяется (P8-B11) |
+| P8-3 резолвер пути | `audio_path.cpp:7-24`, порядок `.wav`→`.ogg` (`:17`) | `test_audio_path.cpp` — `resolve_audio_path probes .wav before .ogg` (`:13`), `...keeps an existing explicit path` (`:29`), `...misses loudly with nullopt` (`:40`) | Оригинал срезает **любой** `.xxx` (`len≥4`, `[len-4]=='.'`); порт — только `.wav`/`.ogg` (`:10-16`). На ассетах эквивалентно |
+| P8-4 `gv_sound_*` defaults | `main.cpp:962-964` — music=35, effect=100, fading=300 | — (косвенно: `test_soundscape` volumes) | `speak_vol`(100) и `eax`(1) не читаются: нет `Config::get_int` для них. EAX — см. P8-12; speak — P8-B11 |
+| P8-5 `BLK_SENV` 48B→0x3c | `assets` `parse_lvl`→`LvlEnvironment` (`music`,`day_ambient`,`night_ambient`,`sounds`) | real `test_audio_real.cpp` — `audio real: level environment from BLK_SENV` (`:44-75`): music/day/night, 4 sounds, `mech` vol_b/field6/field7/a/b/c, `bulk` | Совпадает с live-оракулом; статический парсер `[0x46D864]` в оригинале остаётся partial (не влияет на порт) |
+| P8-6 listener/camera mode | `Mixer::set_listener(x,y,z)` (`mixer.cpp:85-93`); `main.cpp:1063` z=1.5; isometric front `(0,-1,0)`, top `(0,0,1)` | `test_mixer.cpp` — `mixer positional pan uses the isometric listener orientation` (`:465`); `mixer positional gain includes listener z` (`:426`) | Camera mode 2 (`+0x4C`) не моделируется — z жёстко 1.5 (P8-B12) |
+| P8-7 music/day-night streams | `soundscape.cpp:50-62` (music `loop=true`), `:24-33` apply, `:74-86` day/night fade; stream WAV/OGG `open_stream`; `audio_stream.cpp` | `test_audio_stream.cpp` — `audio stream loops WAV`, `...resamples WAV at non-equal rate`; `test_soundscape.cpp` — `soundscape apply starts music and day ambient` (`:78`), `soundscape night switch opens night ambient and fades the old one` (`:98`); real `test_audio_stream_real.cpp` (OGG) | Порог день/ночь `0.5` — provisional (STATUS P8b Open Questions); `MusicHandleEvents` не моделируется (мёртвый импорт) |
+| P8-8 scheduler a,b/flags/timers/group | `ambience.cpp:64-71` (loop `c&0x80`, random span `c&0x8`), `:74-88` interval/schedule, `:28-32` day/night gate, `:105-174` update | `test_ambience.cpp` — `ambience uses the random interval span when flag 0x8 is set` (`:133`), `...reschedules a one-shot after the clip ends` (`:149`), `...keeps a loop emitter running without restarting` (`:175`), `...gate delays a night-only emitter until night` (`:294`), `...mutes an active night-only loop in the day` (`:313`) | **Флаги:** порт = `p8c-followup` (`0x1` night,`0x2` day,`0x8` random,`0x80` loop), но §P8-8 Task 2 читает иначе (P8-B9). Группа `+0x38` не моделируется (P8-B10) |
+| P8-9 vol_a/EAX/cfg/effect | effect: `ambience.cpp:64` vol_b, `:146-149` `effect_volume_<=0`; positional gain ×`effect_volume_` (`:158`) | `test_ambience.cpp` — `ambience uses vol_b as the effective gain` (`:194`), `...treats zero vol_b as full volume` (`:208`), `...ignores vol_a` (`:222`), `...scales positional gain by effect volume` (`:237`), `...does not open streams when effect volume is zero` (`:252`) | `vol_a`/EAX-mix не моделируется (P8-B7); `cfg==0` реализован как `effect_volume_<=0` |
+| P8-10 DARE 3D mapping | `mixer.cpp:407-443` positional (min/max, mode not needed), `:52-72` tangent pan, `:429-435` near two-pass | `test_mixer.cpp` — `mixer positional pan uses the Microsoft tangent law diagonally` (`:489`), `...blends to the opposite side in the near field` (`:538`), `...near-field front voice keeps symmetry` (`:526`) | Cone (`iangle=oangle=360`,`outvol=100`) не моделируется — эквивалентно (всенаправленно); mode=0 default |
+| P8-11 DS3D distance/pan | `mixer.cpp:410-417` distance; `:437-442` gate `distance<=outer`, mute вне; `:52-72` tangent + near `2.5`/`w=r/5+0.5` | `test_mixer.cpp` — `mixer positional attenuation is inverse distance` (`:410`), `mixer positional gate includes the outer boundary` (`:437`), `...fallback uses min distance 1 when inner is zero` (`:514`) | Distance = `min/d` (rolloff=1), общая `min/(min+rolloff(d−min))` не реализована (P8-B8). Геометрия спикеров `±90` — assumption (P8-B5); mapping `x_ms=dx,z_ms=−dy` (`mixer.cpp:419-420`) — derivation |
+| P8-12 EAX/occlusion/doppler/cone | Не моделируются (`gv_sound_eax` не читается) | — | **EAX-реверб — реальный gap** (default `eax=1`), P8-B7; cone(360)/occlusion/doppler игре не нужны |
+
+### 6.2 Сводка статусов (P8-13)
+
+- Полностью/эквивалентно: **P8-2, P8-3, P8-5, P8-7, P8-9, P8-10, P8-11**
+  (с задокументированными допущениями pan/orientation/geometry).
+- Partial/с отклонением: **P8-1** (архитектурная замена DARE→SDL2),
+  **P8-4** (нет `speak_vol`/`eax`), **P8-6** (нет camera mode 2),
+  **P8-8** (bit-декодирование флагов расходится с §P8-8; нет групп).
+- Gap: **P8-12** (EAX-реверб не моделируется при default `eax=1`).
+- Пункты без прямого unit-теста: `gv_sound_*` defaults (P8-4) — проверены
+  только косвенно через `test_soundscape`; `D_PlaySound` проверен на уровне
+  native-регистрации, не на реальном диалоговом сценарии (manual gate P8a).
+
+### 6.3 Наблюдения по качеству тестов
+
+- Позиционная модель покрыта как unit (`test_mixer`), так и планировщиком
+  (`test_ambience`), включая combined z (source+listener).
+- Real-тесты: `gl_audio_real_tests` (OGG stream) и `gl_assets_real_tests`
+  (`audio real: decodes wav and ogg`, `audio real: level environment from
+  BLK_SENV`) — оба skip без `GL_GAME_DIR` (exit 77).
+- Нет теста, подтверждающего audible-паритет (это manual gate, §7).
+
+## 7. P8-14 — ручные слышимые гейты (Task 4)
+
+`STATUS.md` для P8a/P8b/P8c/P8d явно фиксирует **manual audible gate open**;
+пользовательского pass нет. Поэтому:
+
+| Gate | Срез | Статус |
+|---|---|---|
+| P8a | SFX/диалог (`--play-sound`) | `open` |
+| P8b | музыка + день/ночь эмбиент | `open` |
+| P8c | позиционный/3D эмбиент | `open` |
+| P8d | DS3D distance/pan (mech тише, east/west) | `open` |
+
+Агент manual pass не подтверждает. Закрытие — только запись пользователя в
+`STATUS.md` с результатом прослушивания.
+
+## 8. P8-15 — готовность аудио к Android (Task 4)
+
+### 8.1 Что есть
+
+- **SDL2-бэкенд:** `AudioDevice::open` — `SDL_InitSubSystem(SDL_INIT_AUDIO)`,
+  `SDL_OpenAudioDevice(nullptr,0,…)`, `SDL_PauseAudioDevice(id,0)`
+  (`src/platform/src/audio_device.cpp:49-76`). Колбэк `audio_callback`
+  (`:11-16`) → `Mixer::mix`.
+- **Формат:** `AUDIO_S16SYS`, 2 канала, 44100, 1024 сэмпла; измение только
+  частоты (`SDL_AUDIO_ALLOW_FREQUENCY_CHANGE`, `:63`); `mixer.set_output(have.freq, have.channels)` (`:70`).
+- **Один init на boot:** `main.cpp:946-977`; при ошибке open аудио
+  отключается навсегда (`main.cpp:955-960`).
+- **Кадровые хуки:** день/ночь + ambience каждый кадр (`main.cpp:1055-1065`),
+  stop на выходе (`:1105-1106`).
+
+### 8.2 Пробелы (→ P9 backlog)
+
+- **Нет lifecycle suspend/resume.** Во всём репозитории нет
+  `SDL_APP_WILLENTERBACKGROUND`/`DIDENTERFOREGROUND`, `SDL_PauseAudioDevice`
+  на фоне, `close()`/reopen на возврате, JNI/NativeActivity-хуков. На Android
+  фоновое аудио не приостанавливается и звук не переоткрывается после
+  сворачивания/смены устройства.
+- **Нет reopen/retry.** Open один раз; потеря/смена устройства или
+  `SDL_OpenAudioDevice==0` → аудио мертво до перезапуска.
+- **Нет audio focus / ducking** (пауза при звонке, снижение громкости).
+- **Нет hotplug** (`SDL_AUDIODEVICEADDED/REMOVED`), переоткрытия по
+  `SDL_AudioDeviceEvent`.
+- **Фиксированный формат без fallback** (float/low-latency, mono) — на
+  Android обычно не проблема через SDL, но нет явной политики.
+- **Camera mode 2** (P8-B12) и **EAX** (P8-B7) не связаны с Android, но
+  входят в общий P8-остаток.
+
+Статус P8-15: **partial** — SDL2-путь готов к сборке под Android, но
+жизненный цикл (pause/resume/reopen/focus) отсутствует и вынесен в P9.
