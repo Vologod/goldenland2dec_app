@@ -14,6 +14,14 @@
 - **Research-гейт:** Ghidra по `dsound.dll` (RTTI `CSw3dObject`/
   `CMultiPan3dObject`) + сверка с Wine `sound3d.c`; таблица gain/pan с
   RVA/константами; при неудаче — STOP без догадок.
+- **Research review (2026-12-10):** Critical — первая версия Task 1 подменила
+  MS-pan на Wine equal-power (нарушение binding-гейта). Исправлено: MS
+  `CMultiPan3dObject` tangent-закон (`t=tan((A/(A+B))·π/2)`,
+  `g_neg=w/(1+t)`, `g_pos=w·t/(1+t)`, near-field два прохода при
+  `r<2.5`) извлечён из `FUN_510a656d`/`FUN_510a610e` (disasm
+  `0x510a66bc–0x510a66e7`, `0x51091000=π/2`), таблица перегенерирована
+  (front 0.5/0.5, NE 0.2929/0.7071, …). Wine — только cross-check distance
+  (pan у Wine другой). Spec §5/§7, plan Task 3, D-123 синхронизированы.
 - **Критерии:** research-таблица; Mixer unit gain/pan; Ambience регрессия;
   full `ctest` с `GL_GAME_DIR` 0 failed; `glgame --help` без изменений;
   D-123; manual audible gate — пользователь.

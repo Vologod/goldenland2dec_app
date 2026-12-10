@@ -54,10 +54,10 @@
   `6B6220AF5A2B2A94FA8CC484CDFDE812412EBAB6C507976C4FA1F0C7BF9671B5`,
   version `10.0.22000.2176`, ImageBase `0x51080000`; строки классов
   `C3dObject`, `CSw3dObject`, `CMultiPan3dObject`, `C3dListener`.
-- Wine reference `dlls/dsound/sound3d.c` (`DSOUND_Calc3DBuffer`):
-  `d=clamp(|source−listener|, min, max)`; `d = min + (d−min)*rolloff`;
-  `gain = min/d` (inverse, −6 dB на удвоение); pan — equal-power между
-  двумя соседними speaker angles (stereo `−90°/+90°`).
+- Wine reference `dlls/dsound/sound3d.c` (`DSOUND_Calc3DBuffer`) — **только
+  кросс-проверка**: distance совпадает (`d = min + (clamp(d,min,max)−min)*rolloff`,
+  `gain = min/d`); pan у Wine **другой** (equal-power `sqrt(1−a)/sqrt(a)`),
+  MS использует tangent-закон (см. §4, §5). Заменять MS-закон на Wine нельзя.
 - Client (`Client.dll` `FUN_120bcd1c`): listener pos = camera cells,
   `z=1.5` (режимы 0/1), front `(0,−1,0)`, top `(0,0,1)`;
   `Set3DFactors(-1,1,1)`; источники `z=0`, `minDist=field6`,
@@ -73,12 +73,17 @@
 2. Сверить с Wine `sound3d.c` (формула и speaker angles).
 3. Таблица-оракул (gain L/R): `minDist`, `1.5×min`, `2×min`, `maxDist`,
    `>maxDist`; углы `0°`, `+45°`, `+90°`, `135°`, `180°`, `−90°`.
-   Для каждого числа — источник (dsound decompile / Wine).
+   Для каждого числа — источник: **dsound decompile** (MS tangent law);
+   Wine — только distance cross-check, не источник pan.
 4. Если Microsoft-формула не извлекается/расходится с Wine — STOP,
    зафиксировать факты в research/STATUS, не реализовывать догадку.
 
-**Коррекции spec по итогам research:** если dsound использует другой
-pan-закон/знаки, обновить §5 и D-123 до реализации.
+**Корректировка spec по итогам research (rev.2, gate-escalation):**
+первоначальная версия research подменила MS-pan на Wine equal-power — это
+нарушение binding-гейта. Task 1 переделан: MS `CMultiPan3dObject` pan-закон
+извлечён полностью (§5, §4.4) и §5/§7/D-123 обновлены под tangent-закон.
+Wine остаётся только кросс-проверкой distance; pan у Wine отличается
+(equal-power vs tangent, behind-source, `d>max`).
 
 ## 5. Модель (целевая)
 
@@ -99,20 +104,32 @@ gain = (e <= inner) ? 1 : inner / e        // inverse distance
 - На границе `d==outer`: `gain = inner/outer` (как DS3D clamp; гейт
   клиента включающий — уточнить в research).
 
-Панорама (stereo, equal-power; точный знак/wrap — из research):
+Панорама (MS `CMultiPan3dObject`; stereo `[−90°,+90°]` — допущение, §9).
+Извлечено из `dsound.dll` (`FUN_510a610e`/`FUN_510a656d`):
 
 ```
-front = (0,-1,0), top = (0,0,1)
-left  = front x top = (-1,0,0)
-dir   = normalize(source-listener)
-angle = signed angle(dir, front, top)      // 0 = front, +right
-a     = clamp((angle + 90°)/180°, 0, 1)    // DS3D segment mapping
-L = sqrt(1-a) * gain, R = sqrt(a) * gain
+front = (0,-1,0), top = (0,0,1), right = (1,0,0)
+dx = sx-lx; dy = sy-ly                  // dz в панораму/near-field НЕ входит
+x_ms = dx                               // right-компонента
+z_ms = -dy                              // forward-компонента
+azimuth = atan2(x_ms, z_ms)             // 0 = front, + = right
+r = sqrt(x_ms^2 + z_ms^2)               // ГОРИЗОНТАЛЬНЫЙ радиус
+
+if (|x_ms|<1e-5 && |z_ms|<1e-5) L=R=0.5            // 1/nSpeakers (центр)
+else if (|x_ms|>=2.5 || |z_ms|>=2.5 || r>=2.5) w=1 // один проход
+else { w = r/5 + 0.5; два прохода: (w,azimuth),(1-w,azimuth+π) }
 ```
 
-Ожидаемые точки: восток → right, запад → left, север/юг → center
-(front/back-неоднозначность stereo); диагонали — equal-power. Если
-dsound показывает иной front/back-знак — взять из research.
+Для двух спикеров `[−90°,+90°]` — тангенциальный закон:
+`Δl=wrap(azimuth+90°)`, `Δr=wrap(azimuth−90°)`; `A`/`B` — `|Δ|`
+negative/positive стороны; `t=tan((A/(A+B))·π/2)`;
+`g_neg = w/(1+t)`, `g_pos = w·t/(1+t)`; `L,R = gain·g`.
+Сумма `g_neg+g_pos = w` (constant-amplitude, **НЕ** equal-power).
+
+Ожидаемые точки при `d=min`, `w=1`: front `L=R=0.5`; east `0/1`;
+west `1/0`; north/south `0.5/0.5`; NE/SE `0.2929/0.7071`;
+NW/SW `0.7071/0.2929`. Near-field (`r<2.5`) «размывает» источник на
+противоположную сторону (напр. east, `r=1` → `w=0.7` → `L=0.3,R=0.7`).
 
 ## 6. Архитектура и API
 
@@ -142,8 +159,10 @@ Mixer (unit, reference table из Task 1):
 
 - `d=inner` → gain 1; `d=2*inner` → 0.5 (−6 dB); `d=max` →
   `inner/max`; `d>max` → 0; `z` входит в `d` (listener z=1.5).
-- pan: east → L≈0/R=1; west → L=1/R≈0; north/south → L=R=√0.5;
-  NE/SE/SW/NW — по таблице (equal-power сумма `L²+R²=1`).
+- pan (MS tangent, `w=1`): east → L≈0/R=1; west → L=1/R≈0;
+  north/south → L=R=0.5; NE/SE → L=0.2929/R=0.7071; NW/SW →
+  L=0.7071/R=0.2929 (сумма `L+R=gain`, constant-amplitude, не equal-power).
+  Near-field `r<2.5`: east `r=1` → `L=0.3,R=0.7`.
 - `vol_b*effect*gain` не регрессирует.
 - 2D `set_listener(x,y)` z=0 совместим с существующими тестами.
 
@@ -166,10 +185,18 @@ mech заметно тише вдали, панорама east/west слышна
 
 ## 9. Риски / Open Questions
 
-- Алгоритм Microsoft может отличаться от Wine; research-гейт обязателен.
-- Speaker config на машине пользователя может быть surround; порт
-  моделирует stereo. Если user-oracle требует surround — отдельный срез.
+- MS pan-закон извлечён (tangent, §5) и **отличается** от Wine
+  (equal-power). Wine — только кросс-проверка distance.
+- **Допущение:** default stereo-геометрия `[−90°,+90°]`. MS берёт реальные
+  углы из `SetSpeakerConfig` (листенер `+0xac/+0xb0`); surround-конфиг
+  пользователя даст другие коэффициенты. Отдельный срез, если нужен.
+- Near-field (`r<2.5`, два прохода) в исходнике активен при близком
+  горизонтальном радиусе независимо от `minDist`; порт должен его
+  реализовать (needed for parity, не только расстояние).
+- world→listener mapping `x_ms=dx, z_ms=−dy` выведен из фиксированной
+  ориентации; сам transform в слоты `+0xfc/+0x104` отдельно не
+  дизассемблирован (derivation, не инструкция).
 - Режим камеры 0/1 (`z=1.5`) в P8c остаётся unverified (место записи
   `+0x34` не найдено); при смене режима поведение изменится.
-- Граница `d==outer` (включающий/исключающий гейт) — уточнить в research
-  (в P8c `<=`; порт сейчас `<`).
+- Граница `d==outer`: MS при `d>max` мьютит, `d==max` даёт `gain=min/max`;
+  клиентский гейт включающий (`<=`). Порт: `d<=outer` — включительно.
