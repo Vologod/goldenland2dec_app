@@ -50,8 +50,13 @@ void Mixer::set_master_volume(float v) {
 int Mixer::output_rate() const { return out_rate_.load(std::memory_order_relaxed); }
 int Mixer::output_channels() const { return out_channels_.load(std::memory_order_relaxed); }
 void Mixer::set_listener(float world_x, float world_y) {
+    set_listener(world_x, world_y, 0.0f);
+}
+
+void Mixer::set_listener(float world_x, float world_y, float world_z) {
     listener_x_.store(world_x, std::memory_order_relaxed);
     listener_y_.store(world_y, std::memory_order_relaxed);
+    listener_z_.store(world_z, std::memory_order_relaxed);
 }
 
 bool Mixer::is_active(VoiceHandle handle) const {
@@ -106,7 +111,7 @@ Mixer::VoiceHandle Mixer::play_stream(std::shared_ptr<StreamSource> stream, floa
 Mixer::VoiceHandle Mixer::play_positional_stream(std::shared_ptr<StreamSource> stream,
                                                   float world_x, float world_y,
                                                   float inner_radius, float outer_radius,
-                                                  float gain) {
+                                                  float gain, float world_z) {
     if (!stream) return 0;
     const VoiceHandle handle = allocate_handle();
     Command command;
@@ -118,6 +123,7 @@ Mixer::VoiceHandle Mixer::play_positional_stream(std::shared_ptr<StreamSource> s
     command.world_y = world_y;
     command.inner_radius = inner_radius;
     command.outer_radius = outer_radius;
+    command.world_z = world_z;
     if (!push_command(std::move(command))) return 0;
     return handle;
 }
@@ -280,6 +286,7 @@ bool Mixer::start_voice_positional(const Command& command) {
     voice->positional = true;
     voice->world_x = command.world_x;
     voice->world_y = command.world_y;
+    voice->world_z = command.world_z;
     voice->inner_radius = command.inner_radius;
     voice->outer_radius = command.outer_radius;
     voice->base_gain = command.gain;
@@ -348,6 +355,7 @@ void Mixer::mix(std::int16_t* out, int frames) {
     const float master = master_.load(std::memory_order_relaxed);
     const float listener_x = listener_x_.load(std::memory_order_relaxed);
     const float listener_y = listener_y_.load(std::memory_order_relaxed);
+    const float listener_z = listener_z_.load(std::memory_order_relaxed);
 
     int done = 0;
     while (done < frames) {
@@ -366,16 +374,13 @@ void Mixer::mix(std::int16_t* out, int frames) {
                 if (voice.positional) {
                     const float dx = voice.world_x - listener_x;
                     const float dy = voice.world_y - listener_y;
-                    const float distance = std::sqrt(dx * dx + dy * dy);
+                    const float dz = voice.world_z - listener_z;
+                    const float distance = std::sqrt(dx * dx + dy * dy + dz * dz);
+                    const float min_distance =
+                        voice.inner_radius > 0.0f ? voice.inner_radius : 1.0f;
                     float att = 0.0f;
-                    if (voice.outer_radius <= voice.inner_radius) {
-                        att = distance < voice.outer_radius ? 1.0f : 0.0f;
-                    } else if (distance <= voice.inner_radius) {
-                        att = 1.0f;
-                    } else if (distance < voice.outer_radius) {
-                        att = std::clamp(1.0f - (distance - voice.inner_radius) /
-                                                     (voice.outer_radius - voice.inner_radius),
-                                         0.0f, 1.0f);
+                    if (voice.outer_radius > 0.0f && distance <= voice.outer_radius) {
+                        att = distance <= min_distance ? 1.0f : min_distance / distance;
                     }
                     if (voice.outer_radius > 0.0f) {
                         const float pan = std::clamp(dx / voice.outer_radius, -1.0f, 1.0f);

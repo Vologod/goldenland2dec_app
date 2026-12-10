@@ -407,6 +407,48 @@ TEST_CASE("mixer set_mute silences and restores a positional voice") {
     CHECK_FALSE(life->stopped);
 }
 
+TEST_CASE("mixer positional attenuation is inverse distance") {
+    const float distances[] = {5.0f, 10.0f, 20.0f, 100.0f};
+    const float expected[] = {1000.0f, 500.0f, 250.0f, 50.0f};
+    for (int i = 0; i < 4; ++i) {
+        Mixer mixer;
+        mixer.set_output(44100, 2);
+        mixer.set_listener(0.0f, 0.0f, 0.0f);
+        auto life = std::make_shared<StreamLife>();
+        mixer.play_positional_stream(std::make_shared<FakeStream>(life), 0.0f, distances[i],
+                                     5.0f, 100.0f);
+        auto out = run(mixer, 1);
+        const float mag = std::sqrt(static_cast<float>(out[0]) * out[0] +
+                                    static_cast<float>(out[1]) * out[1]);
+        CHECK(mag == doctest::Approx(expected[i]).epsilon(0.02));
+    }
+}
+
+TEST_CASE("mixer positional gain includes listener z") {
+    Mixer mixer;
+    mixer.set_output(44100, 2);
+    mixer.set_listener(0.0f, 0.0f, 4.0f);
+    auto life = std::make_shared<StreamLife>();
+    mixer.play_positional_stream(std::make_shared<FakeStream>(life), 0.0f, 0.0f, 1.0f, 100.0f);
+    auto out = run(mixer, 1);
+    const float mag = std::sqrt(static_cast<float>(out[0]) * out[0] +
+                                static_cast<float>(out[1]) * out[1]);
+    CHECK(mag == doctest::Approx(250.0f).epsilon(0.02));
+}
+
+TEST_CASE("mixer positional gate includes the outer boundary") {
+    Mixer mixer;
+    mixer.set_output(44100, 2);
+    mixer.set_listener(0.0f, 0.0f, 0.0f);
+    auto life = std::make_shared<StreamLife>();
+    mixer.play_positional_stream(std::make_shared<FakeStream>(life), 0.0f, 100.0f, 5.0f,
+                                 100.0f);
+    auto out = run(mixer, 1);
+    const float mag = std::sqrt(static_cast<float>(out[0]) * out[0] +
+                                static_cast<float>(out[1]) * out[1]);
+    CHECK(mag == doctest::Approx(50.0f).epsilon(0.02));
+}
+
 TEST_CASE("mixer reports whether a voice is active") {
     Mixer mixer;
     mixer.set_output(44100, 2);

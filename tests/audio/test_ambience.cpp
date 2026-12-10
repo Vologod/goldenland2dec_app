@@ -276,7 +276,7 @@ TEST_CASE("ambience uses field6 as the inner attenuation distance") {
     ambience.update(0.0f, 0.0f, true, 1000);
     ambience.update(0.0f, 0.0f, true, 2000);
     auto out = run(mixer, 1);
-    CHECK(magnitude(out) == doctest::Approx(500.0f).epsilon(0.05));
+    CHECK(magnitude(out) == doctest::Approx(666.7f).epsilon(0.02));
 }
 
 TEST_CASE("ambience is silent outside the outer radius") {

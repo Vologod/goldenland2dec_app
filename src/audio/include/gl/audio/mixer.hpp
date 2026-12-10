@@ -18,8 +18,9 @@ class Mixer {
     VoiceHandle play_stream(std::shared_ptr<StreamSource> stream, float gain = 1.0f);
     VoiceHandle play_positional_stream(std::shared_ptr<StreamSource> stream, float world_x,
                                        float world_y, float inner_radius, float outer_radius,
-                                       float gain = 1.0f);
+                                       float gain = 1.0f, float world_z = 0.0f);
     void set_listener(float world_x, float world_y);
+    void set_listener(float world_x, float world_y, float world_z);
     void stop(VoiceHandle handle);
     void set_gain(VoiceHandle handle, float gain, std::uint32_t fade_ms = 0);
     void set_mute(VoiceHandle handle, bool muted);
@@ -46,6 +47,7 @@ class Mixer {
         float gain = 1.0f;
         float world_x = 0.0f;
         float world_y = 0.0f;
+        float world_z = 0.0f;
         float inner_radius = 0.0f;
         float outer_radius = 0.0f;
         std::uint32_t fade_ms = 0;
@@ -66,6 +68,7 @@ class Mixer {
         bool positional = false;
         float world_x = 0.0f;
         float world_y = 0.0f;
+        float world_z = 0.0f;
         float inner_radius = 0.0f;
         float outer_radius = 0.0f;
         float base_gain = 1.0f;
@@ -100,6 +103,7 @@ class Mixer {
     std::atomic<float> master_{1.0f};
     std::atomic<float> listener_x_{0.0f};
     std::atomic<float> listener_y_{0.0f};
+    std::atomic<float> listener_z_{0.0f};
 
     std::array<std::int16_t, kMaxChunk * 2> scratch_{};
     std::array<float, kMaxChunk * 2> accum_{};
