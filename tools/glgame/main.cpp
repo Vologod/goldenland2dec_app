@@ -971,6 +971,7 @@ class Game {
         ambience_ = std::make_unique<gl::audio::Ambience>(
             *mixer_,
             [this](std::string_view p) -> gl::Result<gl::assets::Bytes> { return vfs_.read(p); });
+        ambience_->set_effect_volume(std::clamp(effect_vol, 0, 100) / 100.0f);
         apply_level_audio();
         if (options_.play_sound) play_sound_effect(*options_.play_sound);
     }
@@ -1060,7 +1061,7 @@ class Game {
                 const auto center = gl::render::camera_world_center_cells(
                     level_->camera(), viewport_width_, viewport_height_);
                 ambience_->update(center.x, center.y,
-                                  gl::game::day_night_factor(calendar_.now()) >= 0.5);
+                                  gl::game::day_night_factor(calendar_.now()) >= 0.5, now);
             }
 
             const float delta_seconds = static_cast<float>(delta_ms) / 1000.0f;
