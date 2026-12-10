@@ -44,6 +44,16 @@
   `mech` тише — агент manual pass не подтверждает.
 - **Дальше:** DARE-кривая затухания/громкости (mech loudness) —
   отдельный подпроект (P8d).
+- **Residual (deferred minors):** plan Task 6 embedded D-122 snippet не
+  содержит pending-start clause (канонический `docs/DECISIONS.md` — верный);
+  `is_active` читает non-atomic `Voice::handle` после atomic `active`
+  (теоретическая гонка при переиспользовании слота, x86-benign,
+  восстанавливается через `pending_deadline_ms`); отчётные неточности
+  (10 vs 11 assertions, 31 vs 32 checkboxes); историческая запись
+  checkpoint 2026-12-09 всё ещё называет `vol_b`/интервалы
+  немоделируемыми; `rand≈1` после one-shot не проверен отдельно (общий
+  interval-путь); при отсутствии аудио-callback pending-start
+  переоткрывается раз в grace-floor (250 ms, ограниченно, port-handling).
 
 ## Session checkpoint (2026-12-09, end)
 
