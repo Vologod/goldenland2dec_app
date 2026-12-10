@@ -511,6 +511,30 @@ TEST_CASE("mixer positional pan uses the Microsoft tangent law diagonally") {
     }
 }
 
+TEST_CASE("mixer positional fallback uses min distance 1 when inner is zero") {
+    Mixer mixer;
+    mixer.set_output(44100, 2);
+    mixer.set_listener(0.0f, 0.0f, 0.0f);
+    auto life = std::make_shared<StreamLife>();
+    mixer.play_positional_stream(std::make_shared<FakeStream>(life), 0.0f, 2.0f, 0.0f,
+                                 100.0f);
+    auto out = run(mixer, 1);
+    const float amplitude = static_cast<float>(out[0]) + static_cast<float>(out[1]);
+    CHECK(amplitude == doctest::Approx(500.0f).epsilon(0.02));
+}
+
+TEST_CASE("mixer near-field front voice keeps symmetry") {
+    Mixer mixer;
+    mixer.set_output(44100, 2);
+    mixer.set_listener(0.0f, 0.0f, 0.0f);
+    auto life = std::make_shared<StreamLife>();
+    mixer.play_positional_stream(std::make_shared<FakeStream>(life), 0.0f, -1.0f, 5.0f,
+                                 100.0f);
+    auto out = run(mixer, 1);
+    CHECK(out[0] == doctest::Approx(500.0f).epsilon(0.01));
+    CHECK(out[1] == doctest::Approx(500.0f).epsilon(0.01));
+}
+
 TEST_CASE("mixer positional pan blends to the opposite side in the near field") {
     Mixer mixer;
     mixer.set_output(44100, 2);

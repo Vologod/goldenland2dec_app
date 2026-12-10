@@ -413,6 +413,19 @@ TEST_CASE("ambience reschedules an emitter whose start never becomes active") {
     CHECK(any_audible(run(mixer, 1)));
 }
 
+TEST_CASE("ambience combines horizontal offset and source z in attenuation") {
+    Mixer mixer;
+    mixer.set_output(22050, 2);
+    std::vector<OpenRecord> log;
+    Ambience ambience(mixer, make_loader(), make_factory(log), fixed_random(0.0f));
+    ambience.apply(
+        {make_sound("sounds/locations/mech.wav", 3.0f, 0.0f, 1.0f, 1.0f, 100, 0x80)});
+    ambience.update(0.0f, 0.0f, 1.5f, true, 1000);
+    ambience.update(0.0f, 0.0f, 1.5f, true, 2000);
+    auto out = run(mixer, 1);
+    CHECK(amplitude(out) == doctest::Approx(298.14f).epsilon(0.02));
+}
+
 TEST_CASE("ambience includes listener and source z in attenuation") {
     {
         Mixer mixer;
