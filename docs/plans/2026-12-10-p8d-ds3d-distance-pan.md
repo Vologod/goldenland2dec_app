@@ -34,7 +34,7 @@
 - Consumes: `C:\Windows\SysWOW64\dsound.dll`, `dare.dll`, Wine `dlls/dsound/sound3d.c`.
 - Produces: extracted formula/constants/table used by Tasks 2–3 and D-123.
 
-- [ ] **Step 1: Record hashes/versions**
+- [x] **Step 1: Record hashes/versions**
 
 ```powershell
 Get-FileHash 'C:\Windows\SysWOW64\dsound.dll' -Algorithm SHA256
@@ -45,7 +45,7 @@ Get-FileHash 'I:\Games\Златогорье-2\dare.dll' -Algorithm SHA256
 Expected: dsound `6B6220AF5A2B2A94FA8CC484CDFDE812412EBAB6C507976C4FA1F0C7BF9671B5`,
 v10.0.22000.x; dare `5060B2A671619744E09B3B1FEA9354BE023A89D8759F5083DF3BDAA20D2D9A31`.
 
-- [ ] **Step 2: Create the Ghidra helper scripts in `$env:TEMP\dsound_rev`**
+- [x] **Step 2: Create the Ghidra helper scripts in `$env:TEMP\dsound_rev`**
 
 `FindStrings.java`:
 
@@ -158,7 +158,7 @@ public class DumpVtable extends GhidraScript {
 }
 ```
 
-- [ ] **Step 3: Import dsound into Ghidra and locate the string xrefs**
+- [x] **Step 3: Import dsound into Ghidra and locate the string xrefs**
 
 ```powershell
 $env:JAVA_HOME="I:\goldenland2dec\.local\toolchains\jdk-21.0.12.1+1"
@@ -188,7 +188,7 @@ $entries = Select-String -Path $refs -Pattern '@ (0x[0-9a-fA-F]+)' |
 
 Expected: `ctors.c` contains the `CSw3dObject`/`CMultiPan3dObject` constructors.
 
-- [ ] **Step 4: Identify the vtable/algorithm and decompile the calc function**
+- [x] **Step 4: Identify the vtable/algorithm and decompile the calc function**
 
 In `ctors.c`, find the vtable address written into the object (a `PTR_FUN_...`/`lea`).
 Run `DumpVtable.java` on that vtable address, then `DecompileAt.java` on the printed
@@ -213,7 +213,7 @@ Look for:
 - SetMinDistance/SetMaxDistance/SetRolloffFactor/SetDistanceFactor and the defaults
   stored at init (expect distance factor 1.0, rolloff 1.0, doppler 1.0).
 
-- [ ] **Step 5: Cross-check with Wine and write the research doc**
+- [x] **Step 5: Cross-check with Wine and write the research doc**
 
 Fetch/read Wine `dlls/dsound/sound3d.c` (`DSOUND_Calc3DBuffer`) and compare with the
 decompiled dsound function. Write `docs/research/p8d-ds3d-distance-pan.md` with:
@@ -239,12 +239,12 @@ near-field two-pass blend when `r=sqrt(x_ms²+z_ms²)<2.5`. Wine differs
 If MS and Wine differ, record both and which one the client configuration
 selects (`Set3DFactors(-1,1,1)`, `ChannelSet3DAttributes(...,360,360,100)`).
 
-- [ ] **Step 6: Gate**
+- [x] **Step 6: Gate**
 
 If the formula/constants cannot be extracted, STOP and report BLOCKED with what was
 tried; do not write an unverified formula into the doc.
 
-- [ ] **Step 7: Verify docs encoding and commit**
+- [x] **Step 7: Verify docs encoding and commit**
 
 ```powershell
 $p="docs/research/p8d-ds3d-distance-pan.md"
@@ -269,7 +269,7 @@ git commit -m "docs: extract DS3D distance and pan model"
 - Consumes: research table from Task 1.
 - Produces: `set_listener(x,y,z)`, `play_positional_stream(..., gain, world_z=0)`; Tasks 3/4 rely on these.
 
-- [ ] **Step 1: Write failing attenuation tests**
+- [x] **Step 1: Write failing attenuation tests**
 
 Append to `tests/audio/test_mixer.cpp`:
 
@@ -322,10 +322,10 @@ In `tests/audio/test_ambience.cpp`, change the field6 expectation:
 ```cpp
     ambience.update(0.0f, 0.0f, true, 2000);
     auto out = run(mixer, 1);
-    CHECK(magnitude(out) == doctest::Approx(666.7f).epsilon(0.02));
+    CHECK(amplitude(out) == doctest::Approx(666.7f).epsilon(0.02));
 ```
 
-- [ ] **Step 2: Run to verify failures**
+- [x] **Step 2: Run to verify failures**
 
 ```powershell
 cmake --build build --target gl_audio_tests
@@ -334,7 +334,7 @@ build\bin\gl_audio_tests.exe --test-case="*positional*"
 
 Expected: new tests fail (old linear attenuation / no z).
 
-- [ ] **Step 3: Extend the API and voice state**
+- [x] **Step 3: Extend the API and voice state**
 
 In `src/audio/include/gl/audio/mixer.hpp`:
 
@@ -364,7 +364,7 @@ Add next to `listener_x_`/`listener_y_`:
     std::atomic<float> listener_z_{0.0f};
 ```
 
-- [ ] **Step 4: Implement the 3D listener and inverse gain**
+- [x] **Step 4: Implement the 3D listener and inverse gain**
 
 In `src/audio/src/mixer.cpp` replace the current listener setter with:
 
@@ -433,7 +433,7 @@ Replace the positional block's distance/attenuation computation with:
                 }
 ```
 
-- [ ] **Step 5: Run focused tests**
+- [x] **Step 5: Run focused tests**
 
 ```powershell
 cmake --build build --target gl_audio_tests
@@ -444,7 +444,7 @@ build\bin\gl_audio_tests.exe --test-case="*ambience*"
 Expected: attenuation/z/boundary tests pass; ambience field6 passes 666.7; existing
 pan/inside/outside tests still pass.
 
-- [ ] **Step 6: Run the whole audio suite**
+- [x] **Step 6: Run the whole audio suite**
 
 ```powershell
 build\bin\gl_audio_tests.exe
@@ -452,7 +452,7 @@ build\bin\gl_audio_tests.exe
 
 Expected: 0 failed.
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add src/audio/include/gl/audio/mixer.hpp src/audio/src/mixer.cpp \
@@ -472,7 +472,7 @@ git commit -m "feat: use DS3D inverse-distance attenuation in positional mixer"
 - Consumes: 3D listener source/distance from Task 2; Task 1 pan formula.
 - Produces: DS3D-equivalent L/R gains used by the positional ambience.
 
-- [ ] **Step 1: Write failing pan tests**
+- [x] **Step 1: Write failing pan tests**
 
 Append to `tests/audio/test_mixer.cpp`:
 
@@ -546,7 +546,7 @@ Change the existing fade test source to a centered direction:
                                  100.0f);
 ```
 
-- [ ] **Step 2: Run to verify failures**
+- [x] **Step 2: Run to verify failures**
 
 ```powershell
 cmake --build build --target gl_audio_tests
@@ -555,7 +555,7 @@ build\bin\gl_audio_tests.exe --test-case="*positional pan*"
 
 Expected: pan cases fail (old `dx/outer` pan).
 
-- [ ] **Step 3: Implement the Microsoft `CMultiPan3dObject` tangent pan**
+- [x] **Step 3: Implement the Microsoft `CMultiPan3dObject` tangent pan**
 
 In `src/audio/src/mixer.cpp`, add to the anonymous namespace:
 
@@ -628,7 +628,7 @@ from Task 2) with:
 
 Remove the old `pan`/`sqrt((1-pan)*0.5)` lines.
 
-- [ ] **Step 4: Run focused tests**
+- [x] **Step 4: Run focused tests**
 
 ```powershell
 cmake --build build --target gl_audio_tests
@@ -637,7 +637,7 @@ build\bin\gl_audio_tests.exe --test-case="*positional*"
 
 Expected: all positional/pan/attenuation cases pass.
 
-- [ ] **Step 5: Run the whole audio suite**
+- [x] **Step 5: Run the whole audio suite**
 
 ```powershell
 build\bin\gl_audio_tests.exe
@@ -645,7 +645,7 @@ build\bin\gl_audio_tests.exe
 
 Expected: 0 failed.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add src/audio/src/mixer.cpp tests/audio/test_mixer.cpp
@@ -666,7 +666,7 @@ git commit -m "feat: pan DS3D positional voices by listener orientation"
 - Consumes: `Mixer::set_listener(x,y,z)`, `play_positional_stream(..., world_z)`.
 - Produces: end-to-end `z` plumbing used by full ctest.
 
-- [ ] **Step 1: Write the failing ambience z test**
+- [x] **Step 1: Write the failing ambience z test**
 
 Append to `tests/audio/test_ambience.cpp`:
 
@@ -682,7 +682,7 @@ TEST_CASE("ambience includes listener and source z in attenuation") {
         ambience.update(0.0f, 0.0f, 4.0f, true, 1000);
         ambience.update(0.0f, 0.0f, 4.0f, true, 2000);
         auto out = run(mixer, 1);
-        CHECK(magnitude(out) == doctest::Approx(250.0f).epsilon(0.02));
+        CHECK(amplitude(out) == doctest::Approx(250.0f).epsilon(0.02));
     }
     {
         Mixer mixer;
@@ -695,12 +695,12 @@ TEST_CASE("ambience includes listener and source z in attenuation") {
         ambience.update(0.0f, 0.0f, 0.0f, true, 1000);
         ambience.update(0.0f, 0.0f, 0.0f, true, 2000);
         auto out = run(mixer, 1);
-        CHECK(magnitude(out) == doctest::Approx(250.0f).epsilon(0.02));
+        CHECK(amplitude(out) == doctest::Approx(250.0f).epsilon(0.02));
     }
 }
 ```
 
-- [ ] **Step 2: Run to verify failure**
+- [x] **Step 2: Run to verify failure**
 
 ```powershell
 cmake --build build --target gl_audio_tests
@@ -709,7 +709,7 @@ build\bin\gl_audio_tests.exe --test-case="*listener and source z*"
 
 Expected: compile error / failure (no 5-arg update, z ignored).
 
-- [ ] **Step 3: Add z to the emitter and update overload**
+- [x] **Step 3: Add z to the emitter and update overload**
 
 In `src/audio/include/gl/audio/ambience.hpp`:
 
@@ -726,7 +726,7 @@ and add the overload:
                 std::uint64_t now_ms);
 ```
 
-- [ ] **Step 4: Implement z plumbing**
+- [x] **Step 4: Implement z plumbing**
 
 In `src/audio/src/ambience.cpp` in `apply`, after `emitter.y = sound.y;`:
 
@@ -761,7 +761,7 @@ In `tools/glgame/main.cpp` change the ambience update call to:
                                   gl::game::day_night_factor(calendar_.now()) >= 0.5, now);
 ```
 
-- [ ] **Step 5: Run focused tests and build**
+- [x] **Step 5: Run focused tests and build**
 
 ```powershell
 cmake --build build --target gl_audio_tests
@@ -773,7 +773,7 @@ build\bin\glgame.exe --help
 
 Expected: ambience z-test passes, all audio tests 0 failed, build OK, help flags unchanged.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add src/audio/include/gl/audio/ambience.hpp src/audio/src/ambience.cpp \
@@ -795,7 +795,7 @@ git commit -m "feat: feed 3D listener and source z into positional ambience"
 - Consumes: Tasks 1–4.
 - Produces: recorded decision/evidence and final green suite.
 
-- [ ] **Step 1: Append D-123**
+- [x] **Step 1: Append D-123**
 
 After D-122 in `docs/DECISIONS.md`:
 
@@ -803,7 +803,7 @@ After D-122 in `docs/DECISIONS.md`:
 | D-123 | 2026-12-10 | P8d DS3D positional distance/pan: `dare.dll` delegates 3D to DirectSound3D (`IDirectSound3DBuffer` min/max distance, listener `CommitDeferredSettings`, `Set3DFactors(-1,1,1)` → rolloff 1, doppler 1, distance factor default 1). Port models the stereo `CSw3dObject`/`CMultiPan3dObject` behavior (MS-extracted): 3D listener (camera cells, z=1.5, front (0,-1,0), top (0,0,1)); gate `d<=max`; `gain=min/d` for `d>min` (rolloff 1, −6 dB per doubling); MS tangent-law stereo pan (`t=tan((A/(A+B))*(pi/2))`, `g_neg=w/(1+t)`, `g_pos=w*t/(1+t)`, constant-amplitude `L+R=w`; near-field two-pass at `r=sqrt(x_ms^2+z_ms^2)<2.5`, `w=r/5+0.5`; world `x_ms=dx`, `z_ms=-dy`; stereo [-90,+90] assumed). Source z from `LvlEnvSound`, listener z from `glgame`; base gain stays `vol_b*effect_volume`. Non-goals: EAX/reverb, occlusion/obstruction, cones, doppler, surround speaker configs, camera mode 2. | Extracted from `dsound.dll` (SHA `6B6220AF…9671B5`, v10.0.22000) and cross-checked against Wine `dlls/dsound/sound3d.c` (distance matches; Wine pan differs and is unused); fixes the P8c user-oracle (mech too loud, wrong pan) without guessing DS3D math. Research `docs/research/p8d-ds3d-distance-pan.md`; spec `docs/specs/2026-12-10-p8d-ds3d-distance-pan-design.md`. |
 ```
 
-- [ ] **Step 2: Run full ctest**
+- [x] **Step 2: Run full ctest**
 
 ```powershell
 $env:PATH="I:\goldenland2dec\.local\toolchains\llvm-mingw-20261006-ucrt-x86_64\bin;I:\goldenland2dec\.local\toolchains\ninja;I:\goldenland2dec\.local\toolchains\cmake\cmake-4.4.4-windows-x86_64\bin;$env:PATH"
@@ -814,14 +814,14 @@ ctest --test-dir build --output-on-failure
 Expected: 23/23 passed, 0 failed; record the real count/time. Close `glgame.exe` if
 linking fails.
 
-- [ ] **Step 3: Update STATUS/PROJECT**
+- [x] **Step 3: Update STATUS/PROJECT**
 
 Replace the `Current task (2026-12-10) — P8d` block in `docs/STATUS.md` with a
 completed P8d section: what changed, research RVA/table, focused/full test outputs,
 manual audible gate open (user), next step. Append the P8d result to the P8 row in
 `docs/PROJECT.md`.
 
-- [ ] **Step 4: Tick plan checkboxes and verify encoding**
+- [x] **Step 4: Tick plan checkboxes and verify encoding**
 
 ```powershell
 $files=@('docs/research/p8d-ds3d-distance-pan.md',
@@ -838,7 +838,7 @@ foreach ($p in $files) {
 
 Expected: `nul=0`, `bom=False`, unticked count `0`.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add docs/DECISIONS.md docs/STATUS.md docs/PROJECT.md \

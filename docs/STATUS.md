@@ -2,33 +2,43 @@
 
 Обновлено: 2026-12-10
 
-## Current task (2026-12-10) — P8d: DS3D distance attenuation + stereo pan
+## P8d — DS3D distance attenuation + stereo pan (automated green 2026-12-10; manual audible gate open)
 
-- **Spec:** `docs/specs/2026-12-10-p8d-ds3d-distance-pan-design.md`
-  (approved 2026-12-10). План — следующий шаг (`writing-plans`).
 - **Задача:** заменить provisional-позиционную модель на DS3D-эквивалент,
   который использует оригинал через `dare.dll`: listener 3D + изо-ориентация
   (`z=1.5`, front `(0,−1,0)`, top `(0,0,1)`), inverse-distance gain
-  (`min/d`, rolloff=1), stereo equal-power pan по ориентации; source `z`
+  (`min/d`, rolloff=1), stereo tangent-pan по ориентации; source `z`
   из `LvlEnvSound`; гейт по 3D.
-- **Research-гейт:** Ghidra по `dsound.dll` (RTTI `CSw3dObject`/
-  `CMultiPan3dObject`) + сверка с Wine `sound3d.c`; таблица gain/pan с
-  RVA/константами; при неудаче — STOP без догадок.
-- **Research review (2026-12-10):** Critical — первая версия Task 1 подменила
-  MS-pan на Wine equal-power (нарушение binding-гейта). Исправлено: MS
-  `CMultiPan3dObject` tangent-закон (`t=tan((A/(A+B))·π/2)`,
-  `g_neg=w/(1+t)`, `g_pos=w·t/(1+t)`, near-field два прохода при
-  `r<2.5`) извлечён из `FUN_510a656d`/`FUN_510a610e` (disasm
-  `0x510a66bc–0x510a66e7`, `0x51091000=π/2`), таблица перегенерирована
-  (front 0.5/0.5, NE 0.2929/0.7071, …). Wine — только cross-check distance
-  (pan у Wine другой). Spec §5/§7, plan Task 3, D-123 синхронизированы.
-- **Критерии:** research-таблица; Mixer unit gain/pan; Ambience регрессия;
-  full `ctest` с `GL_GAME_DIR` 0 failed; `glgame --help` без изменений;
-  D-123; manual audible gate — пользователь.
-- **Команды проверки:** `cmake --build build`;
-  `build\bin\gl_audio_tests.exe`;
-  `build\bin\gl_assets_real_tests.exe --test-case="*level environment*"`;
-  `ctest --test-dir build --output-on-failure`.
+- **Spec/plan/research:** `docs/specs/2026-12-10-p8d-ds3d-distance-pan-design.md`,
+  `docs/plans/2026-12-10-p8d-ds3d-distance-pan.md`,
+  `docs/research/p8d-ds3d-distance-pan.md`; **D-123**.
+- **Research (Task 1):** `dsound.dll` SHA `6B6220AF…9671B5`
+  (v10.0.22000, ImageBase `0x51080000`), Ghidra RTTI + `llvm-objdump`:
+  distance `FUN_510a5ec0` (RVA `0x25ec0`) —
+  `gain=min/(min+rolloff·(d−min))`, `d≤min→1`, `d>max→mute`; 3D distance
+  `FUN_510a6930`/`FUN_510a176f` (`0x26930`/`0x2176f`); pan
+  `FUN_510a610e`/`FUN_510a656d` (`0x2610e`/`0x2656d`) — tangent-закон
+  `t=tan((A/(A+B))·π/2)`, `g_neg=w/(1+t)`, `g_pos=w·t/(1+t)`,
+  near-field `r<2.5`, `w=r/5+0.5`. Wine `sound3d.c` — только
+  cross-check distance (pan/`d>max` отличаются).
+- **Реализовано (Tasks 1–4):**
+  - `audio`: `Mixer::set_listener(x,y,z)` (+`listener_z_`), positional
+    voice `world_z`, 3D distance/gate `d<=outer`, `gain=min/d`; MS
+    tangent-pan (`pan_tangent`) с near-field двумя проходами.
+  - `audio`: `Ambience::update(x,y,listener_z,day,now)` overload;
+    `emitter.z` пробрасывается в `play_positional_stream`.
+  - `tools/glgame`: `ambience_->update(center.x, center.y, 1.5f, ...)`.
+- **Проверка (2026-12-10):**
+  - Полный `ctest` с `GL_GAME_DIR` → **23/23 passed, 0 failed**,
+    `100% tests passed out of 23`, `Total Test time (real) = 2077.67 sec`.
+  - `gl_audio_tests.exe` → `68 | 68 passed | 0 failed`, assertions
+    `327/327`, `Status: SUCCESS!`.
+- **Статус:** automated green (full `ctest` 23/23). **Manual audible gate
+  open (пользователь):** mech заметно тише вдали, панорама east/west
+  слышна — агент manual pass не подтверждает.
+- **Дальше:** P8d закрыт как срез DARE/DS3D distance/pan; остальные
+  P8-остатки (EAX/reverb, occlusion, surround speaker configs, camera
+  mode 2) — отдельные срезы по необходимости.
 
 ## P8c-followup — Ambient scheduling + `vol_b` (automated green 2026-12-10; manual audible gate open)
 
