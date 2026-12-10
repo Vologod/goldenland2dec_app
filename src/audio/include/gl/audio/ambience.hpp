@@ -36,6 +36,7 @@ class Ambience {
         std::uint32_t interval_min_ms = 0;
         std::uint32_t interval_span_ms = 0;
         std::uint64_t next_ms = 0;
+        std::uint64_t pending_deadline_ms = 0;
         bool loop = false;
         bool muted = false;
         bool seen_active = false;

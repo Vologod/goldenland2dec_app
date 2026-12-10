@@ -115,8 +115,16 @@ void Ambience::update(float listener_x, float listener_y, bool day, std::uint64_
                 update_mute(emitter, day);
                 continue;
             }
-            if (!emitter.seen_active) continue;
-            emitter.handle = 0;
+            if (emitter.seen_active) {
+                emitter.handle = 0;
+            } else if (now_ms >= emitter.pending_deadline_ms) {
+                mixer_.stop(emitter.handle);
+                emitter.handle = 0;
+                schedule(emitter, now_ms);
+                continue;
+            } else {
+                continue;
+            }
         }
         if (emitter.next_ms > now_ms) continue;
         if (emitter.next_ms < prev_ms_) {
@@ -146,6 +154,10 @@ void Ambience::update(float listener_x, float listener_y, bool day, std::uint64_
         }
         emitter.seen_active = false;
         emitter.muted = false;
+        const std::uint64_t grace = std::max<std::uint64_t>(emitter.interval_min_ms, 1u);
+        const std::uint64_t maximum = std::numeric_limits<std::uint64_t>::max();
+        emitter.pending_deadline_ms =
+            (now_ms > maximum - grace) ? maximum : now_ms + grace;
         update_mute(emitter, day);
     }
     prev_ms_ = now_ms;

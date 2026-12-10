@@ -369,3 +369,26 @@ TEST_CASE("ambience stop requests stop on active streams") {
     mixer.collect();
     CHECK(log[0].stream->stop_called);
 }
+
+TEST_CASE("ambience reschedules an emitter whose start never becomes active") {
+    Mixer mixer;
+    mixer.set_output(22050, 2);
+    std::vector<OpenRecord> log;
+    Ambience ambience(mixer, make_loader(), make_factory(log, 2), fixed_random(0.0f));
+    ambience.apply(
+        {make_sound("sounds/locations/bulk.wav", 0, 0, 5, 0.7f, 100, 0x8, 10, 20)});
+
+    ambience.update(0.0f, 0.0f, true, 1000);
+    ambience.update(0.0f, 0.0f, true, 2000);
+    REQUIRE(log.size() == 1);
+
+    run(mixer, 2048);
+
+    ambience.update(0.0f, 0.0f, true, 2001);
+    CHECK(log.size() == 1);
+    ambience.update(0.0f, 0.0f, true, 3000);
+    CHECK(log.size() == 1);
+    ambience.update(0.0f, 0.0f, true, 4000);
+    REQUIRE(log.size() == 2);
+    CHECK(any_audible(run(mixer, 1)));
+}
