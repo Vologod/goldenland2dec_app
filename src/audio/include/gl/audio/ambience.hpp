@@ -24,6 +24,8 @@ class Ambience {
     void set_effect_volume(float v);
     void apply(const std::vector<gl::assets::LvlEnvSound>& sounds);
     void update(float listener_x, float listener_y, bool day, std::uint64_t now_ms);
+    void update(float listener_x, float listener_y, float listener_z, bool day,
+                std::uint64_t now_ms);
     void stop();
 
   private:
@@ -32,6 +34,7 @@ class Ambience {
         std::shared_ptr<const gl::assets::Bytes> bytes;
         StreamFormat format = StreamFormat::wav;
         float x = 0.0f, y = 0.0f, inner = 0.0f, outer = 0.0f, gain = 1.0f;
+        float z = 0.0f;
         std::uint32_t flags = 0;
         std::uint32_t interval_min_ms = 0;
         std::uint32_t interval_span_ms = 0;

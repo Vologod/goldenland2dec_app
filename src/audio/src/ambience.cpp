@@ -57,6 +57,7 @@ void Ambience::apply(const std::vector<gl::assets::LvlEnvSound>& sounds) {
         emitter.format = resolved->ogg ? StreamFormat::ogg : StreamFormat::wav;
         emitter.x = sound.x;
         emitter.y = sound.y;
+        emitter.z = sound.z;
         emitter.outer = sound.field7;
         emitter.inner =
             (sound.field6 > 0.0f && sound.field6 < sound.field7) ? sound.field6 : 0.0f;
@@ -102,7 +103,12 @@ void Ambience::update_mute(Emitter& emitter, bool day) {
 }
 
 void Ambience::update(float listener_x, float listener_y, bool day, std::uint64_t now_ms) {
-    mixer_.set_listener(listener_x, listener_y);
+    update(listener_x, listener_y, 0.0f, day, now_ms);
+}
+
+void Ambience::update(float listener_x, float listener_y, float listener_z, bool day,
+                      std::uint64_t now_ms) {
+    mixer_.set_listener(listener_x, listener_y, listener_z);
     if (!have_prev_) {
         have_prev_ = true;
         prev_ms_ = now_ms;
@@ -149,7 +155,7 @@ void Ambience::update(float listener_x, float listener_y, bool day, std::uint64_
         }
         emitter.handle = mixer_.play_positional_stream(
             std::move(stream), emitter.x, emitter.y, emitter.inner, emitter.outer,
-            emitter.gain * effect_volume_);
+            emitter.gain * effect_volume_, emitter.z);
         if (emitter.handle == 0) {
             schedule(emitter, now_ms);
             continue;

@@ -412,3 +412,31 @@ TEST_CASE("ambience reschedules an emitter whose start never becomes active") {
     REQUIRE(log.size() == 2);
     CHECK(any_audible(run(mixer, 1)));
 }
+
+TEST_CASE("ambience includes listener and source z in attenuation") {
+    {
+        Mixer mixer;
+        mixer.set_output(22050, 2);
+        std::vector<OpenRecord> log;
+        Ambience ambience(mixer, make_loader(), make_factory(log), fixed_random(0.0f));
+        ambience.apply(
+            {make_sound("sounds/locations/mech.wav", 0, 0, 1.0f, 1.0f, 100, 0x80)});
+        ambience.update(0.0f, 0.0f, 4.0f, true, 1000);
+        ambience.update(0.0f, 0.0f, 4.0f, true, 2000);
+        auto out = run(mixer, 1);
+        CHECK(amplitude(out) == doctest::Approx(250.0f).epsilon(0.02));
+    }
+    {
+        Mixer mixer;
+        mixer.set_output(22050, 2);
+        std::vector<OpenRecord> log;
+        Ambience ambience(mixer, make_loader(), make_factory(log), fixed_random(0.0f));
+        LvlEnvSound sound = make_sound("sounds/locations/mech.wav", 0, 0, 1.0f, 1.0f, 100, 0x80);
+        sound.z = 4.0f;
+        ambience.apply({sound});
+        ambience.update(0.0f, 0.0f, 0.0f, true, 1000);
+        ambience.update(0.0f, 0.0f, 0.0f, true, 2000);
+        auto out = run(mixer, 1);
+        CHECK(amplitude(out) == doctest::Approx(250.0f).epsilon(0.02));
+    }
+}
