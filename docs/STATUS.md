@@ -2,6 +2,23 @@
 
 Обновлено: 2026-12-10
 
+## Current task (2026-12-10) — Parity audit P8: full re-verification
+
+- **Spec:** `docs/specs/2026-12-10-parity-audit-p8-design.md` (approved
+  2026-12-10). План — следующий шаг (`writing-plans`).
+- **Задача:** заново подтвердить P8-1…P8-15 (Client/DARE/dsound/SENV/
+  listener/scheduler/volumes/port) по бинарникам, реальным данным и
+  live-памяти; обновить `parity-matrix` и создать приоритетный backlog.
+- **Live:** расширить `tools/live/gl_live_capture` read-only режимом
+  `--audio-scan` (manager/listener/camera mode/rec-поля; без записи в
+  процесс/DRM); иначе `unverified`.
+- **Критерии:** каждый пункт со статусом+evidence; live-захват `l1_1`
+  или причина unverified; matrix/STATUS/D-124; production-код не меняется;
+  `tools/live` 32-bit smoke; docs UTF-8; manual gates — пользователь.
+- **Команды проверки:** 32-bit build `gl_live_capture` + `--help`;
+  `--audio-scan` с запущенной игрой; static `llvm-objdump`/Ghidra;
+  focused `gl_audio_tests`/real (baseline, без изменения кода).
+
 ## P8d — DS3D distance attenuation + stereo pan (automated green 2026-12-10; manual audible gate open)
 
 - **Задача:** заменить provisional-позиционную модель на DS3D-эквивалент,
