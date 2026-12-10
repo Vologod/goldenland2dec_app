@@ -24,10 +24,10 @@
 | P8-2 | `D_PlaySound` + dialog voice | Client.dll | verified | Server ID→handler `0x1000007`→`0x1403FCEC` (`0x14042592`–`0x140425A2`); strip ext `0x140435AF`; Client `sounds\dialogs\%s.wav` `0x120A12B6` → load `0x120BFBA4` → play `0x120BF928` (§2.2) | ID-бинд живёт в `Server.dll`, не в Client |
 | P8-3 | Audio path resolver | Client.dll | verified | `0x120BEF2C`: срез `.<ext>` `0x120BEF7C`, порядок `.wav`(`0x121320A0`)→`.ogg`(`0x121320A8`), пустой сентинел `0x12122710`, VFS-exists `0x120BEFDF` (§2.3) | - |
 | P8-4 | `gv_sound_*` slots/defaults | Server/Client/config | verified | `0x120029A7`–`0x12002A0E`: effect=100→`0x12106B08`, speak=100→`0x12106B04`, music=35→`0x12106B00`, eax=1→`0x12106AFC`, fading=300→`0x12106AF8` (§2.4) | server-дубль не разбирался заново |
-| P8-5 | `BLK_SENV` 48B→0x3c | GoldenLand.exe + live | verified | `BLK_SENV` file `0x51CA8`/RVA `0x84CA8`/VA `0x484CA8`; xref `0x4272AA`; ветка `0x4272CD` — virtual-call на `[0x46D864]` (BSS) (§2.5); live `l1_1`: 4 записи совпадают с SENV по `x,y,z,radius,vol_a,vol_b,field6/7,b,c,d` (§P8-LIVE) | runtime-vtable `[0x46D864]` (тело парсера) — P8-B2; `mech a` live≠SENV — P8-B14 |
+| P8-5 | `BLK_SENV` 48B→0x3c | GoldenLand.exe + live | verified | `BLK_SENV` file `0x51CA8`/RVA `0x84CA8`/VA `0x484CA8`; xref `0x4272AA`; ветка `0x4272CD` — virtual-call на `[0x46D864]` (BSS) (§2.5); live `l1_1`: 4 записи совпадают с SENV по `x,y,z,radius,vol_a,vol_b,field6/7,b,c,d` (§P8-LIVE) | runtime-vtable `[0x46D864]` (тело парсера) — P8-B2; `mech a` live `0`≠SENV/prior live `25` — P8-B14 |
 | P8-6 | Listener/camera mode/orientation | Client.dll + live | verified | `0x120BCD1C`: mode `+0x34`; cells `+0x38/+0x3C`→`+0x44/+0x48`; `+0x4C` z=1.5 (mode 0/1) / `[+0x40]`=30 (mode 2); front `+0x50..+0x58`; top `+0x5C..+0x64`; `Set3DFactors(-1,1,1)` `0x120BCD8E`; `Set3DPosition`+`Apply3D` `0x120BCE2F` (§2.6); **live `l1_1` = mode 2: z=30, front `(0,0,-1)`, top `(0,-1,0)`** (§P8-LIVE) | порт использует mode 0/1 z=1.5 — расхождение P8-B12 |
 | P8-7 | Music/day-night streams | Client.dll + data | partial | `StreamCreateFile@20` `[0x120F5030]` @`0x120C116B`/`0x120C1208`; `SampleLoad@24` @`0x120C103D`; `StreamPlay@16` @`0x120BFAD0` (flags=4 для music-wrapper `0x120BF240`); `MusicStop/Free` `0x120C04FB`/`0x120C0500` (§2.7) | day/night ambient stream-choice + host-политика — unverified; `MusicHandleEvents` импортирован, прямого `E8`-вызова нет |
-| P8-8 | Scheduler a,b/flags/timers/group | Client.dll + live | verified | `0x120BC5A4`: now/prev `+0x74/+0x78` (`timeGetTime` `0x120BC5BD`), stride `0x3C`, next `+0x04`; flags `+0x34` `0x1/0x2/0x4/0x8/0x40/0x80/0x100` (§2.8); interval `+0x2C/+0x30`; group `+0x38`; live `l1_1` a/b/c/d = `0/40/0x80/0`,`14/43/0x8/0`,`14/31/0x8/0`,`12/31/0x8/0` (§P8-LIVE) | `mech a` live `0`≠SENV `25` — P8-B14 |
+| P8-8 | Scheduler a,b/flags/timers/group | Client.dll + live | verified | `0x120BC5A4`: now/prev `+0x74/+0x78` (`timeGetTime` `0x120BC5BD`), stride `0x3C`, next `+0x04`; flags `+0x34` `0x1/0x2/0x4/0x8/0x40/0x80/0x100` (§2.8); interval `+0x2C/+0x30`; group `+0x38`; live `l1_1` a/b/c/d = `0/40/0x80/0`,`14/43/0x8/0`,`14/31/0x8/0`,`12/31/0x8/0` (§P8-LIVE) | `mech a` live `0`≠SENV `25` и ≠ prior live `25` (runtime mutation) — P8-B14 |
 | P8-9 | `vol_a` EAX, `cfg`, effect volume | Client.dll + live | verified | `cfg=[0x12106B08]+0x8C` `0x120BC62B`/`0x120BCFAB`; `vol_b +0x20` × effect `0x120BCFAB`; `vol_a +0x1C`→`ChannelSetEAXMix` `0x120BD4A3`–`0x120BD4AF` (§2.9); live `effect_volume=100` (§P8-LIVE) | семантика EAX-аргумента из имени импорта |
 | P8-10 | DARE 3D API mapping/args | Client.dll + dare.dll | verified | format-строки `dare.dll` + дизасм: `Set3DFactors(distf,rollf,doppf)` `0x100267D4` (негатив skip, `0x100241B8`=0.0); `ChannelSet3DAttributes(handle,mode,min,max,iangle,oangle,outvol)` `0x10026C74` → `+0x4d0..+0x4e4`; `Apply3D`→CommitDeferredSettings (listener vt `+0x44`); Client `0x120BD4D7..EE` mode=0,min/max=`+0x24/+0x28`,360,360,100; `SamplePlay3DEx@32` `0x120BF9BF/A42`, `StreamPlay@16` `0x120BFAD0` (§2.10) | семантика доп. аргументов StreamPlay(a3)/SamplePlay3DEx (P8-B6) |
 | P8-11 | DS3D distance/pan | dsound.dll | partial | fresh Ghidra+objdump на SHA `6B62…1B5`: distance `FUN_510a5ec0` `min/(min+rolloff(d−min))`, `d≤min→1`, `d>max`→clamp+флаг/mute; `sqrt`=`√(x²+y²+z²)`; pan `FUN_510a610e` `atan2(+0xfc,+0x104)`+near `r<2.5`,`w=r/5+0.5`,2 прохода; tan-law `FUN_510a656d`; константы 602.06/301.03/π/2/1e-5/2.5/5.0/0.5 сверены из памяти (§2.11) | stereo `[−90,+90]` — assumption (live P8-B5); world→listener mapping — derivation (live `l1_1` mode 2: front `(0,0,-1)`, top `(0,-1,0)`, §P8-LIVE) |
@@ -195,7 +195,8 @@ interval `a=+0x2C`, `b=+0x30` (play `0x120BD08D`/`0x120BD1A2`), `vol_b=+0x20`,
 35286116/35286116`; `a/b/c/d` = `0/40/0x80/0`,`14/43/0x8/0`,`14/31/0x8/0`,
 `12/31/0x8/0`. `+0x04` (next-event) rec0/rec1 уже в прошлом, rec2/rec3 — на
 ~1.3–1.7 s в будущем, что согласуется с планировщиком. `mech a` live `0`≠SENV
-`25` — P8-B14. `+0x08` — heap-указатель пути (не таймер, P8-B15).
+`25` и ≠ prior live oracle 2026-12-09 `25` (`p8c:446`) — P8-B14 (runtime
+mutation). `+0x08` — heap-указатель пути (не таймер, P8-B15).
 
 ### P8-9 — `vol_a`/EAX, `cfg`, effect-volume (verified)
 
@@ -211,8 +212,10 @@ ebp,[eax+0x8C]`; `0x120BD2BD fld [edx+esi+0x20]` (vol_b) сравнение/ма
 `0x120D2470` = `jmp [0x120F5080]` (`_DARE_ChannelSetEAXMix@8`). Тот же
 effect-volume применяется и в обновлении записей (`0x120BC84F`–`0x120BC88F`).
 Статус: **verified** (static + live §P8-LIVE). Live `effect_volume=100`
-(`cfg=[0x12106B08]+0x8C`), т.е. runtime `gv_sound_effect_vol` = 100 (default);
-подтверждает `p8c` §9.5. «EAX» — по имени импорта.
+(`cfg=[0x12106B08]+0x8C`), что согласуется со значением-дефолтом
+`gv_sound_effect_vol` (100, P8-9); идентификация слота `cfg`↔`gv_sound_effect_vol`
+остаётся статической (снимок подтверждает значение, не слот). «EAX» — по
+имени импорта.
 
 ### P8-LIVE — live-снимок аудио-менеджера `l1_1` (Task 6)
 
@@ -257,17 +260,21 @@ effect-volume применяется и в обновлении записей (
   в одном heap-регионе: `71182112=0x043E2720`, `71184920=0x043E3218`,
   `71185496=0x043E3458`, `71185352=0x043E33C8`, что согласуется с `char*`
   буфером пути (`p8c` §2: `+0x08` = heap-буфер пути; free в деструкторе
-  `FUN_120be598:124037-124040`). Инструмент пишет его под именем `timer_other`
-  — это **misnomer** (P8-B15); таймер здесь только `+0x04` (next-event, ms).
+  `FUN_120be598:124037-124040`). Имя `timer_other` — унаследованный **misnomer
+  в обоих местах**: поле инструмента и колонка `+0x08` («timer/other») в
+  `p8c` live-oracle таблице; таймер здесь только `+0x04` (P8-B15).
 - **`+0x04` = next-event (ms):** rec0 `29560844` и rec1 `35282882` уже в
   прошлом (`< timer_now`), rec2 `35287796` и rec3 `35287408` — в будущем на
   ~1.3–1.7 s; согласуется с `0x120BC5A4`/`0x120BD02C`.
 - **`a,b,c,d` (live) vs `BLK_SENV` (`p8c` §3):** rec1–3 (`bulk`) совпадают 1:1
   (`14/43/0x8/0`, `14/31/0x8/0`, `12/31/0x8/0`); rec0 (`mech`, `0xFFFF0003`)
-  `b=40,c=0x80,d=0` тоже совпадают, но **`a`: live `0` ≠ SENV `25`** — реальное
-  расхождение (P8-B14). Остальные поля (`x,y,z, radius=5, vol_a=1,
-  vol_b=1/0.7/0.76/0.7, f6=4.1/3.9/3.7/3.4, f7=63.8/60.5/52.9/50.4`) совпадают
-  1:1 с SENV ⇒ host-маппинг `BLK_SENV→0x3c` подтверждён live (P8-5).
+  `b=40,c=0x80,d=0` тоже совпадают, но **`a`: live `0` ≠ SENV `25` и ≠ prior
+  live oracle 2026-12-09 `25`** (`p8c-positional-audio.md:446`) — реальное
+  расхождение (P8-B14). Тот факт, что прошлый live-oracle уже видел `25`, а
+  этот — `0`, указывает на **runtime-мутацию `+0x2C`** (напр. обнуление после
+  loop-play), а не на «host маппит иначе». Остальные поля (`x,y,z, radius=5,
+  vol_a=1, vol_b=1/0.7/0.76/0.7, f6=4.1/3.9/3.7/3.4, f7=63.8/60.5/52.9/50.4`)
+  совпадают 1:1 с SENV ⇒ host-маппинг `BLK_SENV→0x3c` подтверждён live (P8-5).
 - **`camera_mode=2`, `listener_pos.z=30`, `front=(0,0,-1)`, `top=(0,-1,0)`** —
   точно ветка `mode==2` §2.6/`p8c` §1 (`+0x4C=[+0x40]` дефолт `30.0f`; A
   `(0,0,-1)`, B `(0,-1,0)`). Это **опровергает** ожидание `p8c` §9.2 («изо-камера
@@ -277,18 +284,27 @@ effect-volume применяется и в обновлении записей (
   `field7`: rec2 `d=√(40²+0²+30²)≈50.0 < 52.9`, rec3 `d≈39.9 < 50.4`,
   rec1 `d≈54.8 < 60.5` (слышны), rec0 `d≈88.8 > 63.8` (за гейтом). ⇒ порт с
   фиксированным z=1.5 (mode 0/1) и изо-front `(0,-1,0)`/top `(0,0,1)` не
-  соответствует рабочему `l1_1` (P8-B12).
-- **`effect_volume=100`** — live `cfg` действительно 100 (default
-  `gv_sound_effect_vol`), подтверждает `p8c` §9.5 и P8-9.
+  соответствует рабочему `l1_1` (P8-B12). **Оговорка:** это конкретное
+  состояние камеры/вид `l1_1`; z=30 (и mode 2) нельзя хардкодить для всех
+  видов/уровней без отдельного оракула.
+- **`effect_volume=100`** — live `cfg` действительно 100; согласуется со
+  значением-дефолтом `gv_sound_effect_vol` (P8-9). Это подтверждает
+  **значение-дефолт**, но не идентичность слота (`cfg`↔`gv_sound_effect_vol`
+  остаётся статической привязкой).
 - `timer_now==timer_prev==35286116` — снимок попал в момент, когда `+0x78` уже
   равен `+0x74`; на семантику полей не влияет.
+- `listener_cells=(69,69)` здесь vs `(91,78)` в prior live-oracle 2026-12-09
+  (`p8c:425`) — разные позиции камеры/моменты снимка, не противоречие.
 
 Расхождения для Task 7 (записать оба факта, порт не «чинить» здесь):
 
 - `p8c-positional-audio.md` §1/§9.2 ожидает mode 0/1 (z=1.5) и обосновывает это
   `radius²=25`; live — mode 2 (z=30), гейт по `field7` (+0x28). Оба варианта
   зафиксированы; актуальный live-факт — mode 2.
-- `p8c` §3 таблица: `mech a=25`; live `+0x2C`=0. Оба значения зафиксированы.
+- `p8c` §3 таблица `mech a=25` **и** prior live oracle 2026-12-09 `a=25`
+  (`p8c-positional-audio.md:446`); текущий захват `a=0`
+  (`audio-l1_1.txt:15`). Оба значения зафиксированы; указывает на
+  runtime-мутацию `+0x2C` (P8-B14).
 
 ### P8-10…P8-12 details (Task 3, static re-verification)
 
@@ -483,11 +499,15 @@ Doppler/Velocity`) ⇒ **not used** (статически).
   не моделируется: оригинал на `l1_1` = mode 2 (z=30, front `(0,0,-1)`,
   top `(0,-1,0)`), порт фиксирует mode 0/1 (z=1.5, front `(0,-1,0)`,
   top `(0,0,1)`, `main.cpp:1063`) ⇒ расхождение z и ориентации слушателя.
-  **P8-B14** (`P2`) — `mech` live `+0x2C`=0 ≠ SENV `a`=25 (§P8-LIVE);
-  выяснить, обнуляет ли host интервал для loop-записей (`c&0x80`) или
-  маппит иначе; не разрешать молча (Task 7). **P8-B15** (`P3`) — инструмент
-  пишет `+0x08` под именем `timer_other`, но это heap-указатель пути;
-  переименовать поле/задокументировать, чтобы не трактовали как время.
+  **P8-B14** (`P2`) — `mech` live `+0x2C`=0 ≠ SENV `a`=25 **и** ≠ prior live
+  oracle 2026-12-09 `a=25` (`p8c:446`, под `## Live oracle`); захват
+  `audio-l1_1.txt:15` = `0`. Т.к. прошлый live уже видел `25`, вероятна
+  **runtime/Client-side мутация `+0x2C`** (напр. обнуление после loop-play),
+  а не «host маппит иначе». Task 7: разобрать runtime-мутацию `+0x2C` для
+  loop-записей (`c&0x80`) vs host-маппинг; не разрешать молча. **P8-B15**
+  (`P3`) — `+0x08` подписан `timer_other` (поле инструмента) и «timer/other»
+  в `p8c` live-oracle таблице, но это heap-указатель пути; переименовать/
+  задокументировать в обоих местах, чтобы не трактовали как время.
 
 ## 4. What was not checked
 
@@ -497,7 +517,9 @@ Doppler/Velocity`) ⇒ **not used** (статически).
   (кроме `mech a`, P8-B14).
 - **Расхождения для Task 7:** `p8c-positional-audio.md` §1/§9.2 ожидал mode
   0/1 (z=1.5) по `radius²=25`; live — mode 2 (z=30), гейт по `field7` (+0x28).
-  `p8c` §3 `mech a=25` vs live `a=0`. Оба факта записаны, порт не менялся.
+  `p8c` §3 **и** prior live oracle (`p8c:446`) `mech a=25` vs текущий live
+  `a=0`. Оба факта записаны, порт не менялся; вероятна runtime-мутация
+  `+0x2C` (P8-B14).
 - `Server.dll`-дубль регистрации `gv_sound_*` повторно не дизассемблировался.
 - DARE/DS3D (`P8-10…P8-12`) — **проверено в Task 3** (этот документ, §2.10–2.12).
   Не разрешено статически: геометрия спикеров `[-90,+90]` (P8-B5), доп.
