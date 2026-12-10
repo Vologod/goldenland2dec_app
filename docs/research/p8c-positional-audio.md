@@ -414,6 +414,11 @@ build\bin\glpak.exe extract "I:\Games\Златогорье-2" --file "levels/lvl
    привязка к `a,b` — host-side (unverified).
 5. **Приоритет:** один участник на `+0x38`-группу за проход + отсечка 60 s.
 
+6. **Громкость:** уточнено в P8c-followup (дизассемблер `0x120bd2bd`,
+   `0x120bcf08`): клиент читает громкость из `+0x20` (`vol_b`), а `+0x1c`
+   (`vol_a`) передаёт в `DARE_ChannelSetEAXMix`. Модель P8c «volume=vol_a»
+   заменена; см. `docs/research/p8c-followup-ambient-scheduling.md`.
+
 ## Live oracle (2026-12-09, GoldenLand.exe PID 15780, Client.dll @0x12000000)
 
 - DAT_12110f14 (RVA 0x110f14) -> manager ptr; +0x04 = records array ptr, +0x08 = count; stride x3c.
