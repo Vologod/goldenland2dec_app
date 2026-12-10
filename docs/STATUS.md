@@ -2,6 +2,23 @@
 
 Обновлено: 2026-12-10
 
+## Session checkpoint (2026-12-10, end)
+
+- HEAD `a69d94f`; дерево чистое; `main` запушен в `origin`.
+- **Сегодня завершено:** P8c-followup, P8d (DS3D distance/pan) и
+  P8 parity audit (D-124, первый срез программы полной ре-верификации).
+- **Тесты:** P8d full `ctest` 23/23, 0 failed (2390.92 s);
+  `gl_audio_tests` 71/71; P8-аудит production-код не менял,
+  `--audio-scan` tool собран 32-bit, live `l1_1` снят.
+- **P8 audit:** 15 строк — 9 verified / 5 partial / 1 unverified;
+  ключевой backlog **P1**: P8-B7 (EAX reverb) и P8-B12 (camera mode 2,
+  live z=30 vs порт z=1.5); P8-B1 закрыт live.
+- **Manual audible gates P8a–P8d:** `open` (пользователь; агент pass не
+  подтверждает).
+- **Дальше (завтра):** выбрать P1-backlog P8 (EAX/camera mode 2) или
+  следующий срез программы аудита: P0–P1 / P5–P7 / P2–P4.
+- `GoldenLand.exe` (PID 20272) может быть ещё запущен — можно закрыть.
+
 ## P8 parity audit (2026-12-10) — completed (D-124)
 
 - **Spec/report:** `docs/specs/2026-12-10-parity-audit-p8-design.md`;
