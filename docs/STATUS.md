@@ -26,6 +26,13 @@
   подтверждает).
 - **Backlog ID gap:** `P8-B13` в исходном отчёте не определён (номерной
   пропуск); не выдумывается. `P8-B1` закрыт live-захватом (Task 6).
+- **Residual (deferred minors):** `--audio-scan` hardening (partial
+  records при `count=0`, `flush` перед `good()`, мёртвый `manager_read`,
+  `module_range_ok` для audio RVA, help `--out` всё ещё пишет
+  `gl-specials-live-2`, отклонять нерелевантные флаги); live-capture
+  temp-файл не коммитится (provenance в отчёте); matrix «Всего строк:
+  174» помечен как исторический snapshot; `P8-B13` — зарезервированный
+  пропуск без строки.
 
 ### P8 audit backlog (prioritized; D-124)
 
