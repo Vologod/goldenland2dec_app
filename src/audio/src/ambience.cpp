@@ -1,16 +1,43 @@
 #include "gl/audio/ambience.hpp"
 #include "gl/assets/log.hpp"
 #include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <limits>
+#include <random>
 #include <string>
 #include <utility>
 
 namespace gl::audio {
+namespace {
+float default_random01() {
+    static thread_local std::mt19937 rng{static_cast<std::uint32_t>(
+        std::chrono::steady_clock::now().time_since_epoch().count())};
+    static thread_local std::uniform_real_distribution<float> dist(0.0f, 1.0f);
+    return dist(rng);
+}
 
-Ambience::Ambience(Mixer& mixer, FileLoader loader, StreamFactory factory)
+std::uint32_t deciseconds_to_ms(std::uint32_t value) {
+    constexpr std::uint32_t kMax = std::numeric_limits<std::uint32_t>::max();
+    if (value > kMax / 100u) return kMax;
+    return value * 100u;
+}
+
+bool gate_blocks(std::uint32_t flags, bool day) {
+    if ((flags & 0x1u) != 0 && day) return true;
+    if ((flags & 0x2u) != 0 && !day) return true;
+    return false;
+}
+} // namespace
+
+Ambience::Ambience(Mixer& mixer, FileLoader loader, StreamFactory factory, RandomFn random)
     : mixer_(mixer), loader_(std::move(loader)),
-      factory_(factory ? std::move(factory) : StreamFactory(open_stream)) {}
+      factory_(factory ? std::move(factory) : StreamFactory(open_stream)),
+      random_(random ? std::move(random) : RandomFn(default_random01)) {}
 
 Ambience::~Ambience() { stop(); }
+
+void Ambience::set_effect_volume(float v) { effect_volume_ = std::clamp(v, 0.0f, 1.0f); }
 
 void Ambience::apply(const std::vector<gl::assets::LvlEnvSound>& sounds) {
     stop();
@@ -23,40 +50,105 @@ void Ambience::apply(const std::vector<gl::assets::LvlEnvSound>& sounds) {
             gl::log(gl::LogLevel::warning, "ambience: cannot load audio: " + resolved->path);
             continue;
         }
-        auto data = std::make_shared<const gl::assets::Bytes>(std::move(bytes.value()));
-        auto stream = factory_(std::move(data),
-                               resolved->ogg ? StreamFormat::ogg : StreamFormat::wav, true,
-                               mixer_.output_rate());
-        if (!stream) {
-            gl::log(gl::LogLevel::warning, "ambience: cannot open stream: " + resolved->path);
-            continue;
-        }
-        const float volume = (sound.vol_a > 0.0f) ? std::clamp(sound.vol_a, 0.0f, 1.0f) : 1.0f;
-        float inner = (sound.field6 > 0.0f) ? sound.field6 : 0.0f;
-        if (inner >= sound.field7) inner = 0.0f;
-        const Mixer::VoiceHandle handle = mixer_.play_positional_stream(
-            std::move(stream), sound.x, sound.y, inner, sound.field7, volume);
-        if (handle == 0) continue;
-        emitters_.push_back(Emitter{handle, sound.c, false});
+        Emitter emitter;
+        emitter.bytes = std::make_shared<const gl::assets::Bytes>(std::move(bytes.value()));
+        emitter.format = resolved->ogg ? StreamFormat::ogg : StreamFormat::wav;
+        emitter.x = sound.x;
+        emitter.y = sound.y;
+        emitter.outer = sound.field7;
+        emitter.inner =
+            (sound.field6 > 0.0f && sound.field6 < sound.field7) ? sound.field6 : 0.0f;
+        emitter.gain = (sound.vol_b > 0.0f) ? std::clamp(sound.vol_b, 0.0f, 1.0f) : 1.0f;
+        emitter.flags = sound.c;
+        emitter.loop = (sound.c & 0x80u) != 0;
+        emitter.interval_min_ms = deciseconds_to_ms(sound.a);
+        if ((sound.c & 0x8u) != 0 && sound.a < sound.b)
+            emitter.interval_span_ms = deciseconds_to_ms(sound.b - sound.a);
+        emitters_.push_back(std::move(emitter));
     }
 }
 
-void Ambience::update(float listener_x, float listener_y, bool day) {
-    mixer_.set_listener(listener_x, listener_y);
-    for (Emitter& emitter : emitters_) {
-        const bool night_only = (emitter.flags & 0x1u) != 0;
-        const bool day_only = (emitter.flags & 0x2u) != 0;
-        bool muted = false;
-        if (day_only) {
-            muted = !day;
-        } else if (night_only) {
-            muted = day;
-        }
-        if (muted != emitter.muted) {
-            mixer_.set_mute(emitter.handle, muted);
-            emitter.muted = muted;
-        }
+std::uint64_t Ambience::interval_ms(const Emitter& emitter) {
+    std::uint64_t interval = emitter.interval_min_ms;
+    if (emitter.interval_span_ms != 0) {
+        const float r = std::clamp(random_(), 0.0f, 1.0f);
+        interval += static_cast<std::uint64_t>(std::llround(
+            static_cast<double>(emitter.interval_span_ms) * static_cast<double>(r)));
     }
+    return interval;
+}
+
+void Ambience::schedule(Emitter& emitter, std::uint64_t now_ms) {
+    const std::uint64_t interval = interval_ms(emitter);
+    const std::uint64_t maximum = std::numeric_limits<std::uint64_t>::max();
+    emitter.next_ms = (now_ms > maximum - interval) ? maximum : now_ms + interval;
+}
+
+void Ambience::update_mute(Emitter& emitter, bool day) {
+    const bool night_only = (emitter.flags & 0x1u) != 0;
+    const bool day_only = (emitter.flags & 0x2u) != 0;
+    bool muted = false;
+    if (day_only) {
+        muted = !day;
+    } else if (night_only) {
+        muted = day;
+    }
+    if (muted != emitter.muted) {
+        mixer_.set_mute(emitter.handle, muted);
+        emitter.muted = muted;
+    }
+}
+
+void Ambience::update(float listener_x, float listener_y, bool day, std::uint64_t now_ms) {
+    mixer_.set_listener(listener_x, listener_y);
+    if (!have_prev_) {
+        have_prev_ = true;
+        prev_ms_ = now_ms;
+        for (Emitter& emitter : emitters_) schedule(emitter, now_ms);
+        mixer_.collect();
+        return;
+    }
+    for (Emitter& emitter : emitters_) {
+        if (emitter.handle != 0) {
+            if (mixer_.is_active(emitter.handle)) {
+                emitter.seen_active = true;
+                update_mute(emitter, day);
+                continue;
+            }
+            if (!emitter.seen_active) continue;
+            emitter.handle = 0;
+        }
+        if (emitter.next_ms > now_ms) continue;
+        if (emitter.next_ms < prev_ms_) {
+            schedule(emitter, now_ms);
+            continue;
+        }
+        if (gate_blocks(emitter.flags, day)) {
+            emitter.next_ms = 1;
+            continue;
+        }
+        if (effect_volume_ <= 0.0f) {
+            schedule(emitter, now_ms);
+            continue;
+        }
+        auto stream = factory_(emitter.bytes, emitter.format, emitter.loop, mixer_.output_rate());
+        if (!stream) {
+            gl::log(gl::LogLevel::warning, "ambience: cannot open stream");
+            schedule(emitter, now_ms);
+            continue;
+        }
+        emitter.handle = mixer_.play_positional_stream(
+            std::move(stream), emitter.x, emitter.y, emitter.inner, emitter.outer,
+            emitter.gain * effect_volume_);
+        if (emitter.handle == 0) {
+            schedule(emitter, now_ms);
+            continue;
+        }
+        emitter.seen_active = false;
+        emitter.muted = false;
+        update_mute(emitter, day);
+    }
+    prev_ms_ = now_ms;
     mixer_.collect();
 }
 
@@ -64,6 +156,8 @@ void Ambience::stop() {
     for (const Emitter& emitter : emitters_) mixer_.stop(emitter.handle);
     emitters_.clear();
     mixer_.collect();
+    prev_ms_ = 0;
+    have_prev_ = false;
 }
 
 } // namespace gl::audio
