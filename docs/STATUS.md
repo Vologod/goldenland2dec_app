@@ -2,6 +2,19 @@
 
 Обновлено: 2026-12-11
 
+## Current task (2026-12-11) — P8-B16: zero interval for loop records
+
+- **Spec:** `docs/specs/2026-12-11-p8b16-loop-interval-design.md` (approved
+  2026-12-11). План — следующий шаг (`writing-plans`).
+- **Задача:** в `Ambience::apply` для `c&0x80` ставить `interval_min/span=0`
+  (повтор оригинала `0x120BE05D`); loop без `a*100` задержки и с 250 ms
+  grace; bulk без изменений. Закрывает P8-B16 и P8-B14.
+- **Критерии:** unit loop-тайминг; bulk/real без регрессий; full `ctest`;
+  D-129; STATUS/PROJECT/matrix; manual gate.
+- **Команды проверки:** `cmake --build build`;
+  `build\bin\gl_audio_tests.exe`; `ctest --test-dir build --output-on-failure`
+  с `GL_GAME_DIR`.
+
 ## P8-B14 — mech `+0x2C` interval (completed research 2026-12-11; Outcome B — port deviates; B14 open, fix P8-B16)
 
 - **Spec/plan/research:** `docs/specs/2026-12-11-p8b14-mech-interval-design.md`,
