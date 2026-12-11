@@ -2,18 +2,35 @@
 
 Обновлено: 2026-12-11
 
-## Current task (2026-12-11) — P8-B5: DS3D speaker geometry
+## P8-B5 — DS3D speaker geometry (completed 2026-12-11; Outcome A — stereo/wide confirmed, B5 closed)
 
-- **Spec:** `docs/specs/2026-12-11-p8b5-ds3d-geometry-design.md` (approved
-  2026-12-11). План — следующий шаг (`writing-plans`).
+- **Spec/plan/research:** `docs/specs/2026-12-11-p8b5-ds3d-geometry-design.md`,
+  `docs/plans/2026-12-11-p8b5-ds3d-geometry.md`,
+  `docs/research/p8b5-ds3d-geometry.md`; **D-130**.
 - **Задача:** подтвердить stereo `[-90,+90]` (или иную конфигурацию):
   static DARE `GetSpeakerConfig`/`SetSpeakerConfig`/`Init` + 32-bit
   read-only speaker probe; сопоставить с CMultiPan `owner+0xac/+0xb0`;
   outcome A/B/C. Production-код не меняется.
-- **Критерии:** config/angles evidence; P8-11/B5; matrix/STATUS/PROJECT;
-  D-130; docs UTF-8.
-- **Команды проверки:** objdump/Ghidra dare.dll; i686 probe build/run;
-  doc encoding.
+- **Evidence:**
+  - DARE `_DARE_GetSpeakerConfig@4` (`0xa3f0`) / `_DARE_SetSpeakerConfig@4`
+    (`0xa2b0`) только форвардят в `IDirectSound8::Get/SetSpeakerConfig`
+    (слоты vtable `+0x20`/`+0x24`); отдельного DARE-хранилища нет, а
+    `_DARE_Init@16` (`0x2b80`) не задаёт конфиг.
+  - 32-bit read-only probe (`tools/live/speaker_probe.cpp`) на этой системе,
+    3 прогона, exit 0: `speaker_config=0x00000008 dare_enum=8 config=stereo
+    geometry=wide`; enum 8 = `STEREO(4)|DSSPEAKER_GEOMETRY_WIDE(20)`.
+  - Wine/DS3D: STEREO/HEADPHONE → углы спикеров `[-90°,+90°]` независимо от
+    geometry; порт уже использует эту панораму.
+- **Решение:** D-130 — Outcome A: stereo/wide подтверждён для этой системы;
+  P8-B5 закрыт, P8-11 speaker-geometry снят/поднят до `verified`;
+  production-код не менялся.
+- **Проверка:** objdump `dare.dll` `0xa3f0`/`0xa2b0`/`0x2b80`; i686 probe
+  build/run 3× (exit 0); docs encoding `nul=0`/`bom=False`; unticked plan `0`.
+- **Manual audible gate:** остаётся `open` у пользователя (агент pass не
+  подтверждает).
+- **Residual (deferred minors):** проба снимает DARE-enum (`GetSpeakerConfig`),
+  а не конкретные углы из MS `dsound.dll` (`owner+0xb0`, §5.3 research);
+  live-чтение углов остаётся опциональным. Других residual нет.
 
 ## P8-B16 — zero interval for loop records (completed 2026-12-11; B16 done, B14 done/fixed)
 
@@ -233,8 +250,8 @@
   `dare.dll`/`dsound.dll`), реальными данными (`l1_1`) и read-only live
   (`--audio-scan`, PID 20272) проведён аудит P8-1…P8-15 (статусы по
   evidence); matrix заменена на строки P8-1…P8-15; backlog ниже.
-- **Итог статусов (15):** `verified` 10 — P8-1/2/3/4/5/6/8/9/10/12;
-  `partial` 4 — P8-7/11/13/15; `unverified` 1 — P8-14 (manual gates open).
+- **Итог статусов (15):** `verified` 11 — P8-1/2/3/4/5/6/8/9/10/11/12;
+  `partial` 3 — P8-7/13/15; `unverified` 1 — P8-14 (manual gates open).
 - **Live-находки (порт не менялся):**
   - `camera_mode=2`, listener `z=30`, front `(0,0,-1)`, top `(0,-1,0)`;
     порт фиксирует mode 0/1 (`z=1.5`, front `(0,-1,0)`, top `(0,0,1)`,
@@ -244,6 +261,8 @@
     → **P8-B14** (закрыт фиксом **P8-B16**; D-128/D-129).
   - EAX-реверб используется (`SetEAXParameters`, `gv_sound_eax=1`), порт не
     моделирует → **P8-B7** (закрыт 2026-12-11 как no-op, D-126).
+  - DS3D speaker geometry: DARE 32-bit probe → stereo/wide, `[-90,+90]`
+    подтверждён → **P8-B5** (закрыт 2026-12-11, D-130).
   - distance `min/d` (rolloff=1) вместо `min/(min+rolloff(d−min))` → **P8-B8**.
   - Android lifecycle (pause/resume/reopen/focus) отсутствует → **P9**.
 - **Manual audible gates:** P8a–P8d — `open` (пользователь; агент pass не
@@ -268,7 +287,8 @@ software-фолбэка нет; порт без reverb); `P8-B12` (camera mode 2
  — SENV-запись, `0x80` loop/`0x8` random, live/port совпали). Остальное — P2 (позиционное
 аудио/robustness) и P3 (docs/уточнения); открытых P2-пунктов по loop-интервалу нет:
 `P8-B14` (loop interval `a`, D-128) и его фикс `P8-B16` закрыты 2026-12-11 (D-129);
-остаются открытыми `P8-B2` (SENV parser) и `P8-B3` (ambience policy).
+`P8-B5` (DS3D geometry) закрыт 2026-12-11 (D-130: stereo/wide подтверждён);
+остаются открытыми P2 `P8-B2` (SENV parser) и `P8-B3` (ambience policy).
 
 | ID | Приоритет | Подсистема | Evidence | Acceptance | Проверка | Зависимости |
 |---|---|---|---|---|---|---|
@@ -276,7 +296,7 @@ software-фолбэка нет; порт без reverb); `P8-B12` (camera mode 2
 | P8-B2 | P2 | SENV parser | §2.5; `0x4272CD call [edx]`, `[0x46D864]` (BSS) | тело парсера `48B→0x3C` найдено/доказано | Ghidra/objdump `GoldenLand.exe` `0x4272**` | live |
 | P8-B3 | P2 | ambience | §2.7/§4 | stream-vs-sample + day↔night policy подтверждены | live при смене дня/ночи | live |
 | P8-B4 | P3 | music | §2.7 (import без `E8`) | подтверждено вызывается или мёртвый импорт | objdump xref `0x120D250E` | — |
-| P8-B5 | P2 | DS3D geometry | §2.11 (`[-90,+90]` assumption) | runtime-углы спикеров подтверждают stereo | live listener `+0xb0/+0xac`; `test_mixer` | live |
+| P8-B5 | P2 (done) | DS3D geometry | §2.11 (`[-90,+90]` assumption); research `p8b5-ds3d-geometry.md` (DARE enum 8 = STEREO\|WIDE; probe 3×); D-130 | закрыт: DARE `Get`/`Set` форвардят в `IDirectSound8`; проба stereo/wide → `[-90,+90]` подтверждено; P8-11 → `verified` | `speaker_probe` (2026-12-11) | — |
 | P8-B6 | P3 | DARE extras | §2.10 | доп. аргументы `SamplePlay3DEx`/`StreamPlay` названы | objdump `dare.dll` `0x10005570`/`0x10007340` | — |
 | P8-B7 | P1 (done) | EAX reverb | §2.12; `gv_sound_eax=1` default; research `p8b7-eax.md` (probe `E_NOTIMPL`/`support=0`); D-126 | закрыт как no-op: dsound не поддерживает property sets, software-фолбэка нет; порт без reverb | `eax_probe` (2026-12-11); manual audible gate open (пользователь) | — |
 | P8-B8 | P3 | distance | §2.11/§2.12; `mixer.cpp` `min/d` | общая rolloff-формула или подтверждение rolloff=1 | `test_mixer` rolloff≠1 | — |

@@ -1,6 +1,6 @@
 # Parity audit P8 (audio) — 2026-12-10
 
-Статус: completed (2026-12-10, D-124); updated 2026-12-11 (P8-B9/D-127). Метод: static + data + live + port + manual (D-124).
+Статус: completed (2026-12-10, D-124); updated 2026-12-11 (P8-B9/D-127; P8-B5/D-130). Метод: static + data + live + port + manual (D-124).
 Источники: Client.dll / Server.dll / GoldenLand.exe / dare.dll / dsound.dll.
 
 ## Summary
@@ -9,8 +9,8 @@
 P8-1…P8-15 статикой (`Client.dll`/`Server.dll`/`GoldenLand.exe`/`dare.dll`/
 `dsound.dll`), реальными данными (`l1_1`) и read-only live (`--audio-scan`,
 PID 20272); статусы выставлены по evidence (не все `verified`). Итог по 15
-пунктам: **`verified` 10** (P8-1/2/3/4/5/6/8/9/10/12), **`partial` 4**
-(P8-7/11/13/15), **`unverified` 1** (P8-14 — manual audible gates `open`,
+пунктам: **`verified` 11** (P8-1/2/3/4/5/6/8/9/10/11/12), **`partial` 3**
+(P8-7/13/15), **`unverified` 1** (P8-14 — manual audible gates `open`,
 pass пользователя нет).
 
 Live-факты, расходящиеся с портом (не исправлялись в аудите — отдельные
@@ -22,6 +22,10 @@ top `(0,-1,0)` (**P8-B12**); `mech +0x2C`(a)=0 live ≠ SENV/prior live `25`
 (**P8-15/P9**). Приоритизированный backlog и приёмка — `docs/STATUS.md`
 (раздел «P8 audit backlog»). `P8-B1` закрыт live-захватом; `P8-B13` в
 исходном отчёте не определён (номерной пропуск, не выдумывается).
+
+Speaker-geometry closure (не расхождение): DS3D speaker config этой системы —
+stereo/wide (read-only DARE 32-bit probe, 3 прогона, exit 0), что подтверждает
+`[-90°,+90°]`-assumption P8-11 (**P8-B5**, закрыт 2026-12-11, D-130).
 
 ## 0. Evidence baseline
 
@@ -50,7 +54,7 @@ top `(0,-1,0)` (**P8-B12**); `mech +0x2C`(a)=0 live ≠ SENV/prior live `25`
 | P8-8 | Scheduler a,b/flags/timers/group | Client.dll + live | verified | `0x120BC5A4`: now/prev `+0x74/+0x78` (`timeGetTime` `0x120BC5BD`), stride `0x3C`, next `+0x04`; flags `+0x34` `0x1/0x2/0x4/0x8/0x40/0x80/0x100` (§2.8); interval `+0x2C/+0x30`; group `+0x38`; live `l1_1` a/b/c/d = `0/40/0x80/0`,`14/43/0x8/0`,`14/31/0x8/0`,`12/31/0x8/0` (§P8-LIVE) | биты `+0x34` сведены 2026-12-11 (P8-B9, D-127): `0x1` night-only, `0x2` day-only, `0x4` random position, `0x8` random interval, `0x40` 2D, `0x80` loop, `0x100` VAM/mono; live/port совпали; group `+0x38` — P8-B10; `mech a` live `0` = Client load-time zeroing `0x120BE05D` (не runtime mutation) — P8-B14/B16 закрыты 2026-12-11 (D-129: порт обнуляет loop `interval_min/span`) |
 | P8-9 | `vol_a` EAX, `cfg`, effect volume | Client.dll + live | verified | `cfg=[0x12106B08]+0x8C` `0x120BC62B`/`0x120BCFAB`; `vol_b +0x20` × effect `0x120BCFAB`; `vol_a +0x1C`→`ChannelSetEAXMix` `0x120BD4A3`–`0x120BD4AF` (§2.9); live `effect_volume=100` (§P8-LIVE) | семантика EAX-аргумента из имени импорта |
 | P8-10 | DARE 3D API mapping/args | Client.dll + dare.dll | verified | format-строки `dare.dll` + дизасм: `Set3DFactors(distf,rollf,doppf)` `0x100267D4` (негатив skip, `0x100241B8`=0.0); `ChannelSet3DAttributes(handle,mode,min,max,iangle,oangle,outvol)` `0x10026C74` → `+0x4d0..+0x4e4`; `Apply3D`→CommitDeferredSettings (listener vt `+0x44`); Client `0x120BD4D7..EE` mode=0,min/max=`+0x24/+0x28`,360,360,100; `SamplePlay3DEx@32` `0x120BF9BF/A42`, `StreamPlay@16` `0x120BFAD0` (§2.10) | семантика доп. аргументов StreamPlay(a3)/SamplePlay3DEx (P8-B6) |
-| P8-11 | DS3D distance/pan | dsound.dll | partial | fresh Ghidra+objdump на SHA `6B62…1B5`: distance `FUN_510a5ec0` `min/(min+rolloff(d−min))`, `d≤min→1`, `d>max`→clamp+флаг/mute; `sqrt`=`√(x²+y²+z²)`; pan `FUN_510a610e` `atan2(+0xfc,+0x104)`+near `r<2.5`,`w=r/5+0.5`,2 прохода; tan-law `FUN_510a656d`; константы 602.06/301.03/π/2/1e-5/2.5/5.0/0.5 сверены из памяти (§2.11) | stereo `[−90,+90]` — assumption (live P8-B5); world→listener mapping — derivation (live `l1_1` mode 2: front `(0,0,-1)`, top `(0,-1,0)`, §P8-LIVE) |
+| P8-11 | DS3D distance/pan | dsound.dll | verified | fresh Ghidra+objdump на SHA `6B62…1B5`: distance `FUN_510a5ec0` `min/(min+rolloff(d−min))`, `d≤min→1`, `d>max`→clamp+флаг/mute; `sqrt`=`√(x²+y²+z²)`; pan `FUN_510a610e` `atan2(+0xfc,+0x104)`+near `r<2.5`,`w=r/5+0.5`,2 прохода; tan-law `FUN_510a656d`; константы 602.06/301.03/π/2/1e-5/2.5/5.0/0.5 сверены из памяти (§2.11) | stereo `[−90,+90]` confirmed (P8-B5/D-130: DARE enum 8 = STEREO\|WIDE, probe 3×); world→listener mapping — derivation (live `l1_1` mode 2: front `(0,0,-1)`, top `(0,-1,0)`, §P8-LIVE) |
 | P8-12 | EAX/occlusion/doppler/cone | Client/dare/Server | verified | EAX used: `SetEAXParameters@16` `0x120BD6B0` (gated `gv_sound_eax`→`cfg+0x8C`)+`0x120BE387`; `ChannelSetEAXMix@8` `0x120BD4AF`. Cone used: iangle=oangle=360, outvol=100 `0x120BD4EE`. Occlusion/obstruction/Set3DAlgorithm/SetSpeakerConfig — НЕ импортируются, нет строк → not used. Doppler: нет velocity/doppler-сеттеров; doppf=1 идёт в SetDistanceFactor (quirk) (§2.12) | порт: EAX-реверб не моделируется (P8-B7); distance = `min/d` вместо общей формулы (P8-B8) |
 | P8-13 | Port implementation/tests | src/audio, glgame | partial | Маппинг 1:1 ниже (§6), покрытие тестами — в таблице §6.1; из 12: **7 полных/эквивалентных** (P8-1 — заменён SDL2, P8-2/3/5/7/8/10), **4 partial** (P8-4/6/9/11), **1 gap** (P8-12, EAX-реверб); live подтвердил mode 2 (P8-B12); loop `a` отклонение (P8-B14) закрыто фиксом P8-B16 | P8-B10 (группы), P8-B7 (EAX no-op), P8-B8 (rolloff), P8-B11 (speak_vol); P8-B12/P8-B14/P8-B16 закрыты (D-125/D-129) |
 | P8-14 | Manual audible gates | user | unverified | P8a–P8d: STATUS явного пользовательского pass не содержит → все `open` (§7); manual-гейт не подтверждён агентом | - |
@@ -413,7 +417,7 @@ Client call-sites (thunks: `0x120D245E`=ChannelSet3DAttributes,
 ⇒ бит `0x4` = loop подтверждён кодом DARE (P8-7). Клиент: `0x120BFACA`–D0
 `push handle,1,flags,vol`.
 
-### P8-11 — DS3D distance/pan: свежая сверка (формулы verified, геометрия partial)
+### P8-11 — DS3D distance/pan: свежая сверка (формулы verified, геометрия verified)
 
 Повторный прогон Ghidra (`%TEMP%\ghidra_dsound`, `DecompileAt.java` →
 `%TEMP%\dsound_rev\reverify3.c`) и `llvm-objdump` на `dsound.dll` SHA
@@ -442,15 +446,17 @@ Client call-sites (thunks: `0x120D245E`=ChannelSet3DAttributes,
   `0x51091038`(float)=2.5, `0x51091010`(double)=2.5, `0x51091028`=5.0,
   `0x51090fe8`=0.5, `0x51091048`=301.02999, `0x51091050`=602.05999,
   `0x51091078`(float)=1e9, `0x51090f5c`(float)=1.0.
-- **Геометрия спикеров (derived, не прочитано из бинарника):** `owner+0xb0`
+- **Геометрия спикеров (confirmed 2026-12-11, P8-B5/D-130):** `owner+0xb0`
   (массив углов `double[]`) и `owner+0xac` (число спикеров) — поля
-  DSound-объекта по `p8d-ds3d-distance-pan.md`; в этой задаче **напрямую не
-  читались**. Статически подтверждено лишь, что `FUN_510a656d` берёт
-  `[[this+0xec]+0xb0]` как указатель и `count` из аргумента. Клиент
-  `SetSpeakerConfig` не импортирует/не вызывает (§P8-12) ⇒ «stereo wide
-  `[-90°,+90°]`» — **derived assumption**, а не извлечённые углы. Порт
-  фиксирует `[-90°,+90°]` (`mixer.cpp:53`) ⇒ `partial`; нужна
-  runtime-проверка (P8-B5).
+  DSound-объекта по `p8d-ds3d-distance-pan.md`; напрямую не читались.
+  Статически подтверждено, что `FUN_510a656d` берёт `[[this+0xec]+0xb0]` как
+  указатель и `count` из аргумента. Клиент `SetSpeakerConfig` не
+  импортирует/не вызывает (§P8-12), поэтому действует DirectSound-default;
+  read-only 32-bit probe (`DARE_GetSpeakerConfig`) дал DARE-enum 8 =
+  `STEREO|DSSPEAKER_GEOMETRY_WIDE` (3 прогона, exit 0), что по Wine/DS3D
+  отображается в `[-90°,+90°]` независимо от geometry. Порт фиксирует
+  `[-90°,+90°]` (`mixer.cpp:53`) ⇒ **verified** (speaker-geometry caveat снят);
+  live-чтение `owner+0xb0` остаётся опциональным.
 - **MS vs Wine (Wine-сторона carried over из `p8d-ds3d-distance-pan.md` §6,
   `dlls/dsound/sound3d.c` master, без pin/hash — в этой задаче не
   перепроверялась):** distance совпадает; `d>max` — MS **mute**, Wine clamp
@@ -506,9 +512,9 @@ Doppler/Velocity`) ⇒ **not used** (статически).
   `[0x46D864]` runtime-vtable/парсер SENV; **P8-B3** (`P2`)
   live-подтвердить stream-vs-sample и day↔night policy ambience; **P8-B4**
   (`P3`) уточнить, вызывается ли `DARE_MusicHandleEvents` в оригинале.
-- Backlog (Task 3): **P8-B5** (`P2`) live/runtime-подтвердить геометрию
-  спикеров DS3D (P8-11 сейчас `partial`; порт фиксирует `[-90,+90]`);
-  **P8-B6** (`P3`) доименовать доп. аргументы `SamplePlay3DEx`/`StreamPlay`
+- Backlog (Task 3): **P8-B5** (`P2`, **closed 2026-12-11**, D-130) —
+  геометрия спикеров DS3D `[-90,+90]` подтверждена DARE 32-bit probe
+  (stereo/wide); P8-11 → `verified`; **P8-B6** (`P3`) доименовать доп. аргументы `SamplePlay3DEx`/`StreamPlay`
   (a3 и extras); **P8-B7** (`P1`, campaign parity) — EAX-реверб: оригинал зовёт
   `SetEAXParameters` при `gv_sound_eax=1`, порт его **не** моделирует;
   **P8-B8** (`P3`) — порт distance использует `min/d` (rolloff=1) вместо
@@ -554,8 +560,9 @@ Doppler/Velocity`) ⇒ **not used** (статически).
   (D-129).
 - `Server.dll`-дубль регистрации `gv_sound_*` повторно не дизассемблировался.
 - DARE/DS3D (`P8-10…P8-12`) — **проверено в Task 3** (этот документ, §2.10–2.12).
-  Не разрешено статически: геометрия спикеров `[-90,+90]` (P8-B5), доп.
-  аргументы `SamplePlay3DEx`/`StreamPlay` (P8-B6), EAX-реверб в порту (P8-B7).
+  Геометрия спикеров `[-90,+90]` подтверждена probe (P8-B5/D-130); не
+  разрешено статически: доп. аргументы `SamplePlay3DEx`/`StreamPlay` (P8-B6),
+  EAX-реверб в порту (P8-B7).
 - Порт (`P8-13…P8-15`) — задача 4 (этот документ, §6–§8).
 - Порт: `speak_vol`, EAX-reverb, общая rolloff-формула, группы и camera
   mode 2 не моделируются (§6.2, §6.3); Android lifecycle отсутствует (§8).
@@ -646,7 +653,7 @@ Task 6 (live) — инструмент не перезапускался в эт
 | P8-8 scheduler a,b/flags/timers/group | `ambience.cpp:64-76` (loop `c&0x80` → zero interval, random span `c&0x8`), `:89-93` interval/schedule, `:28-32` day/night gate, `:123-184` update | `test_ambience.cpp` — `ambience uses the random interval span when flag 0x8 is set` (`:133`), `...reschedules a one-shot after the clip ends` (`:149`), `...keeps a loop emitter running without restarting` (`:175`), `...gate delays a night-only emitter until night` (`:294`), `...mutes an active night-only loop in the day` (`:315`), `...starts a loop without interval delay` (`:478`) | **Флаги:** порт = `p8c`/live (`0x1` night,`0x2` day,`0x8` random,`0x80` loop); §P8-8 исправлен (P8-B9/D-127). Группа `+0x38` не моделируется (P8-B10). Loop обнуляет `interval_min/span` при `c&0x80` (совпадает с оригиналом `0x120BE05D`; P8-B14/B16 закрыты, D-129) |
 | P8-9 vol_a/EAX/cfg/effect | effect: `ambience.cpp:64` vol_b, `:146-149` `effect_volume_<=0`; positional gain ×`effect_volume_` (`:158`) | `test_ambience.cpp` — `ambience uses vol_b as the effective gain` (`:194`), `...treats zero vol_b as full volume` (`:208`), `...ignores vol_a` (`:222`), `...scales positional gain by effect volume` (`:237`), `...does not open streams when effect volume is zero` (`:252`) | `vol_a`/EAX-mix не моделируется (P8-B7) → **coverage partial**; громкость (`vol_b`×effect) и `cfg==0` (`effect_volume_<=0`) реализованы |
 | P8-10 DARE 3D mapping | `mixer.cpp:407-443` positional (min/max, mode not needed), `:52-72` tangent pan, `:429-435` near two-pass | `test_mixer.cpp` — `mixer positional pan uses the Microsoft tangent law diagonally` (`:489`), `...blends to the opposite side in the near field` (`:538`), `...near-field front voice keeps symmetry` (`:526`) | Cone (`iangle=oangle=360`,`outvol=100`) не моделируется — эквивалентно (всенаправленно); mode=0 default |
-| P8-11 DS3D distance/pan | `mixer.cpp:410-417` distance; `:437-442` gate `distance<=outer`, mute вне; `:52-72` tangent + near `2.5`/`w=r/5+0.5` | `test_mixer.cpp` — `mixer positional attenuation is inverse distance` (`:410`), `mixer positional gate includes the outer boundary` (`:437`), `...fallback uses min distance 1 when inner is zero` (`:514`) | Distance = `min/d` (rolloff=1), общая `min/(min+rolloff(d−min))` не реализована (P8-B8). Геометрия спикеров `±90` — assumption (P8-B5); mapping `x_ms=dx,z_ms=−dy` (`mixer.cpp:419-420`) — derivation |
+| P8-11 DS3D distance/pan | `mixer.cpp:410-417` distance; `:437-442` gate `distance<=outer`, mute вне; `:52-72` tangent + near `2.5`/`w=r/5+0.5` | `test_mixer.cpp` — `mixer positional attenuation is inverse distance` (`:410`), `mixer positional gate includes the outer boundary` (`:437`), `...fallback uses min distance 1 when inner is zero` (`:514`) | Distance = `min/d` (rolloff=1), общая `min/(min+rolloff(d−min))` не реализована (P8-B8). Геометрия спикеров `±90` подтверждена probe (P8-B5/D-130); mapping `x_ms=dx,z_ms=−dy` (`mixer.cpp:419-420`) — derivation |
 | P8-12 EAX/occlusion/doppler/cone | Не моделируются (`gv_sound_eax` не читается) | — | **EAX-реверб — реальный gap** (default `eax=1`), P8-B7; cone(360)/occlusion/doppler игре не нужны |
 
 ### 6.2 Сводка статусов (P8-13)
@@ -661,7 +668,7 @@ Task 6 (live) — инструмент не перезапускался в эт
 - Partial/с отклонением (4): **P8-4** (нет `speak_vol`/`eax`),
   **P8-6** (нет camera mode 2), **P8-9** (EAX-mix/`vol_a` не
   моделируется, P8-B7), **P8-11** (`min/d` вместо общей rolloff-формулы,
-  P8-B8; геометрия — assumption).
+  P8-B8; геометрия подтверждена, P8-B5/D-130).
 - Gap (1): **P8-12** (EAX-реверб не моделируется при default `eax=1`).
 - Пункты без прямого unit-теста: `gv_sound_*` defaults (P8-4) — проверены
   только косвенно через `test_soundscape`; `D_PlaySound` проверен на уровне

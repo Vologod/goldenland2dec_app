@@ -3,7 +3,7 @@
 Дата: 2026-12-11. Статус: static-гейт Task 1 + read-only проба Task 2
 (outcome A) плана `docs/plans/2026-12-11-p8b5-ds3d-geometry.md`; spec
 `docs/specs/2026-12-11-p8b5-ds3d-geometry-design.md`. Решение — D-130
-(после Task 3). Production-код не меняется.
+(принято 2026-12-11). Production-код не меняется.
 
 Вопрос P8-B5: подтверждает ли оригинал stereo-геометрию `[-90°,+90°]`,
 принятую портом (P8-11 `partial`), или использует другую конфигурацию.
