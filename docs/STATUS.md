@@ -2,17 +2,34 @@
 
 Обновлено: 2026-12-11
 
-## Current task (2026-12-11) — P8-B14: mech `+0x2C` runtime mutation
+## P8-B14 — mech `+0x2C` interval (completed research 2026-12-11; Outcome B — port deviates; B14 open, fix P8-B16)
 
-- **Spec:** `docs/specs/2026-12-11-p8b14-mech-interval-design.md` (approved
-  2026-12-11). План — следующий шаг (`writing-plans`).
+- **Spec/plan/research:** `docs/specs/2026-12-11-p8b14-mech-interval-design.md`,
+  `docs/plans/2026-12-11-p8b14-mech-interval.md`,
+  `docs/research/p8b14-mech-interval.md`; **D-128**.
 - **Задача:** объяснить `mech a=25→0` (SENV/prior live vs current live):
   static writers `+0x2C/+0x30` в Client/host + repeated read-only
-  `--audio-scan` timeline; port comparison; outcome A/B/C. Код не меняется.
-- **Критерии:** static/live evidence; влияние на loop/one-shot; audit/
-  matrix/STATUS/PROJECT; D-128; docs UTF-8.
-- **Команды проверки:** `llvm-objdump`/Ghidra по Client/GoldenLand;
-  `--audio-scan` повторно (game PID); doc encoding.
+  `--audio-scan` timeline; port comparison; outcome A/B/C. Production-код
+  не менялся.
+- **Evidence (Tasks 1–2):**
+  - Static: Client SENV-ридер `0x120BDBC0` (vtable[0], нет в `decompiled.c`)
+    пишет `a` в `0x120BE03A`, затем `rec.a=0` при `c&0x80` в `0x120BE05D`;
+    host не пишет поля записи. Это load-time инициализация, не runtime-мутация.
+  - Live `l1_1` (PID 20492, 10 сэмплов ~1 с): mech `a=0,b=40,c=0x80`;
+    bulk `c=0x08` держит `a=14/12`; `+0x04` mech заморожен, bulk пере-взводится.
+  - Порт: парсит raw `a` (`lvl.cpp:183`, `level_loader.cpp:96`; real-тест
+    ждёт `mech.a==25`), `Ambience::apply` (`ambience.cpp:67`) ставит
+    `interval_min_ms=a*100` для всех записей → mech loop стартует ~2500 мс
+    после загрузки и держит 2500 мс pending grace (`:74-88`, `:173-177`).
+- **Решение:** **Outcome B** (D-128) — порт отклоняется на loop-пути.
+  P8-B14 остаётся **open/partial**; отдельная задача **P8-B16** (обнулять
+  `a` при `c&0x80` по `0x120BE05D`, предпочтительно; либо игнорировать
+  `interval_min` для loop в `schedule`/grace). Код в этом срезе не менялся.
+- **Проверка:** objdump `Client.dll` `0x120BDBC0..0x120BE130` +
+  `0x120BD08D..0x120BD1B0`; live `--audio-scan` 10/10; focused
+  `gl_assets_real_tests` 21/21 и `gl_audio_tests` 8/8; docs encoding.
+- **Manual audible gate:** остаётся `open` у пользователя (агент pass не
+  подтверждает).
 
 ## P8-B9 — scheduler flag semantics (completed 2026-12-11; Outcome A — audit detail wrong, port correct)
 
@@ -126,8 +143,9 @@
   top-down pan) — агент manual pass не подтверждает.
 - **Residual (deferred minors):** динамический переключатель mode
   не найден/не доказан (constant mode 2); mode 0/1 branch оставлен для
-  совместимости/тестов, но в продакшене не выбирается; `+0x2C`
-  runtime-мутация — P8-B14; EAX — P8-B7 закрыт no-op (D-126). Финальное ревью: `glgame`
+  совместимости/тестов, но в продакшене не выбирается; `+0x2C` loop
+  zeroing (load-time, не runtime) — P8-B14 open/P8-B16; EAX — P8-B7 закрыт
+  no-op (D-126). Финальное ревью: `glgame`
   helpers `camera_listener_mode`/`camera_listener` имеют external linkage
   и magic-константы (30/1.5); east-pan тест проверяет только
   `R>L`; multi-word listener-атомики могут смешать поколения при будущем
@@ -167,8 +185,9 @@
   - `camera_mode=2`, listener `z=30`, front `(0,0,-1)`, top `(0,-1,0)`;
     порт фиксирует mode 0/1 (`z=1.5`, front `(0,-1,0)`, top `(0,0,1)`,
     `main.cpp:1063`) → **P8-B12**.
-  - `mech +0x2C`(a) live `0` ≠ SENV и prior live `25` → вероятна
-    runtime-мутация `+0x2C` → **P8-B14**.
+  - `mech +0x2C`(a) live `0` vs SENV/prior live `25` — Client load-time
+    zeroing `0x120BE05D` для `c&0x80` (не runtime-мутация), порт отклоняется
+    → **P8-B14** (open, фикс **P8-B16**; D-128).
   - EAX-реверб используется (`SetEAXParameters`, `gv_sound_eax=1`), порт не
     моделирует → **P8-B7** (закрыт 2026-12-11 как no-op, D-126).
   - distance `min/d` (rolloff=1) вместо `min/(min+rolloff(d−min))` → **P8-B8**.
@@ -193,7 +212,8 @@ P0 (wrong core behavior) открытых пунктов нет. P1 (campaign pa
 software-фолбэка нет; порт без reverb); `P8-B12` (camera mode 2) закрыт
 2026-12-11 (D-125); плюс закрытые `P8-B1` и `P8-B9` (2026-12-11, D-127: `+0x34`
 — SENV-запись, `0x80` loop/`0x8` random, live/port совпали). Остальное — P2 (позиционное
-аудио/robustness) и P3 (docs/уточнения).
+аудио/robustness) и P3 (docs/уточнения); открытый P2: `P8-B14` (loop interval
+`a`, D-128) с фиксом `P8-B16`.
 
 | ID | Приоритет | Подсистема | Evidence | Acceptance | Проверка | Зависимости |
 |---|---|---|---|---|---|---|
@@ -209,7 +229,8 @@ software-фолбэка нет; порт без reverb); `P8-B12` (camera mode 2
 | P8-B10 | P3 | group `+0x38` | §3; live `l1_1 d=0` | группа моделируется или доказано, что не влияет | live record `d`; `test_ambience` | — |
 | P8-B11 | P3 | speak_vol | §6.1 P8-4; `main.cpp:962` | `gv_sound_speak_vol` читается и применяется | `test_native_registry`/`test_dialogs` | — |
 | P8-B12 | P1 (done) | camera mode 2 | §P8-LIVE (`0x120BCD1C`); research `p8b12-camera-mode.md` (constant mode 2, dynamic unverified); D-125 | listener mode 2 (`z=30`, front `(0,0,-1)`, top `(0,-1,0)`), порт переведён на mode 2 | live `--audio-scan`; `gl_audio_tests`; full ctest 23/23 | — |
-| P8-B14 | P2 | `mech +0x2C` | §P8-LIVE; prior oracle `p8c:446` | разобрана runtime-мутация `+0x2C` для loop (`c&0x80`) | live до/после loop | live |
+| P8-B14 | P2 (open) | `mech +0x2C` | §P8-LIVE; research `p8b14-mech-interval.md` (`0x120BE03A`/`0x120BE05D`, live `a=0`); D-128 | отклонение порта на loop-пути подтверждено (raw `a` → старт/grace задержка); фикс — P8-B16 | live `--audio-scan`; `test_ambience`; real `BLK_SENV` | P8-B16 |
+| P8-B16 | P2 | loop interval `a` | research `p8b14-mech-interval.md` §3/§9; Client `0x120BE05D`; live mech `a=0`; D-128 | обнулять `a` при `c&0x80` (предпочтительно, зеркалит оригинал) либо игнорировать `interval_min` для loop в `schedule`/grace; mech loop стартует без `a*100` задержки | `test_ambience` loop-start/grace + real `BLK_SENV`; full `ctest` | P8-B14 |
 | P8-B15 | P3 | tool naming | §P8-LIVE (`+0x08` heap path) | поле переименовано/задокументировано | rename tool/README + `p8c` | — |
 
 ## P8d — DS3D distance attenuation + stereo pan (automated green 2026-12-10; manual audible gate open)
