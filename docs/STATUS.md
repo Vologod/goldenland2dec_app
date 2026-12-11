@@ -30,6 +30,12 @@
   `gl_assets_real_tests` 21/21 и `gl_audio_tests` 8/8; docs encoding.
 - **Manual audible gate:** остаётся `open` у пользователя (агент pass не
   подтверждает).
+- **Residual (deferred minors):** prior-live `a=25` provenance не закрыт
+  (research §11; на Outcome B не влияет — static+current live
+  достаточны); **P8-B16** (zero `a` при `c&0x80`) остаётся открытым
+  fix-таском; §9 research всё ещё говорит «не читает» вместо «не
+  использует» `a` (D-128 уточнён); исторические spec/D-125 могут
+  называть это runtime-мутацией (superseded D-128).
 
 ## P8-B9 — scheduler flag semantics (completed 2026-12-11; Outcome A — audit detail wrong, port correct)
 
