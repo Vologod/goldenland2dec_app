@@ -2,6 +2,19 @@
 
 Обновлено: 2026-12-11
 
+## Current task (2026-12-11) — P8-B5: DS3D speaker geometry
+
+- **Spec:** `docs/specs/2026-12-11-p8b5-ds3d-geometry-design.md` (approved
+  2026-12-11). План — следующий шаг (`writing-plans`).
+- **Задача:** подтвердить stereo `[-90,+90]` (или иную конфигурацию):
+  static DARE `GetSpeakerConfig`/`SetSpeakerConfig`/`Init` + 32-bit
+  read-only speaker probe; сопоставить с CMultiPan `owner+0xac/+0xb0`;
+  outcome A/B/C. Production-код не меняется.
+- **Критерии:** config/angles evidence; P8-11/B5; matrix/STATUS/PROJECT;
+  D-130; docs UTF-8.
+- **Команды проверки:** objdump/Ghidra dare.dll; i686 probe build/run;
+  doc encoding.
+
 ## P8-B16 — zero interval for loop records (completed 2026-12-11; B16 done, B14 done/fixed)
 
 - **Spec/plan/research:** `docs/specs/2026-12-11-p8b16-loop-interval-design.md`,
