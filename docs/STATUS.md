@@ -28,6 +28,12 @@
   (production-код не менялся).
 - **Manual audible gate:** остаётся `open` у пользователя (агент pass не
   подтверждает).
+- **Residual (deferred minors):** вводная строка research всё ещё называет
+  DARE sample «`(SampleInfo, client+0x4014[i])`», что противоречит
+  уточнённому §1 (структуры разные; prose-only); `0x4`/`0x40`/`0x100`
+  флаги портом не реализованы (отдельный паритетный долг, на mech/bulk
+  `c` не влияет); `0x10` unverified; датированный checkpoint 2026-12-10
+  квалифицирован как исторический.
 
 ## P8-B7 — EAX reverb research (completed 2026-12-11; Outcome A — no-op on this system)
 
