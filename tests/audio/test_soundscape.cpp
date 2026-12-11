@@ -118,6 +118,43 @@ TEST_CASE("soundscape crossfades day and night clips continuously") {
     CHECK(out2[out2.size() - 2] == doctest::Approx(1250).epsilon(0.02));
 }
 
+TEST_CASE("soundscape fades day and night in over 1000 ms") {
+    Mixer mixer;
+    mixer.set_output(22050, 2);
+    std::vector<OpenRecord> log;
+    Soundscape soundscape(mixer, make_loader(), make_factory(log), make_clips());
+    LvlEnvironment env;
+    env.day_ambient = "sounds/ambience/day.wav";
+    env.night_ambient = "sounds/ambience/night.wav";
+    soundscape.apply(env, 0.5f);
+
+    auto mid = run(mixer, 11025);
+    CHECK(mid[mid.size() - 2] == doctest::Approx(750).epsilon(0.02));
+
+    auto full = run(mixer, 13230);
+    CHECK(full[full.size() - 2] == doctest::Approx(1500).epsilon(0.02));
+}
+
+TEST_CASE("soundscape fades the day clip out over 1000 ms at factor zero") {
+    Mixer mixer;
+    mixer.set_output(22050, 2);
+    std::vector<OpenRecord> log;
+    Soundscape soundscape(mixer, make_loader(), make_factory(log), make_clips());
+    LvlEnvironment env;
+    env.day_ambient = "sounds/ambience/day.wav";
+    env.night_ambient = "sounds/ambience/night.wav";
+    soundscape.apply(env, 1.0f);
+    run(mixer, 30000);
+
+    soundscape.set_day_night(0.0f);
+    soundscape.update();
+    auto mid = run(mixer, 11025);
+    CHECK(mid[mid.size() - 2] == doctest::Approx(1500).epsilon(0.02));
+
+    auto end = run(mixer, 13230);
+    CHECK(end[end.size() - 2] == doctest::Approx(2000).epsilon(0.02));
+}
+
 TEST_CASE("soundscape stops the day clip at factor zero and restarts it") {
     Mixer mixer;
     mixer.set_output(22050, 2);

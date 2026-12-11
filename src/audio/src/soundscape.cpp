@@ -5,6 +5,9 @@
 #include <utility>
 
 namespace gl::audio {
+namespace {
+constexpr std::uint32_t kDayNightFadeMs = 1000;
+}
 
 Soundscape::Soundscape(Mixer& mixer, FileLoader loader, StreamFactory factory,
                        ClipProvider clips)
@@ -32,6 +35,10 @@ void Soundscape::apply(const gl::assets::LvlEnvironment& env, float factor) {
     day_night_ = std::clamp(factor, 0.0f, 1.0f);
     day_clip_ = clips_ && !day_name_.empty() ? clips_(day_name_) : nullptr;
     night_clip_ = clips_ && !night_name_.empty() ? clips_(night_name_) : nullptr;
+    if (!day_name_.empty() && !day_clip_)
+        gl::log(gl::LogLevel::warning, "soundscape: day ambience clip missing: " + day_name_);
+    if (!night_name_.empty() && !night_clip_)
+        gl::log(gl::LogLevel::warning, "soundscape: night ambience clip missing: " + night_name_);
     start_music();
     update();
 }
@@ -84,7 +91,7 @@ void Soundscape::update_ambient(
     if (active) pending = false;
     if (target <= 0.0f) {
         if (active && !fading) {
-            mixer_.set_gain(handle, 0.0f, 1000);
+            mixer_.set_gain(handle, 0.0f, kDayNightFadeMs);
             fading = true;
             last_gain = 0.0f;
         } else if (!active && handle != 0) {
@@ -106,7 +113,7 @@ void Soundscape::update_ambient(
         if (handle == 0) return;
         pending = true;
         fading = false;
-        mixer_.set_gain(handle, target, 1000);
+        mixer_.set_gain(handle, target, kDayNightFadeMs);
         last_gain = target;
         return;
     }
