@@ -152,6 +152,8 @@ Outcome A:
 Outcome B: record the deviation and open a separate task (threshold/crossfade/
 stream change); keep B3 open.
 
+**Chosen: B** — D-131 records Outcome B (port deviates); see Task 3 report.
+
 - [x] **Step 2: Update audit/matrix/STATUS/PROJECT**
 
 - P8-7/B3 status: closed (A) or open with a task (B/C).

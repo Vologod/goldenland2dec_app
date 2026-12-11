@@ -1,7 +1,8 @@
 # P8-B3 — static Client/host day/night ambience policy
 
-Дата: 2026-12-11. Задача: P8-B3 (закрытие provisional P8-7). Статус: static
-extraction done; live capture and port comparison — Task 2/3.
+Дата: 2026-12-11. Задача: P8-B3 (закрытие provisional P8-7). Статус: completed
+2026-12-11 (D-131, Outcome B) — static extraction, live attempt, port
+comparison done.
 
 Scope: day/night **ambience** (music vs day/night loop), factor source,
 threshold, crossfade, stream-vs-sample, host/Client ownership. Positional
@@ -132,9 +133,10 @@ Evidence: `0x120bcece..0x120bcf7b`, `0x120bcfa1..0x120bcfdf`; decompiled
 ## Stream vs sample (DARE)
 
 - Music slot `+0x1c/+0x20`: `FUN_120bda3c` → `FUN_120bfc00` →
-  `FUN_120c0e78` with loader type **`2`** → `DARE_StreamCreateFile_20`
-  (`0x120bfe41` sets `edx=2`; dispatch `0x120c10b8..0x120c114a`;
-  decompiled 126386). Music is a DARE **stream**.
+  `FUN_120c0e78` with loader type **`2`** when the parameter is zero, else
+  type **`1`** (`0x120bfe36..`; `0x120bfe41` sets `edx=2`); both map to
+  `DARE_StreamCreateFile_20` (dispatch `0x120c10b8..0x120c114a`;
+  decompiled 126386). Music is a DARE **stream** (type 1/2).
 - Day/night slots `+0x24/+0x28` and `+0x2c/+0x30`: `FUN_120bd8ec` /
   `FUN_120bd79c` → `FUN_120bff54` → `FUN_120c0e78` with loader type **`0`**
   (`0x120c0145..0x120c015b`: last push is `0`) → `DARE_SampleLoad_24`
