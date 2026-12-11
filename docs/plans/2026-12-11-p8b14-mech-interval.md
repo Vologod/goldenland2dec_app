@@ -102,8 +102,10 @@ Select-String -Path src\audio\src\ambience.cpp -Pattern '0x80|0x8|interval_min|i
 Select-String -Path tests\assets\test_audio_real.cpp -Pattern '0x80|0x08|25|40|14|43'
 ```
 
-Show that loop ignores the interval and one-shot bulk uses `a,b` (with live
-bulk `a=14/12` as control). Do not edit code.
+Compare the original vs port loop/one-shot interval use (live bulk `a=14/12`
+as control). **Superseded by Task 2 Outcome B:** the plan expected loop to
+ignore the interval, but the port uses raw `a` as `interval_min_ms` for loop
+(`c&0x80`); that deviation is recorded as P8-B16. Do not edit code.
 
 - [x] **Step 3: Write outcome**
 

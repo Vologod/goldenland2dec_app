@@ -342,7 +342,7 @@ ID: `P4a-*`, `P4b-*`, `P4b2-*` — прежние A/B/C из аудита (пе�
 Срез программы полной ре-верификации (D-124). Evidence — `parity-audit-p8-2026-12-10.md`
 (статика по `Client.dll`/`Server.dll`/`GoldenLand.exe`/`dare.dll`/`dsound.dll`,
 данные `l1_1`, read-only live `--audio-scan`). Открытые пробелы и приёмка —
-`STATUS.md` → «P8 audit backlog» (P8-B1…B15; `P8-B13` не определён — номерной
+`STATUS.md` → «P8 audit backlog» (P8-B1…B16; `P8-B13` не определён — номерной
 пропуск).
 
 | ID | Подсистема | Пункт | Реализация | Evidence | Статус | Пробел/задача | Источник |
