@@ -166,6 +166,56 @@ stream (`docs/specs/...-design.md` §2); see Open/unverified.
   `+0x30` was not traced in this task. So "host supplies SENV names" is
   **not confirmed**.
 
+## Live capture attempt (Task 2)
+
+Game running (`GoldenLand.exe` PID 22780), level loaded. Read-only snapshot:
+
+```powershell
+.\tools\live\gl_live_capture.exe --audio-scan --pid 22780 --out "$env:TEMP\p8b3-live.txt" --timeout 30
+```
+
+Output (`gl-audio-live-1`): `manager=0x3e6e660 records=4 camera_mode=2`,
+`effect_volume=100`, four positional `sound=` rows. Timestamps
+`timer_now=39858997`, `timer_prev=39858962`.
+
+**Limitation:** `--audio-scan` reads the manager record array (`+0x04`/`+0x08`,
+stride `0x3c`, positional elements) and `DAT_12106b08+0x8c` (effect volume). It
+does **not** read the day/night factor (`DAT_12110ef8` clock proxy / vtable
+`+0xc`), the clock fields, the day/night loop handles (`+0x24`/`+0x2c`), the
+music handle (`+0x1c`), or their gains. It also does not trigger a time change.
+The tool exposes no `--day-night` mode, and adding one is a code change outside
+this task's scope. No sleep/wait/time-change input was driven during the run, so
+no before/after factor or handle/volume delta was captured. The live row for
+day/night factor/streams is therefore **unverified**; the static path remains
+authoritative. This is a tooling limitation, not a reproduced transition.
+
+## Port comparison (Task 2)
+
+Port sources inspected (read-only): `src/audio/src/soundscape.cpp`,
+`tools/glgame/main.cpp`, `tests/audio/test_soundscape.cpp`,
+`src/game/src/calendar.cpp`, `src/audio/include/gl/audio/soundscape.hpp`,
+`src/audio/include/gl/audio/mixer.hpp`.
+
+| item | original (static) | port | verdict |
+|---|---|---|---|
+| factor | continuous `f` (`FUN_120afcac`), ramps 07/21 | `day_night_factor` same `f` (`calendar.cpp:124`) | matches |
+| selection | continuous: day=`master*f`, night=`master*(1-f)` every tick | boolean `>=0.5` in `main.cpp:1019,1094,1106` → `Soundscape::apply(...,bool)` / `set_day_night(bool)` | **deviates** |
+| threshold | none; only endpoints `0.0`/`1.0` stop a loop | hard `>=0.5` snap (day vs night) | **deviates** |
+| crossfade | gains recomputed from `f` every tick; both loops audible for all `0<f<1` | one-shot switch: old ambient `set_gain(0, fade_ms_)`, new `set_gain(ambient_vol_, fade_ms_)` (`soundscape.cpp:83-85`) | **deviates** |
+| fade ms | `1000` ms start/stop (`0x3e8`) | `gv_sound_fading` default `300` (`main.cpp:1002,1008`; `soundscape.hpp:62`) | **deviates** |
+| stream vs sample | day/night loops DARE `SampleLoad`; music `StreamCreateFile` | both opened via `StreamFactory`/`play_stream` (`soundscape.cpp:58,68,70`) | **deviates** |
+| concurrent voices | separate day + night loops, each with own gain | single `ambient_handle_` at a time (`soundscape.cpp:70-86`) | **deviates** |
+
+`Mixer::set_gain(handle, gain, fade_ms)` (`mixer.cpp:186,226-237`) ramps
+linearly from the current gain to the target over `fade_ms`; `300` is a real
+300 ms crossfade, not the original `1000` ms endpoint ramp. The factor formula
+itself matches the original (the extra `hour == 12` branch in `calendar.cpp:128`
+is redundant: `8..20` already returns `1.0`; `hour==7`/`21` ramps match).
+
+Tests confirm the port model: `test_soundscape.cpp:98-120` opens a second night
+ambient **stream** and checks the old day stream is stopped after the fade; there
+is no continuous-factor or two-loop volume test.
+
 ## Decompiled cross-reference
 
 | item | decompiled lines |
@@ -187,7 +237,10 @@ stream (`docs/specs/...-design.md` §2); see Open/unverified.
    traced; only the local advance via `FUN_120afaec` (world-map travel) is
    confirmed.
 3. Loop argument semantics beyond "1 = loop requested" in `FUN_120bff54`.
-4. Live in-game factor/handle capture (Task 2) not performed.
+4. Live in-game factor/handle capture (Task 2): attempted but **unverified** —
+   `gl_live_capture --audio-scan` does not expose the day/night factor, clock, or
+   day/night/music handles/gains, and no time change was driven. Static path is
+   authoritative; no live factor/stream delta exists.
 
 ## Consequences for the port (for Task 2/3, not fixed here)
 
@@ -202,4 +255,12 @@ evidence:
 - stream vs sample: original day/night ambience is a DARE **sample**
   (`SampleLoad`), music is a stream.
 
-This points to Outcome B (deviation) for Task 2, pending the live check.
+**Outcome B — port deviates.** Evidence: static (above) plus port lines in
+"Port comparison (Task 2)". The live row is unverified, but the deviation is
+established from code, not from the live run.
+
+Suggested separate task (not done here): change `Soundscape` to take the
+continuous factor, keep both ambient loops as samples (or accept the port's
+stream abstraction explicitly via `DECISIONS.md`), compute
+`day=master*f`/`night=master*(1-f)` each tick, and use `1000` ms endpoint
+start/stop instead of the `>=0.5` snap plus `gv_sound_fading` (300).
