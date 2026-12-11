@@ -2,6 +2,19 @@
 
 Обновлено: 2026-12-11
 
+## Current task (2026-12-11) — P8-B3: day/night ambience policy
+
+- **Spec:** `docs/specs/2026-12-11-p8b3-daynight-policy-design.md` (approved
+  2026-12-11). План — следующий шаг (`writing-plans`).
+- **Задача:** подтвердить factor/порог/кроссфейд/stream-vs-sample и
+  host/Client policy day/night ambience; сравнить с `Soundscape`
+  (threshold 0.5, fade 300); live attempt при смене дня/ночи.
+  Production-код не меняется; при расхождении — отдельная задача.
+- **Критерии:** evidence RVA/live; outcome A/B/C; P8-7/B3; matrix/STATUS/
+  PROJECT; D-131; docs UTF-8.
+- **Команды проверки:** objdump/декомпилят Client/host; live при смене
+  времени; doc encoding.
+
 ## P8-B5 — DS3D speaker geometry (completed 2026-12-11; Outcome A — stereo/wide confirmed, B5 closed)
 
 - **Spec/plan/research:** `docs/specs/2026-12-11-p8b5-ds3d-geometry-design.md`,
