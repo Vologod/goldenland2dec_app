@@ -125,7 +125,8 @@
 - **Тесты:** P8d full `ctest` 23/23, 0 failed (2390.92 s);
   `gl_audio_tests` 71/71; P8-аудит production-код не менял,
   `--audio-scan` tool собран 32-bit, live `l1_1` снят.
-- **P8 audit:** 15 строк — 9 verified / 5 partial / 1 unverified;
+- **P8 audit:** 15 строк — 9 verified / 5 partial / 1 unverified
+  (на 2026-12-10; P8-8 позднее `verified` — см. P8 parity audit ниже);
   ключевой backlog **P1**: P8-B7 (EAX reverb) и P8-B12 (camera mode 2,
   live z=30 vs порт z=1.5); P8-B1 закрыт live.
 - **Manual audible gates P8a–P8d:** `open` (пользователь; агент pass не
@@ -142,8 +143,8 @@
   `dare.dll`/`dsound.dll`), реальными данными (`l1_1`) и read-only live
   (`--audio-scan`, PID 20272) проведён аудит P8-1…P8-15 (статусы по
   evidence); matrix заменена на строки P8-1…P8-15; backlog ниже.
-- **Итог статусов (15):** `verified` 9 — P8-1/2/3/4/5/6/9/10/12;
-  `partial` 5 — P8-7/8/11/13/15; `unverified` 1 — P8-14 (manual gates open).
+- **Итог статусов (15):** `verified` 10 — P8-1/2/3/4/5/6/8/9/10/12;
+  `partial` 4 — P8-7/11/13/15; `unverified` 1 — P8-14 (manual gates open).
 - **Live-находки (порт не менялся):**
   - `camera_mode=2`, listener `z=30`, front `(0,0,-1)`, top `(0,-1,0)`;
     порт фиксирует mode 0/1 (`z=1.5`, front `(0,-1,0)`, top `(0,0,1)`,
