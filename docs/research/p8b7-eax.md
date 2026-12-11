@@ -139,3 +139,175 @@ Get-Content "$g\GoldenLand.ini" | Select-String -Pattern 'sound|eax'
 - `ChannelSetEAXMix` получает `record+0x1C` (`vol_a`); live на `l1_1` = `1`.
 - Трактовка сентинела `−1` в DARE (default/no-op) — сторона `dare.dll`,
   вне этого Client-таска.
+
+---
+
+## §DARE — `dare.dll`: property-set реализация
+
+### Evidence baseline
+
+| файл | SHA-256 | ImageBase | инструмент |
+|---|---|---|---|
+| `dare.dll` | `5060B2A671619744E09B3B1FEA9354BE023A89D8759F5083DF3BDAA20D2D9A31` | `0x10000000` | `llvm-objdump` + `llvm-readobj` |
+
+`VA` ниже для `dare.dll`, `RVA = VA − 0x10000000`. Экспорты
+(`llvm-readobj --coff-exports`):
+
+| экспорт | RVA | VA | эпилог |
+|---|---|---|---|
+| `_DARE_SetEAXParameters@16` | `0x9900` | `0x10009900` | `ret 0x10` |
+| `_DARE_ChannelSetEAXMix@8` | `0x9810` | `0x10009810` | `ret 0x8` |
+
+### 1. GUID / IID (`.rdata`, file offset = RVA)
+
+Секции (`llvm-readobj --sections`): `.rdata` `VirtualAddress=0x24000`,
+`PointerToRawData=0x24000` ⇒ для этих адресов **file offset = RVA**.
+
+| VA | RVA | raw 16 байт | GUID (LE) | роль |
+|---|---|---|---|---|
+| `0x10024290` | `0x24290` | `A8 A6 06 03 24 B2 D2 11 99 E5 00 00 E8 D8 C7 22` | `{0306A6A8-B224-11D2-99E5-0000E8D8C722}` | GUID1 — EAX listener-параметры |
+| `0x100242A0` | `0x242A0` | `A7 A6 06 03 24 B2 D2 11 99 E5 00 00 E8 D8 C7 22` | `{0306A6A7-B224-11D2-99E5-0000E8D8C722}` | GUID2 — EAX mix канала |
+
+Пара `{0306A6A8…}` / `{0306A6A7…}` совпадает с публичными GUID Creative EAX 2.0
+(`DSPROPSETID_EAX20_ListenerProperties` / `DSPROPSETID_EAX20_BufferProperties`).
+Имена макросов в окружении **не** подтверждены (в
+`llvm-mingw/.../include/dsound.h` EAX-заголовка нет); идентификация — по значению
+GUID, сырые байты выше.
+
+Служебные IID из того же `.rdata` (`DARE_Init`), сверено с
+`llvm-mingw/.../include/dsound.h:1277,96,90`:
+
+| VA | GUID | имя |
+|---|---|---|
+| `0x10024240` | `{31EFAC30-515C-11D0-A9AA-00AA0061BE93}` | `IID_IKsPropertySet` |
+| `0x10024250` | `{279AFA86-4981-11CE-A521-0020AF0BE560}` | `IID_IDirectSound3DBuffer` |
+| `0x10024260` | `{279AFA84-4981-11CE-A521-0020AF0BE560}` | `IID_IDirectSound3DListener` |
+
+### 2. Целевой объект и vtable-метод
+
+Цепочка в `DARE_Init` (VA):
+
+- `0x10002DAB call [ecx+0xC]` = `IDirectSound::CreateSoundBuffer` → primary
+  buffer `[0x10161038]` (DWFLAGS содержит `DSBCAPS_PRIMARYBUFFER=0x1`, плюс
+  `DSBCAPS_CTRL3D=0x10`; `0x10002D8F..0x10002D9E`).
+- `0x10002E5B..0x10002E6D` — `QueryInterface(primary, IID_IDirectSound3DListener)`
+  → `[0x10161034]`.
+- второй `CreateSoundBuffer` (`0x10002F2F`) → вторичный буфер `[0x1002F08C]`
+  (`dwFlags=0x12` = `DSBCAPS_STATIC|DSBCAPS_CTRL3D`, `dwBufferBytes=0x80`;
+  `0x10002E98..0x10002F32`).
+- `0x10002F3A..0x10002F4C` — `QueryInterface([0x1002F08C], IID_IDirectSound3DBuffer)`
+  → `[0x1002F090]`.
+- `0x10002F52..0x10002F64` — `QueryInterface([0x1002F090], IID_IKsPropertySet)`
+  → `[0x101610E0]`.
+
+Итог: `DARE_SetEAXParameters` работает с `[0x101610E0]` — это `IKsPropertySet`
+от **вторичного 3D-буфера** `[0x1002F08C]`, а не от primary. Primary-буфер
+`[0x10161038]` используется только для `IDirectSound3DListener`. (Уточнение к
+формулировке «primary buffer» из брифа — см. Concerns в отчёте.)
+
+`DARE_ChannelSetEAXMix` берёт объект из record-поля
+`[0x1002F094 + (handle&0x3FF)*0x4C8]` (= `record+0x64`) и вызывает его
+`[vtable+0x10]`.
+
+Vtable `IKsPropertySet` (`dsound.h`: QI `0`, AddRef `4`, Release `8`,
+Get `0xC`, Set `0x10`, QuerySupport `0x14`):
+
+| метод | слот | подтверждение VA |
+|---|---|---|
+| `Set` | `+0x10` | `0x10009971`, `0x100099FD`, `0x10009A2B`, `0x10009A97`, `0x10009AC0`, `0x100098E5` |
+| `Get` | `+0xC` | `0x10009B28`, `0x10009B52`, `0x10009B8A`, `0x10009BB0` (`DARE_GetEAXParameters`) |
+| `QuerySupport` | `+0x14` | `0x10002F7E` (`DARE_Init`) |
+
+### 3. `DARE_SetEAXParameters(env:int, vol:float, decay:float, damp:float)`
+
+Позиции аргументов (VA, после `push ecx`): A1=`[esp+8]` int, A2=`[esp+0xC]`
+float, A3=`[esp+0x10]` float, A4=`[esp+0x14]` float.
+
+- null-guard `[0x101610E0]==0` (`0x10009936`): `[0x10161078]=0x16`,
+  возврат **0** (`eax` уже 0).
+- `A1<0` (`0x10009956 jl 0x10009AA3`): `Set(GUID1, propID=0x2, pData=-10000
+  (0xFFFFD8F0), cb=4)`, затем возврат **1**; остальные свойства не трогаются.
+- `A1>=0`: `Set(GUID1, propID=0xB, pData=&A1, cb=4)`.
+- `A2`: только при `0.0<=A2<=1.0` → `Set(GUID1, propID=0x2, int, cb=4)`:
+  `A2==0`→`-10000`; `A2==1`→`0`; иначе `trunc(2000*log2(A2))`
+  (`0x100099CC..0x100099DF`; helper `0x1001A6C0` = `fistp` с усечением,
+  `fldcw or ah,0xC`). Вне `[0,1]` prop 2 пропускается.
+- `A3<0` → возврат **1**. Иначе `Set(GUID1, propID=0x5, pData=&A3, cb=4)`
+  (сырые float-биты).
+- `A4<0` → возврат **1**. Иначе clamp к `[0.1, 2.0]`
+  (`0x3DCCCCCD`/`0x40000000`, сравнения с double `0x10024198`=0.1 и
+  `0x100241F0`=2.0) и `Set(GUID1, propID=0x6, pData=&clamped, cb=4)`;
+  возврат **1**.
+- HRESULT от `Set` **не проверяется**; не-null путь всегда возвращает `1`
+  (`0x10009A9A`, `0x10009AC3`).
+
+Константы: `0x100241B8`=0.0f, `0x100241F8`=1.0f, `0x100241EC`=-1.0f,
+`0x100241E8`=10000.0f, `0x10024170`=2000.0 (double), `0x10024198`=0.1 (double),
+`0x100241F0`=2.0 (double).
+
+### 4. `DARE_ChannelSetEAXMix(handle:int, mix:float)`
+
+- `handle & 0x0FFFFFFF` → record `[0x1002F030 + idx*0x4C8]`; старший ниббл
+  должен быть `0x20000000` или `0x60000000`, иначе `[0x10161078]=0x5`,
+  возврат **0** (`0x10009845..0x1000986C`).
+- объект канала `[0x1002F094 + (handle&0x3FF)*0x4C8]` (=`record+0x64`); если
+  `0` → `[0x10161078]=0x16`, возврат **0** (`0x1000987C..0x10009893`).
+- `mix==-1.0f` (`0x100241EC`): ничего не пишет, возврат **1**
+  (`0x10009896..0x100098A5`).
+- иначе: `mix_db = trunc(mix*10000 - 10000)` (helper `0x1001A6C0`);
+  кэш `record+0x4C0` = сырые биты `mix`; `Set(GUID2, propID=0x4,
+  pData=&mix_db, cb=4)` на объекте канала; HRESULT **не проверяется**;
+  возврат **1** (`0x100098A7..0x100098EE`).
+- Record stride `0x4C8`; поля: `+0x00` — тип/state, `+0x64` — указатель
+  объекта (`IKsPropertySet`), `+0x4C0` — кэш mix.
+
+### 5. QuerySupport-проба (вход для Task 3)
+
+`DARE_Init`, VA `0x10002F6A..0x10002F8F`:
+
+```
+mov  eax,[0x101610E0]      ; IKsPropertySet (вторичный 3D-буфер)
+push 0x101610DC            ; pSupport
+push 0x1                   ; dwPropID = 1
+push 0x10024290            ; GUID1 (EAX listener set)
+mov  edx,[eax]
+push eax
+call [edx+0x14]            ; IKsPropertySet::QuerySupport
+test eax,eax ; jl error
+mov  eax,[0x101610DC]
+and  eax,0x3
+cmp  al,0x3                ; нужны KSPROPERTY_SUPPORT_GET|SET
+jne  fallback
+```
+
+При поддержке — `DARE_SetEAXParameters(-1, 0, 1.0f, 1.0f)`
+(`0x10002F91..0x10002F9E`), иначе cleanup буферов. `dare.dll` **не содержит
+software-фолбэка**: только `IKsPropertySet` Set/Get/QuerySupport; без поддержки
+EAX просто не активируется.
+
+### 6. Ошибки / HRESULT
+
+- Глобал последней ошибки: `[0x10161078]` (`DARE_ErrorGetCode`, RVA `0x2B60`,
+  `0x10002B6A mov eax,[0x10161078]`).
+- Коды в этих двух экспортах: `0x5` (неверный handle), `0x16` (`this`/object NULL).
+- Возвраты: `SetEAXParameters` — `0` только при `this==NULL`, иначе `1`;
+  `ChannelSetEAXMix` — `0` при неверном handle/NULL object, иначе `1`.
+- HRESULT от `Set` игнорируется в обеих функциях; в `DARE_Init` HRESULT
+  `CreateSoundBuffer`/`QueryInterface`/`QuerySupport` проверяются (`jl`).
+
+### 7. Reproduce
+
+```powershell
+$od="I:\goldenland2dec\.local\toolchains\llvm-mingw-20261006-ucrt-x86_64\bin\llvm-objdump.exe"
+$ro="I:\goldenland2dec\.local\toolchains\llvm-mingw-20261006-ucrt-x86_64\bin\llvm-readobj.exe"
+$g="I:\Games\Златогорье-2"
+Get-FileHash "$g\dare.dll" -Algorithm SHA256
+& $od -p "$g\dare.dll" | Select-String ImageBase
+& $ro --sections "$g\dare.dll" | Select-String 'Name:|VirtualAddress|PointerToRawData'
+& $ro --coff-exports "$g\dare.dll" | Select-String 'SetEAXParameters|ChannelSetEAXMix'
+& $od -d --x86-asm-syntax=intel --no-show-raw-insn --start-address=0x10009900 --stop-address=0x10009ad0 "$g\dare.dll"
+& $od -d --x86-asm-syntax=intel --no-show-raw-insn --start-address=0x10009810 --stop-address=0x10009900 "$g\dare.dll"
+& $od -d --x86-asm-syntax=intel --no-show-raw-insn --start-address=0x10002b80 --stop-address=0x10003018 "$g\dare.dll"
+$b=[System.IO.File]::ReadAllBytes("$g\dare.dll")
+0x24240,0x24250,0x24260,0x24290,0x242a0 | ForEach-Object { ($b[$_..($_+15)] | ForEach-Object { $_.ToString('X2') }) -join ' ' }
+```
