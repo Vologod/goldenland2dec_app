@@ -25,10 +25,12 @@ DARE-сэмпла (SampleInfo, `client+0x4014[i]`).
 - **Все** проверки `+0x34` ниже читают `[manager+0x04] + i*0x3c + 0x34`
   (SENV-запись), а не SampleInfo DARE. Базовый регистр в каждой строке
   вычисляется как `lea ebx,[...] * 0x3c` и складывается с `[manager+0x04]`.
-- DARE-сэмпл лежит в слоте `client+0x4014[i]` (stride `0x10`): `+0x8` — DARE
-  sample `handle`, `+0xC` — channel `handle`. Метаданные сэмпла отдаёт
-  `DARE_SampleGetInfo@8` (thunk `0x120D2494` → IAT `0x120F5068`) в локальную
-  SampleInfo-структуру; флаги читаются как `SampleInfo+0xC`.
+- DARE-сэмпл лежит в клиентском слоте — элементе массива по указателю
+  `[esi+0x4014]` (stride `0x10`; `esi` = client): `+0x8` — DARE sample
+  `handle`, `+0xC` — channel `handle`. Это **не** SampleInfo: метаданные
+  сэмпла отдаёт `DARE_SampleGetInfo@8` (thunk `0x120D2494` → IAT `0x120F5068`)
+  в отдельную локальную SampleInfo-структуру, и флаги DARE-сэмпла читаются как
+  `SampleInfo+0xC` (см. §3), а не `client+0x4014[i]+0xC`.
 
 ## 2. Проверки SENV-записи `+0x34` (по функциям)
 
@@ -127,9 +129,10 @@ fade для **loop + day/night** записей, а `0x1/0x2` задают на�
 (`FUN_120C0990` возвращает `(local_38&8)!=0`), `125277-125283`
 (`flags = param_9 ? 4 : 0` для stream).
 
-- В `Client.dll` **нет** проверки `DARE SampleInfo & 0x80`: поиск по
-  `SampleGetInfo`-хвостам даёт только `& 0x8` (`decompiled.c:125235,125558,
-  126013`). `0x80` встречается исключительно на SENV `+0x34`.
+- Проверка `DARE SampleInfo & 0x80` в проанализированных путях **не найдена**:
+  поиск по `SampleGetInfo`-хвостам даёт только `& 0x8` (`decompiled.c:125235,
+  125558,126013`). Найденные вхождения `0x80` относятся к SENV `+0x34` (это
+  не доказывает отсутствия во всех путях `Client.dll`).
 - `FUN_120BF27C` (`0x120BF27C`) — не флаговая проверка, а обёртка
   `DARE_SampleSetVAMParams@12`; её путать с «sampleFlags» нельзя.
 
@@ -141,7 +144,7 @@ fade для **loop + day/night** записей, а `0x1/0x2` задают на�
 | `0x2` | да | `0x120BC83F`, `0x120BCB1A`, `0x120BCBA3`, `0x120BD118`, `0x120BD288`, `0x120BCEFA` | day-only (`f==0.0`); при `0x80` задаёт `fade=elapsed` | нет (запись SENV) |
 | `0x4` | да | `0x120BD392` | random position (±`rand*[+0x18]`, `fsincos`) | нет |
 | `0x8` | да | `0x120BD19A` | **random interval** (`a<b`: `now + a*100 + rand*((b−a)*100)`) | нет |
-| `0x10` | да (unverified) | прямого `test` в scheduler/play не найдено | по `p8c` — не реализовано; перепроверить отдельно | нет |
+| `0x10` | — (unverified) | прямого `test` в scheduler/play не найдено | по `p8c` — не реализовано; перепроверить отдельно (см. §10) | нет |
 | `0x40` | да | `0x120BCE8A`, `0x120BD331` | 2D-ветка (без 3D-позиции/дистанции) | нет |
 | `0x80` | да | `0x120BC814`, `0x120BCEC6`, `0x120BD336`, `0x120BD42B` | **loop** (loop-аргумент `SamplePlay*`); плюс гейт fade для loop+day/night | нет |
 | `0x100` | да | `0x120BD3F9` | VAM/mono (`SampleSetVAMParams(handle,2,0)`) | нет |
@@ -158,7 +161,8 @@ fade для **loop + day/night** записей, а `0x1/0x2` задают на�
 - P8-8 (`parity-audit-p8-2026-12-10.md` §2.8) ошибочно подписал:
   - `0x120BD19A–0x120BD226` (`0x8`) как «loop» — на деле **random interval**,
     тест на SENV-записи `+0x34` (`rec = [manager+4]+i*0x3c`), не SampleInfo.
-  - `0x120BCEC6` / `0x120BD33C` (`0x80`) как «3D-затухание» — на деле
+  - `0x120BCEC6` / `0x120BD336` (`test ecx,0x80`, условный переход `je
+    0x120BD33C`) (`0x80`) как «3D-затухание» — на деле
     **loop**: `0x120BD336`/`0x120BD42B` формируют loop-аргумент `SamplePlay*`,
     а `0x120BCEC6` гейтит fade для loop+day/night; 3D-дистанция считается
     отдельно (`0x120BCE96–0x120BCEC0`) и от `0x80` не зависит.
@@ -171,8 +175,10 @@ fade для **loop + day/night** записей, а `0x1/0x2` задают на�
 ## 6. Живые значения (`--audio-scan`, 2026-12-11)
 
 Источник: `tools/live/gl_live_capture.exe --audio-scan --pid 20492 --out
-%TEMP%\p8b9-live.txt --timeout 60`, read-only, `GoldenLand.exe` запущен, уровень
-`l1_1`. Захват успешен — fallback на коммит 2026-12-10 не понадобился.
+%TEMP%\p8b9-live.txt --timeout 60`, read-only, `GoldenLand.exe` запущен; уровень
+определён как `l1_1` — это **вывод** по совпадению полей `mech`/`bulk` (§7),
+прямой записи имени уровня в захвате нет. Захват успешен — fallback на коммит
+2026-12-10 не понадобился.
 `manager=0x03e60838`, `count=4`, `camera_mode=2`, `timer_now=18197741`.
 
 Формат строки `sound=`: `id|timer|timer_other|x|y|z|radius|vol_a|vol_b|min_dist|

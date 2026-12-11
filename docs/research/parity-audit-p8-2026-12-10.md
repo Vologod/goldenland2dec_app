@@ -1,6 +1,6 @@
 # Parity audit P8 (audio) — 2026-12-10
 
-Статус: completed (2026-12-10, D-124). Метод: static + data + live + port + manual (D-124).
+Статус: completed (2026-12-10, D-124); updated 2026-12-11 (P8-B9/D-127). Метод: static + data + live + port + manual (D-124).
 Источники: Client.dll / Server.dll / GoldenLand.exe / dare.dll / dsound.dll.
 
 ## Summary
