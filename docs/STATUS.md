@@ -2,6 +2,18 @@
 
 Обновлено: 2026-12-11
 
+## Current task (2026-12-11) — P8-B14: mech `+0x2C` runtime mutation
+
+- **Spec:** `docs/specs/2026-12-11-p8b14-mech-interval-design.md` (approved
+  2026-12-11). План — следующий шаг (`writing-plans`).
+- **Задача:** объяснить `mech a=25→0` (SENV/prior live vs current live):
+  static writers `+0x2C/+0x30` в Client/host + repeated read-only
+  `--audio-scan` timeline; port comparison; outcome A/B/C. Код не меняется.
+- **Критерии:** static/live evidence; влияние на loop/one-shot; audit/
+  matrix/STATUS/PROJECT; D-128; docs UTF-8.
+- **Команды проверки:** `llvm-objdump`/Ghidra по Client/GoldenLand;
+  `--audio-scan` повторно (game PID); doc encoding.
+
 ## P8-B9 — scheduler flag semantics (completed 2026-12-11; Outcome A — audit detail wrong, port correct)
 
 - **Spec/plan/research:** `docs/specs/2026-12-11-p8b9-scheduler-flags-design.md`,
