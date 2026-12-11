@@ -119,7 +119,7 @@ P0 (wrong core behavior) открытых пунктов нет. P1 (campaign pa
 | P8-B9 | P2 | scheduler flags | §3 (`0x1/0x2/0x8/0x80/…`) | единая трактовка битов или документированное расхождение | objdump `0x120BC5A4`; `test_ambience` | — |
 | P8-B10 | P3 | group `+0x38` | §3; live `l1_1 d=0` | группа моделируется или доказано, что не влияет | live record `d`; `test_ambience` | — |
 | P8-B11 | P3 | speak_vol | §6.1 P8-4; `main.cpp:962` | `gv_sound_speak_vol` читается и применяется | `test_native_registry`/`test_dialogs` | — |
-| P8-B12 | P1 (done) | camera mode 2 | §P8-LIVE (`0x120BCD1C`); research `p8b12-camera-mode.md`; D-125 | listener mode 2 (`z=30`, front `(0,0,-1)`, top `(0,-1,0)`), порт переведён на mode 2 | live `--audio-scan`; `gl_audio_tests`; full ctest 23/23 | — |
+| P8-B12 | P1 (done) | camera mode 2 | §P8-LIVE (`0x120BCD1C`); research `p8b12-camera-mode.md` (constant mode 2, dynamic unverified); D-125 | listener mode 2 (`z=30`, front `(0,0,-1)`, top `(0,-1,0)`), порт переведён на mode 2 | live `--audio-scan`; `gl_audio_tests`; full ctest 23/23 | — |
 | P8-B14 | P2 | `mech +0x2C` | §P8-LIVE; prior oracle `p8c:446` | разобрана runtime-мутация `+0x2C` для loop (`c&0x80`) | live до/после loop | live |
 | P8-B15 | P3 | tool naming | §P8-LIVE (`+0x08` heap path) | поле переименовано/задокументировано | rename tool/README + `p8c` | — |
 
