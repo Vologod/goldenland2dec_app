@@ -2,6 +2,19 @@
 
 Обновлено: 2026-12-11
 
+## Current task (2026-12-11) — P8-B2: SENV parser body
+
+- **Spec:** `docs/specs/2026-12-11-p8b2-senv-parser-design.md` (approved
+  2026-12-11). План — следующий шаг (`writing-plans`).
+- **Задача:** найти тело SENV-парсера за runtime-vtable `[0x46D864]`
+  (host GoldenLand.exe): static xrefs + live read-only peek vtable →
+  функция/модуль → disasm; подтвердить `48B→0x3C` mapping. Production-код
+  не меняется.
+- **Критерии:** адрес/модуль функции с evidence; mapping подтверждён или
+  расхождение; B2 closed/open; D-133; matrix/STATUS/PROJECT; docs UTF-8.
+- **Команды проверки:** objdump/Ghidra GoldenLand.exe; i686 peek run;
+  doc encoding.
+
 ## P8-B17 — day/night crossfade (completed 2026-12-11; B17/B3 closed)
 
 - **Spec/plan/research:** `docs/specs/2026-12-11-p8b17-daynight-crossfade-design.md`,
