@@ -213,6 +213,43 @@ cannot create a device or buffer it prints the failure and exits `2`; that is
 
 The built `tools/live/eax_probe.exe` is a local artifact and is not committed.
 
+## Speaker-config probe (`speaker_probe`)
+
+Read-only probe for the P8-B5 DS3D speaker-geometry decision. It loads `dare.dll`
+with `LoadLibraryA`, calls `_DARE_Init@16`, then `_DARE_GetSpeakerConfig@4`, and prints
+the DARE speaker enum. It does not attach to the game, read game memory, write to
+another process, inject code, or bypass DRM; it only initializes its own
+DARE/DirectSound audio.
+
+`_DARE_GetSpeakerConfig@4` returns a **DARE enum** (`0..9`, `0xFFFFFFFF` = unknown),
+not a raw `DSSPEAKER` DWORD: Task 1 disassembly shows `mov dword ptr [esi],8` etc.
+The probe decodes the DARE enum (0 headphone, 1 5.1, 2 mono, 3 quad, 4 surround,
+5 stereo, 6 stereo+min, 7 stereo+narrow, 8 stereo+wide, 9 stereo+max).
+
+Build with the bundled i686 toolchain (the tool is not part of the 64-bit CMake
+build):
+
+```powershell
+I:\goldenland2dec\.local\toolchains\llvm-mingw-20261006-ucrt-x86_64\bin\i686-w64-mingw32-g++.exe `
+    -std=c++20 -O2 -static tools/live/speaker_probe.cpp `
+    -o tools/live/speaker_probe.exe
+```
+
+Run from the game directory so `dare.dll` is on the search path (absolute exe path;
+do not commit `dare.dll`):
+
+```powershell
+Push-Location 'I:\Games\Златогорье-2'
+I:\goldenland2dec\tools\live\speaker_probe.exe
+Pop-Location
+```
+
+Output is one line, e.g.
+`speaker_config=0x00000008 dare_enum=8 config=stereo geometry=wide`. Exit codes: 0
+recognized config, 2 load/export error, 3 `DARE_Init`/`GetSpeakerConfig` failure, 4
+unknown enum. The built `tools/live/speaker_probe.exe` is a local artifact and is not
+committed.
+
 ## What it captures
 
 - Server module base from the process module list (ASLR-safe).

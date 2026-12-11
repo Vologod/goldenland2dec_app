@@ -1,9 +1,9 @@
 # P8-B5 — DS3D speaker geometry (research)
 
-Дата: 2026-12-11. Статус: static-гейт Task 1 плана
-`docs/plans/2026-12-11-p8b5-ds3d-geometry.md`; spec
+Дата: 2026-12-11. Статус: static-гейт Task 1 + read-only проба Task 2
+(outcome A) плана `docs/plans/2026-12-11-p8b5-ds3d-geometry.md`; spec
 `docs/specs/2026-12-11-p8b5-ds3d-geometry-design.md`. Решение — D-130
-(после Task 2/3). Production-код не меняется.
+(после Task 3). Production-код не меняется.
 
 Вопрос P8-B5: подтверждает ли оригинал stereo-геометрию `[-90°,+90°]`,
 принятую портом (P8-11 `partial`), или использует другую конфигурацию.
@@ -299,3 +299,47 @@ Jump/byte-таблицы прочитаны из файла по `RVA = VA − 0
 - Следующее (Task 2): read-only 32-bit probe `LoadLibrary(dare.dll)` →
   `DARE_Init` → `DARE_GetSpeakerConfig` → напечатать `CONFIG`/`GEOMETRY`;
   это даёт фактическую конфигурацию этой системы для outcome A/B/C.
+
+---
+
+## 8. Task 2 — read-only проба (outcome A)
+
+Инструмент: `tools/live/speaker_probe.cpp` (не входит в 64-bit CMake; собран
+i686; `tools/live/speaker_probe.exe` git-ignored). Read-only: собственный
+`LoadLibraryA("dare.dll")` → `_DARE_Init@16(0,44100,0,nullptr)` →
+`_DARE_GetSpeakerConfig@4(&v)` → `_DARE_Free@0`. Без attach к игре, без
+чтения/записи чужой памяти, без инъекций/DRM.
+
+Сборка и запуск (из каталога игры, чтобы `dare.dll` был на пути поиска):
+
+```powershell
+I:\goldenland2dec\.local\toolchains\llvm-mingw-20261006-ucrt-x86_64\bin\i686-w64-mingw32-g++.exe `
+    -std=c++20 -O2 -static tools/live/speaker_probe.cpp -o tools/live/speaker_probe.exe
+Push-Location 'I:\Games\Златогорье-2'; I:\goldenland2dec\tools\live\speaker_probe.exe; Pop-Location
+```
+
+`dare.dll` SHA-256 совпал с §1 (`5060B2A6…D2D9A31`). Вывод стабилен на 3
+прогонах (exit 0):
+
+```text
+speaker_config=0x00000008 dare_enum=8 config=stereo geometry=wide
+```
+
+Замечание: `_DARE_GetSpeakerConfig@4` возвращает **DARE-enum** (0..9;
+`0xFFFFFFFF` = unknown), а не raw `DSSPEAKER` DWORD — дизассемблер §2.1
+подтверждает `mov dword ptr [esi],8`. Поэтому `8` — это DARE-enum
+STEREO+WIDE (§4), а не `DSSPEAKER_CONFIG` 8. Брифовая декодировка через
+`DSSPEAKER_CONFIG`/`DSSPEAKER_GEOMETRY` дала бы «unknown»; проба исправлена
+на декодирование DARE-enum.
+
+**Outcome A.** Фактическая конфигурация этой системы — STEREO +
+`DSSPEAKER_GEOMETRY_WIDE` (20°). По reference-семантике Wine/DirectSound
+(§5.2) STEREO/HEADPHONE дают углы спикеров `[-90°,+90°]` независимо от
+geometry. Т.е. stereo-геометрия `[-90°,+90°]`, принятая портом (P8-11
+`partial`), **подтверждена** для этой системы; P8-B5 закрывается, P8-11
+speaker-geometry повышается. Production-код не менялся.
+
+Ограничение: проба снимает DARE-enum (`GetSpeakerConfig`), а не конкретные
+углы из MS `dsound.dll` (`owner+0xb0`, §5.3). Geometry WIDE в
+`DSSPEAKER`-поле не меняет stereo-углы; live-чтение `owner+0xb0` остаётся
+опциональным.
