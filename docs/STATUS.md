@@ -2,6 +2,22 @@
 
 Обновлено: 2026-12-11
 
+## Current task (2026-12-11) — P8-B7: EAX reverb (research-gated)
+
+- **Spec:** `docs/specs/2026-12-11-p8b7-eax-research-design.md` (approved
+  2026-12-11). План — следующий шаг (`writing-plans`).
+- **Задача:** выяснить реальное поведение EAX (`gv_sound_eax`,
+  `DARE_SetEAXParameters`/`ChannelSetEAXMix`, dsound property sets) и
+  вынести outcome A (no-op → закрыть B7), B (малый эффект → backlog) или
+  C (активен → параметры/модель для отдельного spec). Production-код не
+  меняется.
+- **Research:** Client/DARE/dsound static + при необходимости 32-bit
+  read-only harness + WASAPI loopback; manual — пользователь.
+- **Критерии:** evidence RVA/поведения; явный outcome; D-126; STATUS/
+  PROJECT/backlog; docs UTF-8.
+- **Команды проверки:** `llvm-objdump`/Ghidra по Client/dare/dsound;
+  harness build (если нужен); doc encoding.
+
 ## P8-B12 — Camera mode 2 / generic listener (automated green 2026-12-11; manual audible gate open)
 
 - **Задача:** привести listener 3D-аудио к оригиналу: mode 2 (`z=30`,
