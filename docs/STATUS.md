@@ -2,21 +2,34 @@
 
 Обновлено: 2026-12-11
 
-## Current task (2026-12-11) — P8-B7: EAX reverb (research-gated)
+## P8-B7 — EAX reverb research (completed 2026-12-11; Outcome A — no-op on this system)
 
-- **Spec:** `docs/specs/2026-12-11-p8b7-eax-research-design.md` (approved
-  2026-12-11). План — следующий шаг (`writing-plans`).
+- **Spec/plan/research:** `docs/specs/2026-12-11-p8b7-eax-research-design.md`,
+  `docs/plans/2026-12-11-p8b7-eax-research.md`,
+  `docs/research/p8b7-eax.md`; **D-126**.
 - **Задача:** выяснить реальное поведение EAX (`gv_sound_eax`,
   `DARE_SetEAXParameters`/`ChannelSetEAXMix`, dsound property sets) и
-  вынести outcome A (no-op → закрыть B7), B (малый эффект → backlog) или
-  C (активен → параметры/модель для отдельного spec). Production-код не
-  меняется.
-- **Research:** Client/DARE/dsound static + при необходимости 32-bit
-  read-only harness + WASAPI loopback; manual — пользователь.
-- **Критерии:** evidence RVA/поведения; явный outcome; D-126; STATUS/
-  PROJECT/backlog; docs UTF-8.
-- **Команды проверки:** `llvm-objdump`/Ghidra по Client/dare/dsound;
-  harness build (если нужен); doc encoding.
+  вынести outcome A/B/C. Production-код не менялся.
+- **Evidence (Tasks 1–3):**
+  - Client (`Client.dll` SHA `FBF213B4…AB5C16`): EAX вызывается; `gv_sound_eax`
+    default `1`; `DARE_SetEAXParameters` (`0x120BD6B0`/`0x120BE387`) и
+    per-source `ChannelSetEAXMix` (`0x120BD4AF`).
+  - DARE (`dare.dll` SHA `5060B2A6…D2D9A31`): GUID1
+    `{0306A6A8-B224-11D2-99E5-0000E8D8C722}` (IDs `0xB/2/5/6`), GUID2
+    `{0306A6A7-B224-11D2-99E5-0000E8D8C722}` (ID `4`), `IKsPropertySet` на
+    вторичном 3D-буфере; `HRESULT` от `Set` игнорируется; software-фолбэка нет.
+  - dsound (`SysWOW64`, SHA `6B6220AF…9671B5`, v10.0.22000.2176): 32-bit
+    read-only probe (own DirectSound object) — QI `hr=0`, но все
+    `QuerySupport` → `E_NOTIMPL (0x80004001)`, `support=0` (GUID1 `0xB/2/5/6`,
+    GUID2 `4`). → **Outcome A**.
+- **Решение:** D-126 — P8-B7 закрыт как **no-op**; порт без EAX/reverb.
+  Caveat: no-op на этой системе; пересмотреть при dsound/DS3D с поддержкой
+  property sets (отдельный B/C reverb spec).
+- **Проверка:** `eax_probe.exe` (i686, `tools/live/eax_probe.cpp`) вывод
+  подтверждён 2026-12-11; docs encoding `nul=0`/`bom=False`. Полный `ctest`
+  не требовался (production-код не менялся).
+- **Manual audible gate:** остаётся `open` у пользователя (агент pass не
+  подтверждает); для no-op системы отдельный audible gate не добавляется.
 
 ## P8-B12 — Camera mode 2 / generic listener (automated green 2026-12-11; manual audible gate open)
 
@@ -105,7 +118,7 @@
   - `mech +0x2C`(a) live `0` ≠ SENV и prior live `25` → вероятна
     runtime-мутация `+0x2C` → **P8-B14**.
   - EAX-реверб используется (`SetEAXParameters`, `gv_sound_eax=1`), порт не
-    моделирует → **P8-B7**.
+    моделирует → **P8-B7** (закрыт 2026-12-11 как no-op, D-126).
   - distance `min/d` (rolloff=1) вместо `min/(min+rolloff(d−min))` → **P8-B8**.
   - Android lifecycle (pause/resume/reopen/focus) отсутствует → **P9**.
 - **Manual audible gates:** P8a–P8d — `open` (пользователь; агент pass не
@@ -122,11 +135,12 @@
 
 ### P8 audit backlog (prioritized; D-124)
 
-P0 (wrong core behavior) открытых пунктов нет. P1 (campaign parity):
-`P8-B7` (EAX reverb) — остаётся; `P8-B12` (camera mode 2) закрыт
-2026-12-11 (D-125: mode 2 — доказанный default, порт переведён на mode 2);
-плюс закрытый `P8-B1`. Остальное — P2 (позиционное аудио/robustness) и P3
-(docs/уточнения).
+P0 (wrong core behavior) открытых пунктов нет. P1 (campaign parity)
+открытых пунктов нет: `P8-B7` (EAX reverb) закрыт 2026-12-11 как no-op
+(D-126: dsound `QuerySupport` → `E_NOTIMPL`/`support=0` на этой системе,
+software-фолбэка нет; порт без reverb); `P8-B12` (camera mode 2) закрыт
+2026-12-11 (D-125); плюс закрытый `P8-B1`. Остальное — P2 (позиционное
+аудио/robustness) и P3 (docs/уточнения).
 
 | ID | Приоритет | Подсистема | Evidence | Acceptance | Проверка | Зависимости |
 |---|---|---|---|---|---|---|
@@ -136,7 +150,7 @@ P0 (wrong core behavior) открытых пунктов нет. P1 (campaign pa
 | P8-B4 | P3 | music | §2.7 (import без `E8`) | подтверждено вызывается или мёртвый импорт | objdump xref `0x120D250E` | — |
 | P8-B5 | P2 | DS3D geometry | §2.11 (`[-90,+90]` assumption) | runtime-углы спикеров подтверждают stereo | live listener `+0xb0/+0xac`; `test_mixer` | live |
 | P8-B6 | P3 | DARE extras | §2.10 | доп. аргументы `SamplePlay3DEx`/`StreamPlay` названы | objdump `dare.dll` `0x10005570`/`0x10007340` | — |
-| P8-B7 | P1 | EAX reverb | §2.12; `gv_sound_eax=1` default | EAX-реверб смоделирован или отклонение задокументировано | `gl_audio_tests` + manual audible | новый spec |
+| P8-B7 | P1 (done) | EAX reverb | §2.12; `gv_sound_eax=1` default; research `p8b7-eax.md` (probe `E_NOTIMPL`/`support=0`); D-126 | закрыт как no-op: dsound не поддерживает property sets, software-фолбэка нет; порт без reverb | `eax_probe` (2026-12-11); manual audible gate open (пользователь) | — |
 | P8-B8 | P3 | distance | §2.11/§2.12; `mixer.cpp` `min/d` | общая rolloff-формула или подтверждение rolloff=1 | `test_mixer` rolloff≠1 | — |
 | P8-B9 | P2 | scheduler flags | §3 (`0x1/0x2/0x8/0x80/…`) | единая трактовка битов или документированное расхождение | objdump `0x120BC5A4`; `test_ambience` | — |
 | P8-B10 | P3 | group `+0x38` | §3; live `l1_1 d=0` | группа моделируется или доказано, что не влияет | live record `d`; `test_ambience` | — |

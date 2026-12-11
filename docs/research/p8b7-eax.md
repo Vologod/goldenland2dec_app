@@ -1,8 +1,8 @@
 # P8-B7 — EAX reverb: evidence (Client)
 
-Status: research (static). Scope of this file: Client-side call sites and
-arguments for the no-op/active decision. Server/DARE/DSound sections are
-separate tasks.
+Status: completed (2026-12-11, D-126). Scope: Client call sites/arguments,
+DARE property-set implementation, and a 32-bit read-only DirectSound capability
+probe. Final outcome is **A — no-op on this system** (see the last section).
 
 ## Evidence baseline
 
@@ -375,3 +375,67 @@ Caveats: this characterizes the DirectSound implementation on the probe machine
 only; a system with an EAX-capable driver could report `set=1` and would need the
 separate B/C reverb spec. The probe remains read-only and does not confirm or deny
 runtime behaviour by attaching to the game.
+
+---
+
+## Final outcome (Task 4, 2026-12-11) — Outcome A: no-op on this system
+
+Decision **D-126**. Evidence baseline for the capability probe (32-bit
+`dsound.dll` actually loaded by the 32-bit game):
+
+| файл | SHA-256 | версия | путь |
+|---|---|---|---|
+| `dsound.dll` | `6B6220AF5A2B2A94FA8CC484CDFDE812412EBAB6C507976C4FA1F0C7BF9671B5` | `10.0.22000.2176` | `C:\Windows\SysWOW64\dsound.dll` |
+
+Probe re-run 2026-12-11 (i686 `tools/live/eax_probe.cpp`, read-only, own
+DirectSound object, `dare.dll` GUIDs read at runtime from RVA `0x24290`/`0x242a0`):
+
+```text
+QueryInterface(IDirectSound3DBuffer) hr=0x00000000
+QueryInterface(IKsPropertySet) hr=0x00000000
+guid1 id=11 hr=0x80004001 support=0x00000000 set=0 get=0
+guid1 id=2 hr=0x80004001 support=0x00000000 set=0 get=0
+guid1 id=5 hr=0x80004001 support=0x00000000 set=0 get=0
+guid1 id=6 hr=0x80004001 support=0x00000000 set=0 get=0
+guid2 id=4 hr=0x80004001 support=0x00000000 set=0 get=0
+```
+
+- `hr=0x80004001` is `E_NOTIMPL`; `support=0` means neither
+  `KSPROPERTY_SUPPORT_GET` (bit 0) nor `KSPROPERTY_SUPPORT_SET` (bit 1).
+- `DARE_Init` (§DARE.5) requires `(support & 0x3) == 0x3` and has no software
+  fallback, so on this `dsound.dll` the original takes the `QuerySupport`-failure
+  cleanup branch and never applies EAX. Even if `Set` were attempted on the
+  game path, DARE ignores its HRESULT (§DARE.3/§DARE.4), so no audible change
+  would occur.
+- **Verdict:** the original's EAX is a **no-op on this system**; the port keeps
+  no EAX/reverb. P8-B7 closed (D-126). Caveat: this is a property-set
+  capability result for this specific `dsound.dll`/driver; a build that reports
+  `set=1` would require the separate B/C reverb spec.
+
+### What was not checked
+
+- No attach to / memory access of a running `GoldenLand.exe`; runtime behaviour
+  is inferred from the static DARE code plus the capability probe, not captured
+  live.
+- No WASAPI loopback / audible A-B capture: support is definitively absent
+  (`support=0`, `E_NOTIMPL`), so there is nothing to render; the **manual
+  audible gate stays the user's** and is not claimed here.
+- Only `QuerySupport` was exercised, not an actual `Set` call (the gate already
+  fails before `Set` in `DARE_Init`).
+- Other machines/drivers, older EAX-capable `dsound`/`DS3D` builds, and the
+  server-side path are out of scope.
+- The DARE sample-play/stream runtime path (`DARE_SampleLoad`/`Play`) was not
+  run; the no-op conclusion gates it at `DARE_Init`.
+
+### Reproduce
+
+```powershell
+$g='I:\goldenland2dec\.local\toolchains\llvm-mingw-20261006-ucrt-x86_64\bin\i686-w64-mingw32-g++.exe'
+& $g -std=c++20 -O2 -static I:\goldenland2dec\tools\live\eax_probe.cpp `
+  -o I:\goldenland2dec\tools\live\eax_probe.exe -ldsound -lole32
+# run with dare.dll on the search path (e.g. the game directory; do not commit it)
+Push-Location 'I:\Games\Златогорье-2'
+I:\goldenland2dec\tools\live\eax_probe.exe
+Pop-Location
+Get-FileHash "$env:SystemRoot\SysWOW64\dsound.dll" -Algorithm SHA256
+```
