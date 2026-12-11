@@ -2,6 +2,34 @@
 
 Обновлено: 2026-12-11
 
+## Session checkpoint (2026-12-11, end)
+
+- HEAD `48ec779`; дерево чистое; `main` запушен в `origin` (этот
+  checkpoint-коммит — локальный, при необходимости push отдельно).
+- **Сегодня закрыто:** P8-B7 (EAX no-op, D-126), P8-B9 (scheduler flags,
+  D-127), P8-B14 (mech interval, D-128), P8-B16 (loop interval, D-129),
+  P8-B5 (DS3D geometry, D-130), P8-B3 (day/night policy, D-131),
+  P8-B17 (day/night crossfade, D-132), P8-B2 (SENV parser body, D-133).
+- **P8 audit:** claim inventory 12 verified / 2 partial / 1 unverified;
+  P8-13 port coverage 8 equivalent / 3 partial / 1 gap. P8-B3/B17/B2
+  закрыты; P8-B1/B5/B7/B9/B12/B14/B16 closed.
+- **Остаток P8:** P3-пункты — B4 (music import), B6 (DARE extra args),
+  B8 (general rolloff), B10 (group `+0x38`), B11 (`speak_vol`), B15
+  (tool naming). Residuals: live factor/handles unverified; positional
+  `Ambience` bool `>=0.5`; inert `set_fade_ms`; `SoundBank` `.wav`→`.ogg`
+  fallback; pending voice-slot wedge.
+- **Тесты:** последний full `ctest` с `GL_GAME_DIR` — 23/23, 0 failed
+  (1933.02 s, P8-B17); `gl_audio_tests` 81/81. P8-B2 production-код не
+  менял.
+- **Ручные gates:** P8a–P8d, P8-B17 — `open` (пользователь; агент pass
+  не подтверждает).
+- **Инструменты:** `tools/live/gl_live_capture.exe` — `--audio-scan`
+  (manager/listener/camera), `--peek` (read-only module RVA/VA dump),
+  `eax_probe`, `speaker_probe`; exe в `.gitignore`.
+- **Дальше (новая сессия):** остаток P8 P3-пакет или следующий срез
+  программы аудита: P0–P1 assets/render, P5–P7 systems/UI, P2–P4
+  core/VM/world.
+
 ## P8-B2 — SENV parser body (completed 2026-12-11; Outcome A — B2 closed)
 
 - **Spec/plan/research:** `docs/specs/2026-12-11-p8b2-senv-parser-design.md`,
