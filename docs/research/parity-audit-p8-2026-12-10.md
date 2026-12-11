@@ -16,7 +16,7 @@ pass пользователя нет).
 Live-факты, расходящиеся с портом (не исправлялись в аудите — отдельные
 backlog-задачи): `camera_mode=2`, listener `z=30`, front `(0,0,-1)`,
 top `(0,-1,0)` (**P8-B12**); `mech +0x2C`(a)=0 live ≠ SENV/prior live `25`
-(**P8-B14**, Client load-time zeroing for `c&0x80` at `0x120BE05D`; порт отклоняется — P8-B16); EAX-реверб используется игрой
+(**P8-B14**, Client load-time zeroing for `c&0x80` at `0x120BE05D`; порт отклонялся — закрыто P8-B16/D-129); EAX-реверб используется игрой
 (`gv_sound_eax=1` default), порт не моделирует (**P8-B7**); distance
 `min/d` (rolloff=1) vs общая формула (**P8-B8**); нет Android lifecycle
 (**P8-15/P9**). Приоритизированный backlog и приёмка — `docs/STATUS.md`
@@ -222,7 +222,8 @@ DARE `SampleInfo+0xC & 0x8` (`0x120BF98B`) — другое пространст
 ~1.3–1.7 s в будущем, что согласуется с планировщиком. `mech a` live `0`≠SENV
 `25` и ≠ prior live oracle 2026-12-09 `25` (`p8c:446`) — P8-B14: Client
 `0x120BE03A` store затем `0x120BE05D` zero для `c&0x80` (load-time, не runtime
-mutation); порт использует raw `a` как `interval_min_ms` → P8-B16. `+0x08` —
+mutation); порт использовал raw `a` как `interval_min_ms` → P8-B16
+(закрыто 2026-12-11, D-129). `+0x08` —
 heap-указатель пути (не таймер, P8-B15).
 
 ### P8-9 — `vol_a`/EAX, `cfg`, effect-volume (verified)
@@ -332,7 +333,8 @@ effect-volume применяется и в обновлении записей (
 - `p8c` §3 таблица `mech a=25` **и** prior live oracle 2026-12-09 `a=25`
   (`p8c-positional-audio.md:446`); текущий захват `a=0`
   (`audio-l1_1.txt:15`). Оба значения зафиксированы; объяснено Client
-  load-time zeroing `0x120BE05D` для `c&0x80` (P8-B14; порт-фикс → P8-B16).
+  load-time zeroing `0x120BE05D` для `c&0x80` (P8-B14; порт-фикс P8-B16
+  закрыт 2026-12-11, D-129).
 
 ### P8-10…P8-12 details (Task 3, static re-verification)
 

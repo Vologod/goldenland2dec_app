@@ -51,12 +51,12 @@
     ждёт `mech.a==25`), `Ambience::apply` (`ambience.cpp:67`) ставит
     `interval_min_ms=a*100` для всех записей → mech loop стартует ~2500 мс
     после загрузки и держит 2500 мс pending grace (`:74-88`, `:173-177`).
-- **Решение:** **Outcome B** (D-128) — порт отклоняется на loop-пути.
-  P8-B14 остаётся **open/partial**; отдельная задача **P8-B16** (обнулять
-  `a` при `c&0x80` по `0x120BE05D`, предпочтительно; либо игнорировать
-  `interval_min` для loop в `schedule`/grace). Код в этом срезе не менялся.
-  **Закрыто:** P8-B16 реализован 2026-12-11 (D-129) — `Ambience::apply`
-  обнуляет loop `interval_min/span`; P8-B14 закрыт.
+- **Решение (историческое, D-128):** **Outcome B** — порт отклонялся на
+  loop-пути. P8-B14 оставался open/partial; была заведена отдельная задача
+  **P8-B16** (обнулять `a` при `c&0x80` по `0x120BE05D`, предпочтительно;
+  либо игнорировать `interval_min` для loop в `schedule`/grace). Код в том
+  срезе не менялся. **Закрыто:** P8-B16 реализован 2026-12-11 (D-129) —
+  `Ambience::apply` обнуляет loop `interval_min/span`; P8-B14 закрыт.
 - **Проверка:** objdump `Client.dll` `0x120BDBC0..0x120BE130` +
   `0x120BD08D..0x120BD1B0`; live `--audio-scan` 10/10; focused
   `gl_assets_real_tests` 21/21 и `gl_audio_tests` 8/8; docs encoding.
@@ -64,8 +64,8 @@
   подтверждает).
 - **Residual (deferred minors):** prior-live `a=25` provenance не закрыт
   (research §11; на Outcome B не влияет — static+current live
-  достаточны); **P8-B16** (zero `a` при `c&0x80`) остаётся открытым
-  fix-таском; §9 research всё ещё говорит «не читает» вместо «не
+  достаточны); **P8-B16** (zero `a` при `c&0x80`) реализован 2026-12-11
+  (D-129), P8-B14/B16 закрыты; §9 research всё ещё говорит «не читает» вместо «не
   использует» `a` (D-128 уточнён); исторические spec/D-125 могут
   называть это runtime-мутацией (superseded D-128).
 
@@ -182,7 +182,7 @@
 - **Residual (deferred minors):** динамический переключатель mode
   не найден/не доказан (constant mode 2); mode 0/1 branch оставлен для
   совместимости/тестов, но в продакшене не выбирается; `+0x2C` loop
-  zeroing (load-time, не runtime) — P8-B14 open/P8-B16; EAX — P8-B7 закрыт
+  zeroing (load-time, не runtime) — P8-B14/B16 закрыты (D-129); EAX — P8-B7 закрыт
   no-op (D-126). Финальное ревью: `glgame`
   helpers `camera_listener_mode`/`camera_listener` имеют external linkage
   и magic-константы (30/1.5); east-pan тест проверяет только
@@ -224,8 +224,8 @@
     порт фиксирует mode 0/1 (`z=1.5`, front `(0,-1,0)`, top `(0,0,1)`,
     `main.cpp:1063`) → **P8-B12**.
   - `mech +0x2C`(a) live `0` vs SENV/prior live `25` — Client load-time
-    zeroing `0x120BE05D` для `c&0x80` (не runtime-мутация), порт отклоняется
-    → **P8-B14** (open, фикс **P8-B16**; D-128).
+    zeroing `0x120BE05D` для `c&0x80` (не runtime-мутация), порт отклонялся
+    → **P8-B14** (закрыт фиксом **P8-B16**; D-128/D-129).
   - EAX-реверб используется (`SetEAXParameters`, `gv_sound_eax=1`), порт не
     моделирует → **P8-B7** (закрыт 2026-12-11 как no-op, D-126).
   - distance `min/d` (rolloff=1) вместо `min/(min+rolloff(d−min))` → **P8-B8**.
