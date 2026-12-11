@@ -1,0 +1,193 @@
+# P8-B9 — Semantics of scheduler flags: SENV `+0x34` vs DARE sample flags
+
+Дата: 2026-12-11. Задача: Task 1 плана P8-B9 (`2026-12-11-p8b9-scheduler-flags`).
+Цель: снять противоречие P8-8 (`0x8`=loop, `0x80`=3D-затухание) против
+`p8c-followup`/live (`0x8`=random interval, `0x80`=loop) на уровне инструкций и
+явно разделить флаги записи SENV (`+0x34`, менеджер `DAT_12110F14`) и флаги
+DARE-сэмпла (SampleInfo, `client+0x4014[i]`).
+
+## 0. Файл / база
+
+| Файл | SHA-256 | ImageBase |
+|---|---|---|
+| `Client.dll` | `FBF213B4B820E767A529556D0F7E4D29EE2202E7E39C3E49043F49D55DAB5C16` | `0x12000000` |
+
+Новый SHA-256 пересчитан в этой задаче (`Get-FileHash`) — совпал с
+`parity-audit-p8-2026-12-10.md` §0. Все VA ниже — `Client.dll`
+(`RVA = VA − 0x12000000`). Инструменты: `llvm-objdump -d --x86-asm-syntax=intel
+--no-show-raw-insn`, декомпилят `.local/decomp/client/decompiled.c`,
+чтение констант из файла (`.data1` RVA `0x122000`, raw `0x107000`).
+
+## 1. Структура и базы
+
+- Менеджер аудио — `DAT_12110F14`; записи — массив `[manager+0x04]`, шаг
+  `0x3c`, количество `[manager+0x08]`. Поле флагов записи — `rec+0x34`.
+- **Все** проверки `+0x34` ниже читают `[manager+0x04] + i*0x3c + 0x34`
+  (SENV-запись), а не SampleInfo DARE. Базовый регистр в каждой строке
+  вычисляется как `lea ebx,[...] * 0x3c` и складывается с `[manager+0x04]`.
+- DARE-сэмпл лежит в слоте `client+0x4014[i]` (stride `0x10`): `+0x8` — DARE
+  sample `handle`, `+0xC` — channel `handle`. Метаданные сэмпла отдаёт
+  `DARE_SampleGetInfo@8` (thunk `0x120D2494` → IAT `0x120F5068`) в локальную
+  SampleInfo-структуру; флаги читаются как `SampleInfo+0xC`.
+
+## 2. Проверки SENV-записи `+0x34` (по функциям)
+
+`this = manager`; `rec = [manager+4] + i*0x3c`.
+
+### 2.1 `FUN_120BC5A4` (VA `0x120BC5A4`) — планировщик/апдейт
+
+| VA | инструкция | база | бит | смысл |
+|---|---|---|---|---|
+| `0x120BC810` | `mov eax,[ebx+ecx+0x34]` | `ecx=[manager+4]`, `ebx=i*0x3c` | — | загрузка флагов |
+| `0x120BC814` | `test eax,0x80` | та же | `0x80` | гейт fade-ветки (см. ниже) |
+| `0x120BC81F` | `test al,0x3` | та же | `0x1|0x2` | нужен day/night-бит |
+| `0x120BC833` | `test al,0x1` | та же | `0x1` | `fade = 1.0 − elapsed` |
+| `0x120BC83F` | `test al,0x2` | та же | `0x2` | `fade = elapsed` |
+| `0x120BCB03` | `mov edi,[ebx+ecx+0x34]` | `ecx=[manager+4]` | — | групповой старт |
+| `0x120BCB07` | `test edi,0x1` | та же | `0x1` | day/night-гейт |
+| `0x120BCB1A` | `test edi,0x2` | та же | `0x2` | day/night-гейт |
+| `0x120BCB88` | `mov edi,[ebx+eax+0x34]` | `eax=[manager+4]` | — | старт записи |
+| `0x120BCB8C` | `test edi,0x1` | та же | `0x1` | day/night-гейт |
+| `0x120BCBA3` | `test edi,0x2` | та же | `0x2` | day/night-гейт |
+
+Fade-ветка (`0x120BC81F–0x120BC845`) исполняется только если
+`(flags&0x80)!=0 && (flags&3)!=0`; то есть `0x80` — предусловие непрерывного
+fade для **loop + day/night** записей, а `0x1/0x2` задают направление
+(`1−elapsed` / `elapsed`). Декомпилят: `decompiled.c:123052-123075`,
+`123186-123189`.
+
+### 2.2 `FUN_120BCD1C` (VA `0x120BCD1C`) — listener/апдейт 3D
+
+| VA | инструкция | база | бит | смысл |
+|---|---|---|---|---|
+| `0x120BCE86` | `mov edi,[edx+ebx+0x34]` | `edx=[ebp+4]`, `ebx=i*0x3c` | — | загрузка флагов |
+| `0x120BCE8A` | `test edi,0x40` | та же | `0x40` | 2D: пропуск 3D-позиции/дистанции |
+| `0x120BCEC6` | `test edi,0x80` | та же | `0x80` | гейт fade-ветки |
+| `0x120BCED2` | `test edi,0x3` | та же | `0x1|0x2` | нужен day/night-бит |
+| `0x120BCEEA` | `test edi,0x1` | та же | `0x1` | `fade = 1.0 − elapsed` |
+| `0x120BCEFA` | `test edi,0x2` | та же | `0x2` | `fade = elapsed` |
+
+**Важно:** `0x120BCEC6 test edi,0x80` — это **не** «3D-затухание». Дистанционный
+гейт стоит выше и от `0x80` не зависит (`0x120BCE96–0x120BCEC0`: `max²`(`+0x28`)
+против `(src−listener)²`, при `src_dist² > max²` → `volume=0`, `0x120BCFED`).
+Ветка `0x80` лишь заменяет обычную громкость (`0x120BCFAB`, `effect×vol_b`) на
+`effect×vol_b×fade` для loop+day/night. Декомпилят: `123299-123340`.
+
+### 2.3 `FUN_120BD02C` (VA `0x120BD02C`) — play path
+
+`rec = [this+4] + i*0x3c` (`this = manager`).
+
+| VA | инструкция | база | бит | смысл |
+|---|---|---|---|---|
+| `0x120BD0C4` | `mov eax,[edx+esi+0x34]` | `edx=[edi+4]`, `esi=i*0x3c` | — | загрузка (окно elapsed) |
+| `0x120BD0CC` | `test al,0x1` | та же | `0x1` | day/night: масштаб `a` |
+| `0x120BD118` | `test al,0x2` | та же | `0x2` | day/night: масштаб `a` |
+| `0x120BD196` | `mov eax,[edx+esi+0x34]` | та же | — | загрузка (просрочено) |
+| `0x120BD19A` | `test al,0x8` | та же | `0x8` | **random interval** |
+| `0x120BD1A2` | `cmp ebp,[edx+esi+0x30]` | `ebp=a(+0x2c)`, `b=+0x30` | — | условие `a<b` |
+| `0x120BD26E` | `mov ecx,[edx+esi+0x34]` | та же | — | загрузка (due) |
+| `0x120BD272` | `test cl,0x1` | та же | `0x1` | day/night-гейт |
+| `0x120BD288` | `test cl,0x2` | та же | `0x2` | day/night-гейт |
+| `0x120BD331` | `test cl,0x40` | та же | `0x40` | **2D-ветка** |
+| `0x120BD336` | `test ecx,0x80` | та же | `0x80` | **loop arg (2D)** |
+| `0x120BD392` | `test al,0x4` | `eax=[edx+0x34]` (edx=[edi+4]) | `0x4` | **random position** |
+| `0x120BD3F9` | `test eax,0x100` | та же | `0x100` | **VAM/mono** |
+| `0x120BD42B` | `test edx,0x80` | `edx=[eax+esi+0x34]` (eax=[edi+4]) | `0x80` | **loop arg (3D)** |
+
+Расшифровка по декомпиляту `decompiled.c:123357-123543`:
+
+- `0x8` (`123462`): при `flags&8` и `a<b`:
+  `next = now + a*100 + ROUND((b−a)*100 * rand01)` (`rand01=_rand()/32768`);
+  иначе `next = now + a*100`. Это **случайный интервал**, не loop.
+- `0x40` (`123511`): 2D — `FUN_120BF928(handle, 0,0,0,0, -1, vol, -101,
+  (flags&0x80)!=0)`; 3D-позиция не выставляется.
+- `0x80` (`123513`, `123543`): логический **loop**-аргумент, который
+  пробрасывается в `FUN_120BF928` (затем в `DARE_SamplePlayEx@24` /
+  `DARE_SamplePlay3DEx@32` как `loop`). В 2D — `0x120BD336`, в 3D —
+  `0x120BD42B`. Это **не** «3D-затухание».
+- `0x4` (`123521-123533`): случайное смещение источника
+  `src.xy += rand*[+0x18]*(cos,sin(rand*2π))` — **random position**.
+- `0x100` (`123535-123540`): `FUN_120BF27C(handle, 2, 0)` вместо `(…,0,0)` —
+  VAM/mono-параметры (`FUN_120BF27C` = обёртка `DARE_SampleSetVAMParams@12`,
+  thunk `0x120D2458` → IAT `0x120F5090`; это **не** проверка sample-флагов).
+
+## 3. Флаги DARE-сэмпла (отдельное пространство)
+
+`FUN_120BF928` (VA `0x120BF928`) — обёртка `DARE_SamplePlay*`/`DARE_StreamPlay`:
+
+| VA | инструкция | объект | бит | смысл |
+|---|---|---|---|---|
+| `0x120BF97E` | `push [edx+8*edi+8]`; `call 0x120D2494` | DARE sample handle → SampleInfo | — | `DARE_SampleGetInfo@8` в `[esp+4]` |
+| `0x120BF987` | `mov edx,[esp+0x10]` | `SampleInfo+0xC` | — | поле флагов сэмпла |
+| `0x120BF98B` | `test dl,0x8` | `SampleInfo+0xC` | `0x8` | **3D-сэмпл** → `SamplePlay3DEx`, иначе `SamplePlayEx` |
+| `0x120BFADA` | `call 0x120C0990` | `FUN_120C0990` = `(SampleInfo&8)!=0` | `0x8` | в stream-пути: можно ли `ChannelSet3DPosition` |
+| `0x120BFAC3` | `push ebx` (flags) | `DARE_StreamPlay@16` | `0x4` | stream flag: `loop` (если `param_9!=0`) |
+
+Декомпилят: `125231-125245` (`(local_40 & 8)==0 → SamplePlayEx`), `126012-126013`
+(`FUN_120C0990` возвращает `(local_38&8)!=0`), `125277-125283`
+(`flags = param_9 ? 4 : 0` для stream).
+
+- В `Client.dll` **нет** проверки `DARE SampleInfo & 0x80`: поиск по
+  `SampleGetInfo`-хвостам даёт только `& 0x8` (`decompiled.c:125235,125558,
+  126013`). `0x80` встречается исключительно на SENV `+0x34`.
+- `FUN_120BF27C` (`0x120BF27C`) — не флаговая проверка, а обёртка
+  `DARE_SampleSetVAMParams@12`; её путать с «sampleFlags» нельзя.
+
+## 4. Итоговая таблица битов
+
+| бит | SENV `+0x34`? | проверка (VA) | поведение | DARE sample flag? |
+|---|---|---|---|---|
+| `0x1` | да | `0x120BC833`, `0x120BCB07`, `0x120BCB8C`, `0x120BD0CC`, `0x120BD272`, `0x120BCEEA` | night-only (day/night `f==1.0`); при `0x80` задаёт `fade=1−elapsed` | нет (запись SENV) |
+| `0x2` | да | `0x120BC83F`, `0x120BCB1A`, `0x120BCBA3`, `0x120BD118`, `0x120BD288`, `0x120BCEFA` | day-only (`f==0.0`); при `0x80` задаёт `fade=elapsed` | нет (запись SENV) |
+| `0x4` | да | `0x120BD392` | random position (±`rand*[+0x18]`, `fsincos`) | нет |
+| `0x8` | да | `0x120BD19A` | **random interval** (`a<b`: `now + a*100 + rand*((b−a)*100)`) | нет |
+| `0x10` | да (unverified) | прямого `test` в scheduler/play не найдено | по `p8c` — не реализовано; перепроверить отдельно | нет |
+| `0x40` | да | `0x120BCE8A`, `0x120BD331` | 2D-ветка (без 3D-позиции/дистанции) | нет |
+| `0x80` | да | `0x120BC814`, `0x120BCEC6`, `0x120BD336`, `0x120BD42B` | **loop** (loop-аргумент `SamplePlay*`); плюс гейт fade для loop+day/night | нет |
+| `0x100` | да | `0x120BD3F9` | VAM/mono (`SampleSetVAMParams(handle,2,0)`) | нет |
+| — | нет | `0x120BF98B` | — | **да**: `DARE SampleInfo+0xC & 0x8` = 3D-сэмпл → `SamplePlay3DEx` |
+| — | нет | `0x120BFAC3` | — | **да**: `DARE StreamPlay` flags `0x4` = loop |
+
+Константы сверены из `.data1` (float): `_DAT_12131dc8=0.0`,
+`_DAT_12131dcc=1.0`, `_DAT_12131de8=0.0`, `_DAT_12131de0=1.0`,
+`_DAT_12131e14=0.0`, `_DAT_12131e18=1.0`; они и есть day/night-`f` и `1.0`
+для fade.
+
+## 5. Вывод по противоречию P8-8
+
+- P8-8 (`parity-audit-p8-2026-12-10.md` §2.8) ошибочно подписал:
+  - `0x120BD19A–0x120BD226` (`0x8`) как «loop» — на деле **random interval**,
+    тест на SENV-записи `+0x34` (`rec = [manager+4]+i*0x3c`), не SampleInfo.
+  - `0x120BCEC6` / `0x120BD33C` (`0x80`) как «3D-затухание» — на деле
+    **loop**: `0x120BD336`/`0x120BD42B` формируют loop-аргумент `SamplePlay*`,
+    а `0x120BCEC6` гейтит fade для loop+day/night; 3D-дистанция считается
+    отдельно (`0x120BCE96–0x120BCEC0`) и от `0x80` не зависит.
+- `p8c-followup`/live верны: `0x8`=random interval, `0x80`=loop. Порту
+  следовать `p8c-followup`+live (`mech c=0x80` loop, `bulk c=0x8` random).
+- Источник путаницы P8-8/P8-10 — совпадающий по величине бит `0x8`, но у
+  **другого объекта**: DARE `SampleInfo+0xC & 0x8` (`0x120BF98B`,
+  `P8-10`: `test dl,8`) означает «3D-сэмпл», а не «loop» и не SENV-флаг.
+
+## 6. Команды
+
+```powershell
+$od="I:\goldenland2dec\.local\toolchains\llvm-mingw-20261006-ucrt-x86_64\bin\llvm-objdump.exe"
+$client='I:\Games\Златогорье-2\Client.dll'
+Get-FileHash $client -Algorithm SHA256
+& $od -p $client | Select-String 'ImageBase'
+& $od -d --x86-asm-syntax=intel --no-show-raw-insn --start-address=0x120bc5a4 --stop-address=0x120bccfb $client
+& $od -d --x86-asm-syntax=intel --no-show-raw-insn --start-address=0x120bcd1c --stop-address=0x120bd02b $client
+& $od -d --x86-asm-syntax=intel --no-show-raw-insn --start-address=0x120bd02c --stop-address=0x120bd652 $client
+& $od -d --x86-asm-syntax=intel --no-show-raw-insn --start-address=0x120bf928 --stop-address=0x120bfb00 $client
+& $od -d --x86-asm-syntax=intel --no-show-raw-insn --start-address=0x120bf27c --stop-address=0x120bf340 $client
+& $od -d --x86-asm-syntax=intel --no-show-raw-insn --start-address=0x120d2458 --stop-address=0x120d2510 $client
+& "I:\goldenland2dec\.local\toolchains\llvm-mingw-20261006-ucrt-x86_64\bin\llvm-readobj.exe" --coff-imports $client | Select-String 'Dare|SampleGetInfo|SamplePlay|StreamPlay|SampleSetVAM'
+```
+
+## 7. Остаток / open
+
+- Бит `0x10` таблицы — прямого `test`/`&` в scheduler/play путях статически
+  не найдено; в `p8c-positional-audio.md` помечен как «не реализовано».
+  Оставлен `unverified` (не утверждается).
+- Направление day/night (`f==1.0` = ночь) взято из `p8c-positional-audio.md`
+  §(флаги) и не переопределяется здесь; для P8-B9 это несущественно.
