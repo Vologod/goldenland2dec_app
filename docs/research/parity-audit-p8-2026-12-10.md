@@ -49,7 +49,7 @@ stereo/wide (read-only DARE 32-bit probe, 3 прогона, exit 0), что по
 | P8-2 | `D_PlaySound` + dialog voice | Client.dll | verified | Server ID→handler `0x1000007`→`0x1403FCEC` (`0x14042592`–`0x140425A2`); strip ext `0x140435AF`; Client `sounds\dialogs\%s.wav` `0x120A12B6` → load `0x120BFBA4` → play `0x120BF928` (§2.2) | ID-бинд живёт в `Server.dll`, не в Client |
 | P8-3 | Audio path resolver | Client.dll | verified | `0x120BEF2C`: срез `.<ext>` `0x120BEF7C`, порядок `.wav`(`0x121320A0`)→`.ogg`(`0x121320A8`), пустой сентинел `0x12122710`, VFS-exists `0x120BEFDF` (§2.3) | - |
 | P8-4 | `gv_sound_*` slots/defaults | Server/Client/config | verified | `0x120029A7`–`0x12002A0E`: effect=100→`0x12106B08`, speak=100→`0x12106B04`, music=35→`0x12106B00`, eax=1→`0x12106AFC`, fading=300→`0x12106AF8` (§2.4) | server-дубль не разбирался заново |
-| P8-5 | `BLK_SENV` 48B→0x3c | GoldenLand.exe + live | verified | `BLK_SENV` file `0x51CA8`/RVA `0x84CA8`/VA `0x484CA8`; xref `0x4272AA`; ветка `0x4272CD` — virtual-call на `[0x46D864]` (BSS) (§2.5); live `l1_1`: 4 записи совпадают с SENV по `x,y,z,radius,vol_a,vol_b,field6/7,b,c,d` (§P8-LIVE) | runtime-vtable `[0x46D864]` (тело парсера) — P8-B2; `mech a` live `0` = Client zeroing `0x120BE05D` для `c&0x80` — P8-B14/B16 закрыты 2026-12-11 (D-129) |
+| P8-5 | `BLK_SENV` 48B→0x3c | GoldenLand.exe + live | verified | `BLK_SENV` file `0x51CA8`/RVA `0x84CA8`/VA `0x484CA8`; xref `0x4272AA`; ветка `0x4272CD` — virtual-call на `[0x46D864]` (BSS) (§2.5); live `l1_1`: 4 записи совпадают с SENV по `x,y,z,radius,vol_a,vol_b,field6/7,b,c,d` (§P8-LIVE) | тело парсера разрешено 2026-12-11 (D-133): `[0x46D864]`→`0x03E18BE8`→vtable `0x12131E70`→slot0 `Client.dll 0x120BDBC0`; `48B→0x3C` подтверждён disasm+live, P8-B2 закрыт. `mech a` live `0` = Client zeroing `0x120BE05D` для `c&0x80` — P8-B14/B16 закрыты 2026-12-11 (D-129) |
 | P8-6 | Listener/camera mode/orientation | Client.dll + live | verified | `0x120BCD1C`: mode `+0x34`; cells `+0x38/+0x3C`→`+0x44/+0x48`; `+0x4C` z=1.5 (mode 0/1) / `[+0x40]`=30 (mode 2); front `+0x50..+0x58`; top `+0x5C..+0x64`; `Set3DFactors(-1,1,1)` `0x120BCD8E`; `Set3DPosition`+`Apply3D` `0x120BCE2F` (§2.6); **live `l1_1` = mode 2: z=30, front `(0,0,-1)`, top `(0,-1,0)`** (§P8-LIVE) | порт передаёт mode 2 (z=30, front `(0,0,-1)`, top `(0,-1,0)`) — P8-B12 закрыт (D-125) |
 | P8-7 | Music/day-night resources | Client.dll + data | verified | `StreamCreateFile@20` `[0x120F5030]` @`0x120C116B`/`0x120C1208`; `SampleLoad@24` @`0x120C103D` (day/night loops are **samples**, loader type 0); `StreamPlay@16` @`0x120BFAD0` (flags=4 для music-wrapper `0x120BF240`); `MusicStop/Free` `0x120C04FB`/`0x120C0500`; day/night factor `FUN_120afcac`, continuous `f`/`1-f`, 1000 ms fades (§2.7; research `p8b3-daynight-policy.md`) | Порт эквивалентен: два loop sample-клипа, `ambient_vol*f`/`*(1-f)` каждый тик, 1000 ms, без `>=0.5` — P8-B17 закрыт (D-132); residual unverified: точный day/night path resource и host→Client clock sync; `MusicHandleEvents` импортирован, прямого `E8`-вызова нет (P8-B4) |
 | P8-8 | Scheduler a,b/flags/timers/group | Client.dll + live | verified | `0x120BC5A4`: now/prev `+0x74/+0x78` (`timeGetTime` `0x120BC5BD`), stride `0x3C`, next `+0x04`; flags `+0x34` `0x1/0x2/0x4/0x8/0x40/0x80/0x100` (§2.8); interval `+0x2C/+0x30`; group `+0x38`; live `l1_1` a/b/c/d = `0/40/0x80/0`,`14/43/0x8/0`,`14/31/0x8/0`,`12/31/0x8/0` (§P8-LIVE) | биты `+0x34` сведены 2026-12-11 (P8-B9, D-127): `0x1` night-only, `0x2` day-only, `0x4` random position, `0x8` random interval, `0x40` 2D, `0x80` loop, `0x100` VAM/mono; live/port совпали; group `+0x38` — P8-B10; `mech a` live `0` = Client load-time zeroing `0x120BE05D` (не runtime mutation) — P8-B14/B16 закрыты 2026-12-11 (D-129: порт обнуляет loop `interval_min/span`) |
@@ -149,11 +149,13 @@ LVL-диспетчере блоков (соседи: `BLK_CGRP` `0x4271EB`, `BLK
 Ветка SENV: `0x4272BE mov ecx,[0x46D864]`; `0x4272CD call dword ptr [edx]`
 (virtual-call `vtable[0](&cursor)`). `[0x46D864]` = RVA `0x6D864` лежит в
 `.data` BSS (`VirtualSize 0x39E58 > RawDataSize 0x7000`), т.е. приёмник
-выставляется в рантайме — тело парсера `48B→0x3C` статически не разрешается.
+выставляется в рантайме (статически тело не разрешается; live — ниже/D-133).
 Статус: **verified** (live Task 6, §P8-LIVE): 4 записи `l1_1` совпадают с
 SENV 1:1 по `x,y,z,radius,vol_a,vol_b,field6/7,b,c,d`; исключение — `mech a`
-(live `0`≠SENV `25`, P8-B14). Тело парсера `[0x46D864]` статически не
-разрешено (P8-B2) — на порт не влияет.
+(live `0`≠SENV `25`, P8-B14). Тело парсера `[0x46D864]` разрешено
+2026-12-11 (D-133): live `[0x46D864]=0x03E18BE8`, vtable `0x12131E70`,
+slot0 `Client.dll 0x120BDBC0`; 48 B (`path`+8 float+4 u32) → записи
+stride `0x3C`, маппинг совпал с портом.
 
 ### P8-6 — listener / camera mode / orientation (verified)
 
@@ -521,8 +523,9 @@ Doppler/Velocity`) ⇒ **not used** (статически).
 - `MusicHandleEvents@0` импортирован, но прямого вызова нет — возможен вызов
   через `vtable`/не-`E8` или мёртвый импорт (не подтверждено).
 - Backlog (P8): **P8-B1** (`P1`, **закрыто Task 6**) live `BLK_SENV→0x3c` —
-  подтверждено (§P8-LIVE, кроме `mech a`, P8-B14); **P8-B2** (`P2`) разобрать
-  `[0x46D864]` runtime-vtable/парсер SENV; **P8-B3** (`P2`, **closed
+  подтверждено (§P8-LIVE, кроме `mech a`, P8-B14); **P8-B2** (`P2`, **закрыто
+  2026-12-11**, D-133): `[0x46D864]`→`0x03E18BE8`→vtable `0x12131E70`→slot0
+  `Client.dll 0x120BDBC0`, `48B→0x3C` совпал с портом; **P8-B3** (`P2`, **closed
   2026-12-11**, D-132: original policy verified static 2026-12-11/D-131, port
   parity via **P8-B17**); **P8-B4**
   (`P3`) уточнить, вызывается ли `DARE_MusicHandleEvents` в оригинале.
@@ -568,9 +571,10 @@ Doppler/Velocity`) ⇒ **not used** (статически).
 ## 4. What was not checked
 
 - Live-снимок `l1_1` **сделан** (Task 6, §P8-LIVE): listener/camera/timers/
-  record сняты. Тело SENV-парсера `GoldenLand.exe` (`[0x46D864]`) всё ещё
-  статически не разрешено (P8-B2), но маппинг `48B→0x3C` подтверждён live
-  (кроме `mech a`, P8-B14).
+  record сняты. Тело SENV-парсера `GoldenLand.exe` (`[0x46D864]`) разрешено
+  2026-12-11 (D-133): live-цепочка → `Client.dll 0x120BDBC0` (slot0 vtable
+  `0x12131E70`); маппинг `48B→0x3C` подтверждён disasm+live (кроме `mech a`,
+  P8-B14, объяснён loop-zeroing).
 - **Расхождения для Task 7:** `p8c-positional-audio.md` §1/§9.2 ожидал mode
   0/1 (z=1.5) по `radius²=25`; live — mode 2 (z=30), гейт по `field7` (+0x28).
   `p8c` §3 **и** prior live oracle (`p8c:446`) `mech a=25` vs текущий live
@@ -667,7 +671,7 @@ Task 6 (live) — инструмент не перезапускался в эт
 | P8-2 `D_PlaySound`+диалог | `native_registry.cpp:348-351`,`:380` (`0x1000007`); `main.cpp:986-992`,`1797-1799`; префикс `sounds/dialogs/` + `.wav`→`.ogg` в `sound_bank.cpp:17-25`,`:33-61` | `test_native_registry.cpp` — `native registry dispatches supported services` (`:46`, play_sound `:68-70`), `native registry rejects a supported call with missing arguments` (`:85`); `test_sound_bank.cpp` — `sound bank prefixes dialog paths and resolves the .wav candidate`, `...falls back to .ogg when .wav is missing`; `test_dialogs.cpp:211-227`; real: `test_audio_real.cpp:14` (декод диалог `.ogg`) | Эквивалентно: префикс/резолв через `SoundBank` (громкость диалога — `speak_vol`, см. P8-4/P8-B11) |
 | P8-3 резолвер пути | `audio_path.cpp:7-24`, порядок `.wav`→`.ogg` (`:17`) | `test_audio_path.cpp` — `resolve_audio_path probes .wav before .ogg` (`:13`), `...keeps an existing explicit path` (`:29`), `...misses loudly with nullopt` (`:40`) | Порт **тоже срезает любой 4-символьный `.xxx`** (`:10-16`, `base.resize(size-4)`). Реальное отличие: при явном `.ogg` порт сначала пробует сам `.ogg` (`:13`), а оригинал всегда начинает с `.wav`; плюс порт требует `size()>4` (оригинал `len≥4`) — край беззнач. имён. На ассетах не проявляется |
 | P8-4 `gv_sound_*` defaults | `main.cpp:1000-1001` — music=35, effect=100; `fading` не читается (ambient fade фиксирован 1000 ms, P8-B17/D-132) | — (косвенно: `test_soundscape` volumes) | `speak_vol`(100) и `eax`(1) не читаются: нет `Config::get_int` для них. EAX — см. P8-12; speak — P8-B11 |
-| P8-5 `BLK_SENV` 48B→0x3c | `assets` `parse_lvl`→`LvlEnvironment` (`music`,`day_ambient`,`night_ambient`,`sounds`) | real `test_audio_real.cpp` — `audio real: level environment from BLK_SENV` (`:44-75`): music/day/night, 4 sounds, `mech` vol_b/field6/field7/a/b/c, `bulk` | Совпадает с live-оракулом; статический парсер `[0x46D864]` в оригинале остаётся partial (не влияет на порт) |
+| P8-5 `BLK_SENV` 48B→0x3c | `assets` `parse_lvl`→`LvlEnvironment` (`music`,`day_ambient`,`night_ambient`,`sounds`) | real `test_audio_real.cpp` — `audio real: level environment from BLK_SENV` (`:44-75`): music/day/night, 4 sounds, `mech` vol_b/field6/field7/a/b/c, `bulk` | Совпадает с live-оракулом; парсер `[0x46D864]` разрешён 2026-12-11 (D-133 → `Client.dll 0x120BDBC0`, `48B→0x3C`); порт использует те же `field6/field7/vol_b` |
 | P8-6 listener/camera mode | `Mixer::set_listener` (`mixer.cpp:85-107`, `Listener` front/top); `glgame` `camera_listener_mode`=2 + `camera_listener` z=30, front `(0,0,-1)`, top `(0,-1,0)` (`main.cpp:660-686`, `:1101-1105`), `--camera-mode` | `test_mixer.cpp` — `mixer mode 2 listener uses top-down distance and pan` (`:550`), `mixer mode 2 near-field uses x/z radius` (`:586`), `mixer positional gain includes listener z` (`:426`); `test_ambience.cpp` — `ambience accepts an explicit mode 2 listener` (`:459`) | Mode 2 (`z=30`, `(0,0,-1)`/`(0,-1,0)`) смоделирован — P8-B12 закрыт (D-125); mode 0/1 overloads остаются для тестов |
 | P8-7 music/day-night resources | `soundscape.cpp:27-155` — music stream (`start_music`), `apply(env,float)` с `ClipProvider`, два loop sample-клипа (`update_ambient`), continuous `ambient_vol*f`/`*(1-f)`, 1000 ms; `audio_stream.cpp` | `test_audio_stream.cpp` — `audio stream loops WAV`, `...resamples WAV at non-equal rate`; `test_soundscape.cpp` — `soundscape crossfades day and night clips continuously`, `...stops the day clip at factor zero and restarts it`, `...plays only the day clip at factor one`, `...ambient volume scales the day and night clips`, `...apply starts the music stream`; real `test_audio_stream_real.cpp` (OGG) | Эквивалентно после **P8-B17** (D-132): два loop sample-клипа, непрерывный `f`/`1-f`, 1000 ms, без порога `0.5`; music — stream; `MusicHandleEvents` не моделируется (мёртвый импорт) |
 | P8-8 scheduler a,b/flags/timers/group | `ambience.cpp:64-76` (loop `c&0x80` → zero interval, random span `c&0x8`), `:89-93` interval/schedule, `:28-32` day/night gate, `:123-184` update | `test_ambience.cpp` — `ambience uses the random interval span when flag 0x8 is set` (`:133`), `...reschedules a one-shot after the clip ends` (`:149`), `...keeps a loop emitter running without restarting` (`:175`), `...gate delays a night-only emitter until night` (`:294`), `...mutes an active night-only loop in the day` (`:315`), `...starts a loop without interval delay` (`:478`) | **Флаги:** порт = `p8c`/live (`0x1` night,`0x2` day,`0x8` random,`0x80` loop); §P8-8 исправлен (P8-B9/D-127). Группа `+0x38` не моделируется (P8-B10). Loop обнуляет `interval_min/span` при `c&0x80` (совпадает с оригиналом `0x120BE05D`; P8-B14/B16 закрыты, D-129) |

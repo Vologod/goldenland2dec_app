@@ -2,18 +2,48 @@
 
 Обновлено: 2026-12-11
 
-## Current task (2026-12-11) — P8-B2: SENV parser body
+## P8-B2 — SENV parser body (completed 2026-12-11; Outcome A — B2 closed)
 
-- **Spec:** `docs/specs/2026-12-11-p8b2-senv-parser-design.md` (approved
-  2026-12-11). План — следующий шаг (`writing-plans`).
+- **Spec/plan/research:** `docs/specs/2026-12-11-p8b2-senv-parser-design.md`,
+  `docs/plans/2026-12-11-p8b2-senv-parser.md`,
+  `docs/research/p8b2-senv-parser.md`; **D-133**.
 - **Задача:** найти тело SENV-парсера за runtime-vtable `[0x46D864]`
   (host GoldenLand.exe): static xrefs + live read-only peek vtable →
   функция/модуль → disasm; подтвердить `48B→0x3C` mapping. Production-код
-  не меняется.
-- **Критерии:** адрес/модуль функции с evidence; mapping подтверждён или
-  расхождение; B2 closed/open; D-133; matrix/STATUS/PROJECT; docs UTF-8.
-- **Команды проверки:** objdump/Ghidra GoldenLand.exe; i686 peek run;
-  doc encoding.
+  не менялся.
+- **Evidence (Task 1 static + Task 3 live/disasm):**
+  - static: call `0x4272CD call [edx]` через `[0x46D864]` (BSS), writer
+    статически не виден (P8-B2).
+  - live `l1_1` (PID `11864`, `gl_live_capture --peek`): `[0x46D864] =
+    0x03E18BE8` (Client SENV-менеджер); `[manager+0]=0x12131E70` (vtable),
+    `+0x04=0x04566A80` (array), `+0x08=4` (count); `[0x12131E70+0]=
+    0x120BDBC0`, `+4=0x120BE598`, `+8=0x120BE798`.
+  - slot0 = **`Client.dll 0x120BDBC0`** (RVA `0xBDBC0`; ImageBase
+    `0x12000000`), известный Client SENV-ридер (P8-B14/D-128), не host-парсер.
+  - тело: `BLK_SENV` (16 B header u32+3×`-1.0f`, u32 count, 3 строки),
+    затем `count × (path + 48 B = 8 float + 4 u32)` → записи stride `0x3C`
+    (`calloc count*0x3C` `0x120BDEA8`); float→`+0xc..+0x28`, `a→+0x2c`,
+    `b→+0x30`, `c→+0x34` (`and eax,-0x31`), `d→+0x38`; loop `c&0x80` →
+    `+0x2c=0` (`0x120BE05D`).
+  - live array `0x04566A80`: mech `+0x18=5,+0x1c=1.0,+0x20=1.0,+0x24=4.1,
+    +0x28=63.8,+0x2c=0,+0x30=40,+0x34=0x80`; bulk `+0x20=0.70,+0x24=3.9,
+    +0x28=60.5,+0x2c=14,+0x30=43,+0x34=0x08`.
+- **Решение:** D-133 — Outcome A: `field6→+0x24` (inner), `field7→+0x28`
+  (outer/gate), `vol_b→+0x20` (gain) совпадают с портом
+  (`ambience.cpp:61-64`); `radius→+0x18` (random-pos, `c&0x4`) и
+  `vol_a→+0x1c` (EAX-mix, P8-B7) портом не используются — корректно.
+  Прежняя §4-гипотеза (`radius→+0x28`, `vol_a→+0x20`) опровергнута.
+  **P8-B2 закрыт**, production-код не менялся.
+- **Проверка:** `llvm-objdump` `Client.dll` `0x120BDBB0..0x120BE150` +
+  call-site `GoldenLand.exe` `0x427280..0x427320`; live `--peek` 5 чтений
+  (`0x46d864`, `0x03E18BE8`, `0x12131E70`, `0x04566A80`, `0x03FE4FB8`);
+  docs encoding `nul=0`/`bom=False`; unticked plan `0`.
+- **Residual (deferred minors):** live PID/сессия `l1_1` (значения
+  меняются между запусками; структура/маппинг стабильны); `c` порт хранит
+  raw (оригинал снимает `0x10/0x20`, порт их не использует); `0x4`
+  random-position и группа `+0x38` по-прежнему не моделируются
+  (отдельные P8-B9/P8-B10); подсказка задачи путала соседние BSS-глобалы
+  (`0x03FE4FB8` по `0x46D868`) с полями объекта — см. research §7.
 
 ## P8-B17 — day/night crossfade (completed 2026-12-11; B17/B3 closed)
 
@@ -380,13 +410,15 @@ software-фолбэка нет; порт без reverb); `P8-B12` (camera mode 2
 аудио/robustness) и P3 (docs/уточнения); открытых P2-пунктов по loop-интервалу нет:
 `P8-B14` (loop interval `a`, D-128) и его фикс `P8-B16` закрыты 2026-12-11 (D-129);
 `P8-B5` (DS3D geometry) закрыт 2026-12-11 (D-130: stereo/wide подтверждён);
-открытым P2 остаётся `P8-B2` (SENV parser); `P8-B3` закрыт 2026-12-11
+`P8-B2` (SENV parser) закрыт 2026-12-11 (D-133: `[0x46D864]`→`0x03E18BE8`→
+vtable `0x12131E70`→slot0 `Client.dll 0x120BDBC0`, `48B→0x3C` совпал с
+портом); открытых P2-пунктов нет; `P8-B3` закрыт 2026-12-11
 фиксом **P8-B17** (D-132: два loop samples, continuous `f`/`1-f`, 1000 ms).
 
 | ID | Приоритет | Подсистема | Evidence | Acceptance | Проверка | Зависимости |
 |---|---|---|---|---|---|---|
 | P8-B1 | P1 (done) | SENV→0x3c | live `l1_1` 1:1 (§P8-LIVE) | live-маппинг подтверждён | `--audio-scan` | — |
-| P8-B2 | P2 | SENV parser | §2.5; `0x4272CD call [edx]`, `[0x46D864]` (BSS) | тело парсера `48B→0x3C` найдено/доказано | Ghidra/objdump `GoldenLand.exe` `0x4272**` | live |
+| P8-B2 | P2 (done) | SENV parser | §2.5; research `p8b2-senv-parser.md` §7–§9; live vtable `0x03E18BE8`/`0x12131E70`; D-133 | закрыт: slot0 `Client.dll 0x120BDBC0`, `BLK_SENV` `48B→0x3C` (8 float+4 u32) совпал с портом (`field6/field7/vol_b`) | live `--peek`; objdump `Client.dll`; D-133 | — |
 | P8-B3 | P2 (done) | ambience | research `p8b3-daynight-policy.md`; §2.7/§4; D-131/D-132 | closed: original policy подтверждена (static: continuous `f`/`1-f`, 1000 ms, DARE samples, Client-owned); порт-паритет достигнут фиксом **P8-B17** (два sample-loop, 1000 ms, music stream) | `test_soundscape`; full `ctest` 23/23 | — |
 | P8-B4 | P3 | music | §2.7 (import без `E8`) | подтверждено вызывается или мёртвый импорт | objdump xref `0x120D250E` | — |
 | P8-B5 | P2 (done) | DS3D geometry | §2.11 (`[-90,+90]` assumption); research `p8b5-ds3d-geometry.md` (DARE enum 8 = STEREO\|WIDE; probe 3×); D-130 | закрыт: DARE `Get`/`Set` форвардят в `IDirectSound8`; проба stereo/wide → `[-90,+90]` подтверждено; P8-11 → `verified` | `speaker_probe` (2026-12-11) | — |
