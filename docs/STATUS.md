@@ -1,6 +1,22 @@
 # STATUS
 
-Обновлено: 2026-12-10
+Обновлено: 2026-12-11
+
+## Current task (2026-12-11) — P8-B12: dynamic camera mode / listener
+
+- **Spec:** `docs/specs/2026-12-11-p8b12-camera-mode-design.md` (approved
+  2026-12-11). План — следующий шаг (`writing-plans`).
+- **Задача:** найти писателя/триггер `manager+0x34` (Client/host/live),
+  поддержать mode 2 (`z=30`, front `(0,0,−1)`, top `(0,−1,0)`) через
+  generic `Mixer::Listener`; mode 0/1 overloads сохранить; default — mode2,
+  если динамики нет; CLI `--camera-mode`.
+- **Research:** Client/GoldenLand static + live watchpoint `+0x34/+0x40`
+  (read-only); иначе `unverified` + fallback mode2.
+- **Критерии:** research evidence; mode0/1+mode2 unit; real `l1_1`;
+  full `ctest` 0 failed; `--camera-mode`; D-125; manual audible gate.
+- **Команды проверки:** `cmake --build build`;
+  `build\bin\gl_audio_tests.exe`; `build\bin\glgame.exe --help`;
+  `ctest --test-dir build --output-on-failure` с `GL_GAME_DIR`.
 
 ## Session checkpoint (2026-12-10, end)
 
