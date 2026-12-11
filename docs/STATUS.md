@@ -30,11 +30,15 @@
 - **Статус:** automated green (full `ctest` 23/23). **Manual audible gate
   open (пользователь):** day/night crossfade на реальном уровне — агент
   manual pass не подтверждает.
-- **Residual (deferred minors):** `Soundscape::set_fade_ms`/`fade_ms_` остаются
-  в audio API без вызова (inert; audio вне scope Task 2); нет отдельного
-  unit-теста точной длительности 1000 ms (fade проверяется косвенно через
-  `Mixer`); positional `Ambience` day gate по-прежнему bool `>=0.5` — другая
-  подсистема, вне scope P8-B17.
+- **Residual (deferred minors):** `Soundscape::set_fade_ms`/`fade_ms_`
+  остаются в audio API без вызова (inert); точная 1000 ms длительность
+  теперь покрыта тестом (`c40840e`, mid-ramp ~500 ms/полный ~1100 ms);
+  positional `Ambience` day gate по-прежнему bool `>=0.5` — другая
+  подсистема; `SoundBank::get` не делает fallback `.wav`→`.ogg` для имён
+  с явным расширением (real `l1_1` loops `.wav`, риск для иных уровней);
+  pending-start wedge при исчерпании voice slots теоретически возможен;
+  target change во время fade-in применяется без fade (audible step,
+  brief-verbatim).
 
 ## P8-B3 — day/night ambience policy (completed 2026-12-11; Outcome B — closed by P8-B17/D-132)
 
