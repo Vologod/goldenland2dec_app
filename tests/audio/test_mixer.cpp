@@ -546,3 +546,57 @@ TEST_CASE("mixer positional pan blends to the opposite side in the near field") 
     CHECK(out[0] == doctest::Approx(300.0f).epsilon(0.02));
     CHECK(out[1] == doctest::Approx(700.0f).epsilon(0.02));
 }
+
+TEST_CASE("mixer mode 2 listener uses top-down distance and pan") {
+    struct Case {
+        float sx, sy, sz;
+        float gain;
+        bool pan_right;
+    };
+    const Case cases[] = {
+        {0.0f, 0.0f, 0.0f, 136.67f, false},
+        {5.0f, 0.0f, 0.0f, 134.81f, true},
+        {0.0f, 5.0f, 0.0f, 134.81f, false},
+    };
+    for (const Case& c : cases) {
+        Mixer mixer;
+        mixer.set_output(44100, 2);
+        Mixer::Listener listener;
+        listener.x = 0.0f;
+        listener.y = 0.0f;
+        listener.z = 30.0f;
+        listener.front_x = 0.0f;
+        listener.front_y = 0.0f;
+        listener.front_z = -1.0f;
+        listener.top_x = 0.0f;
+        listener.top_y = -1.0f;
+        listener.top_z = 0.0f;
+        mixer.set_listener(listener);
+        auto life = std::make_shared<StreamLife>();
+        mixer.play_positional_stream(std::make_shared<FakeStream>(life), c.sx, c.sy, 4.1f,
+                                     100.0f, 1.0f, c.sz);
+        auto out = run(mixer, 1);
+        const float sum = static_cast<float>(out[0]) + static_cast<float>(out[1]);
+        CHECK(sum == doctest::Approx(c.gain).epsilon(0.02));
+        if (c.pan_right) CHECK(out[1] > out[0]);
+        else CHECK(out[1] == doctest::Approx(out[0]).epsilon(0.02));
+    }
+}
+
+TEST_CASE("mixer mode 2 near-field uses x/z radius") {
+    Mixer mixer;
+    mixer.set_output(44100, 2);
+    Mixer::Listener listener;
+    listener.z = 30.0f;
+    listener.front_z = -1.0f;
+    listener.front_y = 0.0f;
+    listener.top_y = -1.0f;
+    listener.top_z = 0.0f;
+    mixer.set_listener(listener);
+    auto life = std::make_shared<StreamLife>();
+    mixer.play_positional_stream(std::make_shared<FakeStream>(life), 0.0f, 0.0f, 4.1f,
+                                 100.0f, 1.0f, 29.0f);
+    auto out = run(mixer, 1);
+    CHECK(out[0] == doctest::Approx(500.0f).epsilon(0.02));
+    CHECK(out[1] == doctest::Approx(500.0f).epsilon(0.02));
+}

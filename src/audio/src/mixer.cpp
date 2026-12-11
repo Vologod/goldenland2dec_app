@@ -87,9 +87,23 @@ void Mixer::set_listener(float world_x, float world_y) {
 }
 
 void Mixer::set_listener(float world_x, float world_y, float world_z) {
-    listener_x_.store(world_x, std::memory_order_relaxed);
-    listener_y_.store(world_y, std::memory_order_relaxed);
-    listener_z_.store(world_z, std::memory_order_relaxed);
+    Listener listener;
+    listener.x = world_x;
+    listener.y = world_y;
+    listener.z = world_z;
+    set_listener(listener);
+}
+
+void Mixer::set_listener(const Listener& listener) {
+    listener_x_.store(listener.x, std::memory_order_relaxed);
+    listener_y_.store(listener.y, std::memory_order_relaxed);
+    listener_z_.store(listener.z, std::memory_order_relaxed);
+    listener_front_x_.store(listener.front_x, std::memory_order_relaxed);
+    listener_front_y_.store(listener.front_y, std::memory_order_relaxed);
+    listener_front_z_.store(listener.front_z, std::memory_order_relaxed);
+    listener_top_x_.store(listener.top_x, std::memory_order_relaxed);
+    listener_top_y_.store(listener.top_y, std::memory_order_relaxed);
+    listener_top_z_.store(listener.top_z, std::memory_order_relaxed);
 }
 
 bool Mixer::is_active(VoiceHandle handle) const {
@@ -389,6 +403,25 @@ void Mixer::mix(std::int16_t* out, int frames) {
     const float listener_x = listener_x_.load(std::memory_order_relaxed);
     const float listener_y = listener_y_.load(std::memory_order_relaxed);
     const float listener_z = listener_z_.load(std::memory_order_relaxed);
+    const float front_x = listener_front_x_.load(std::memory_order_relaxed);
+    const float front_y = listener_front_y_.load(std::memory_order_relaxed);
+    const float front_z = listener_front_z_.load(std::memory_order_relaxed);
+    const float top_x = listener_top_x_.load(std::memory_order_relaxed);
+    const float top_y = listener_top_y_.load(std::memory_order_relaxed);
+    const float top_z = listener_top_z_.load(std::memory_order_relaxed);
+    float right_x = top_y * front_z - top_z * front_y;
+    float right_y = top_z * front_x - top_x * front_z;
+    float right_z = top_x * front_y - top_y * front_x;
+    const float right_len = std::sqrt(right_x * right_x + right_y * right_y + right_z * right_z);
+    if (right_len > 1e-6f) {
+        right_x /= right_len;
+        right_y /= right_len;
+        right_z /= right_len;
+    } else {
+        right_x = 1.0f;
+        right_y = 0.0f;
+        right_z = 0.0f;
+    }
 
     int done = 0;
     while (done < frames) {
@@ -416,8 +449,8 @@ void Mixer::mix(std::int16_t* out, int frames) {
                         att = distance <= min_distance ? 1.0f : min_distance / distance;
                     }
                     if (voice.outer_radius > 0.0f) {
-                        const float x_ms = dx;
-                        const float z_ms = -dy;
+                        const float x_ms = dx * right_x + dy * right_y + dz * right_z;
+                        const float z_ms = dx * front_x + dy * front_y + dz * front_z;
                         const float r = std::sqrt(x_ms * x_ms + z_ms * z_ms);
                         const float amp = att * voice.base_gain * voice.gain * voice.mute;
                         float pan_l = 0.0f, pan_r = 0.0f;

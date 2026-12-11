@@ -11,6 +11,12 @@ class Mixer {
   public:
     using VoiceHandle = std::uint32_t;
 
+    struct Listener {
+        float x = 0.0f, y = 0.0f, z = 0.0f;
+        float front_x = 0.0f, front_y = -1.0f, front_z = 0.0f;
+        float top_x = 0.0f, top_y = 0.0f, top_z = 1.0f;
+    };
+
     void set_output(int sample_rate, int channels);
     void set_master_volume(float v);
     VoiceHandle play(std::shared_ptr<const gl::assets::AudioClip> clip, float gain = 1.0f,
@@ -21,6 +27,7 @@ class Mixer {
                                        float gain = 1.0f, float world_z = 0.0f);
     void set_listener(float world_x, float world_y);
     void set_listener(float world_x, float world_y, float world_z);
+    void set_listener(const Listener& listener);
     void stop(VoiceHandle handle);
     void set_gain(VoiceHandle handle, float gain, std::uint32_t fade_ms = 0);
     void set_mute(VoiceHandle handle, bool muted);
@@ -104,6 +111,12 @@ class Mixer {
     std::atomic<float> listener_x_{0.0f};
     std::atomic<float> listener_y_{0.0f};
     std::atomic<float> listener_z_{0.0f};
+    std::atomic<float> listener_front_x_{0.0f};
+    std::atomic<float> listener_front_y_{-1.0f};
+    std::atomic<float> listener_front_z_{0.0f};
+    std::atomic<float> listener_top_x_{0.0f};
+    std::atomic<float> listener_top_y_{0.0f};
+    std::atomic<float> listener_top_z_{1.0f};
 
     std::array<std::int16_t, kMaxChunk * 2> scratch_{};
     std::array<float, kMaxChunk * 2> accum_{};
