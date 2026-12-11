@@ -2,6 +2,20 @@
 
 Обновлено: 2026-12-11
 
+## Current task (2026-12-11) — P8-B9: scheduler flag semantics
+
+- **Spec:** `docs/specs/2026-12-11-p8b9-scheduler-flags-design.md` (approved
+  2026-12-11). План — следующий шаг (`writing-plans`).
+- **Задача:** снять противоречие `+0x34` (audit: `0x8` loop/`0x80` 3D vs
+  p8c/live: `0x8` random/`0x80` loop), развести SENV flags и DARE sample
+  flags; при ошибке порта — отдельная задача. Production-код не меняется.
+- **Research:** Client static (каждый бит + VA) + live `l1_1` capture;
+  таблица «бит→смысл→evidence»; comparison с портом.
+- **Критерии:** evidence per bit; P8-8/B9/matrix/STATUS/PROJECT; D-127;
+  docs UTF-8.
+- **Команды проверки:** `llvm-objdump`/декомпилят по Client; live
+  `--audio-scan`; doc encoding.
+
 ## P8-B7 — EAX reverb research (completed 2026-12-11; Outcome A — no-op on this system)
 
 - **Spec/plan/research:** `docs/specs/2026-12-11-p8b7-eax-research-design.md`,
