@@ -1645,6 +1645,14 @@ int run_peek(const Options &options) {
             CloseHandle(process);
             return 2;
         }
+        if (!module_range_ok(module, options.peek_rva,
+                             static_cast<std::size_t>(options.peek_count))) {
+            log_error("peek range rva " + address_string(options.peek_rva) + " + " +
+                      std::to_string(options.peek_count) + " bytes is outside " +
+                      to_utf8(file_name(module.path)));
+            CloseHandle(process);
+            return 2;
+        }
         address = module.base + options.peek_rva;
         log_info("module " + to_utf8(file_name(module.path)) + " base " +
                  address_string(module.base));
@@ -1669,7 +1677,8 @@ int run_peek(const Options &options) {
             ascii += (c >= 32 && c < 127) ? static_cast<char>(c) : '.';
         }
         std::printf("%s  %s\n", address_string(address + static_cast<uint32_t>(i)).c_str(),
-                    (hex + std::string(24 - hex.size(), ' ') + ascii).c_str());
+                    (hex + std::string(48 > hex.size() ? 48 - hex.size() : 0, ' ') + ascii)
+                        .c_str());
     }
     CloseHandle(process);
     return 0;
