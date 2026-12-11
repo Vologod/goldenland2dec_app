@@ -76,6 +76,7 @@ int main() {
                            : E_NOINTERFACE;
     std::printf("QueryInterface(IKsPropertySet) hr=0x%08lx\n",
                 static_cast<unsigned long>(qi));
+    report("guid1", set, guid1, 1);
     report("guid1", set, guid1, 0xb);
     report("guid1", set, guid1, 2);
     report("guid1", set, guid1, 5);

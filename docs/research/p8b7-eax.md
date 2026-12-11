@@ -92,7 +92,7 @@ Call site внутри `FUN_120BD02C` (RVA `0xBD02C`) на 3D/2D play-path:
 ```
 0x120BD494  push 0                    ; ChannelSetAttributes(id, volume=0) path
 0x120BD496  push [edx+esi]
-0x120BD499  call 0x120BF884           ; FUN_120BF884 (ChannelSetAttributes)
+0x120BD499  call 0x120BF884           ; FUN_120BF884 (context only; name unverified)
 0x120BD49E  mov  ebp,[edi+4]          ; manager+0x4 = record array
 0x120BD4A1  add  ebp,esi              ; + index*0x3C
 0x120BD4A3  push [ebp+0x1C]           ; mix = record +0x1C (vol_a)
@@ -291,7 +291,10 @@ jne  fallback
 При поддержке — `DARE_SetEAXParameters(-1, 0, 1.0f, 1.0f)`
 (`0x10002F91..0x10002F9E`), иначе cleanup буферов. `dare.dll` **не содержит
 software-фолбэка**: только `IKsPropertySet` Set/Get/QuerySupport; без поддержки
-EAX просто не активируется.
+EAX просто не активируется. Гейт `QuerySupport(GUID1, propID=1)` — это
+**точный** вход `DARE_Init`; `E_NOTIMPL` на этой системе возвращается на
+уровне GUID (весь property set не реализован), поэтому id=1 падает так же, как
+и остальные ID, и `Set` не вызывается.
 
 ### 6. Ошибки / HRESULT
 
@@ -333,6 +336,12 @@ loaded `dare.dll` base + RVA `0x24290`/`0x242a0` (same `dare.dll` SHA-256 as the
 §DARE baseline: `5060B2A6…D2D9A31`). It never attaches to `GoldenLand.exe`, never
 reads/writes its memory, does not inject, and does not bypass DRM.
 
+Probe fidelity deltas vs DARE do not affect the property-support result: the
+secondary buffer is 4096 B here vs DARE's `0x80` (`0x10002F1E`),
+`SetCooperativeLevel` is called without checking the result, and
+`GUID3DAlgorithm` is left null. `QuerySupport` is a property-set/GUID-level query
+and none of these change its answer.
+
 Build (bundled i686 toolchain; `mmreg.h` is included explicitly because
 `WIN32_LEAN_AND_MEAN` drops `WAVEFORMATEX`):
 
@@ -347,6 +356,7 @@ Run with `dare.dll` on the DLL search path (game directory or a temp copy):
 ```text
 QueryInterface(IDirectSound3DBuffer) hr=0x00000000
 QueryInterface(IKsPropertySet) hr=0x00000000
+guid1 id=1 hr=0x80004001 support=0x00000000 set=0 get=0
 guid1 id=11 hr=0x80004001 support=0x00000000 set=0 get=0
 guid1 id=2 hr=0x80004001 support=0x00000000 set=0 get=0
 guid1 id=5 hr=0x80004001 support=0x00000000 set=0 get=0
@@ -361,8 +371,9 @@ Observation / outcome:
   secondary 3D buffer, exactly as DARE expects (§DARE.2).
 - Every `QuerySupport` call returned `0x80004001` (`E_NOTIMPL`) with
   `support=0x00000000`, i.e. neither `KSPROPERTY_SUPPORT_GET` (bit 0) nor
-  `KSPROPERTY_SUPPORT_SET` (bit 1) is offered for GUID1 (`0xB/2/5/6`) or GUID2
-  (`4`).
+  `KSPROPERTY_SUPPORT_SET` (bit 1) is offered for GUID1 (`1/0xB/2/5/6`) or GUID2
+  (`4`). Because id=1 is the exact `DARE_Init` gate and `E_NOTIMPL` is
+  GUID-level, id=1 fails identically to the rest.
 - Per the outcome gate (SET unsupported for all DARE IDs), this is **Outcome A**:
   DirectSound on this system does not accept the DARE EAX property sets, so the
   original EAX path is a no-op here. This is consistent with §DARE.5: `DARE_Init`
@@ -393,6 +404,7 @@ DirectSound object, `dare.dll` GUIDs read at runtime from RVA `0x24290`/`0x242a0
 ```text
 QueryInterface(IDirectSound3DBuffer) hr=0x00000000
 QueryInterface(IKsPropertySet) hr=0x00000000
+guid1 id=1 hr=0x80004001 support=0x00000000 set=0 get=0
 guid1 id=11 hr=0x80004001 support=0x00000000 set=0 get=0
 guid1 id=2 hr=0x80004001 support=0x00000000 set=0 get=0
 guid1 id=5 hr=0x80004001 support=0x00000000 set=0 get=0

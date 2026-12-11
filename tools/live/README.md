@@ -188,15 +188,18 @@ I:\goldenland2dec\.local\toolchains\llvm-mingw-20261006-ucrt-x86_64\bin\i686-w64
 ```
 
 Run it with `dare.dll` on the DLL search path (run from the game directory, or copy
-`dare.dll` into a temp directory — do not commit `dare.dll`):
+`dare.dll` into a temp directory — do not commit `dare.dll`). Use the absolute
+exe path with the game directory as the working directory:
 
 ```powershell
-.\tools\live\eax_probe.exe
+Push-Location 'I:\Games\Златогорье-2'
+I:\goldenland2dec\tools\live\eax_probe.exe
+Pop-Location
 ```
 
-Output: one `QueryInterface(...) hr=` line per interface and five
+Output: one `QueryInterface(...) hr=` line per interface and six
 `guid<1|2> id=<id> hr=<hr> support=<mask> set=<0|1> get=<0|1>` lines for the DARE
-property IDs (GUID1: `0xB`, `2`, `5`, `6`; GUID2: `4`). `support` is the raw
+property IDs (GUID1: `1`, `0xB`, `2`, `5`, `6`; GUID2: `4`). `support` is the raw
 `KSPROPERTY_SUPPORT_*` mask; `set`/`get` decode
 `KSPROPERTY_SUPPORT_SET` (bit 1) and `KSPROPERTY_SUPPORT_GET` (bit 0).
 `hr=0x80004001` is `E_NOTIMPL` (the driver does not implement the property set).

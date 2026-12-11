@@ -25,3 +25,5 @@ GameData/
 
 # Live capture helper build output
 /tools/live/gl_live_capture.exe
+# EAX property-support probe build output
+/tools/live/eax_probe.exe
