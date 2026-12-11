@@ -2,20 +2,37 @@
 
 Обновлено: 2026-12-11
 
-## Current task (2026-12-11) — P8-B16: zero interval for loop records
+## P8-B16 — zero interval for loop records (completed 2026-12-11; B16 done, B14 done/fixed)
 
-- **Spec:** `docs/specs/2026-12-11-p8b16-loop-interval-design.md` (approved
-  2026-12-11). План — следующий шаг (`writing-plans`).
+- **Spec/plan/research:** `docs/specs/2026-12-11-p8b16-loop-interval-design.md`,
+  `docs/plans/2026-12-11-p8b16-loop-interval.md`,
+  `docs/research/p8b14-mech-interval.md`; **D-129** (fixes D-128 Outcome B).
 - **Задача:** в `Ambience::apply` для `c&0x80` ставить `interval_min/span=0`
   (повтор оригинала `0x120BE05D`); loop без `a*100` задержки и с 250 ms
   grace; bulk без изменений. Закрывает P8-B16 и P8-B14.
-- **Критерии:** unit loop-тайминг; bulk/real без регрессий; full `ctest`;
-  D-129; STATUS/PROJECT/matrix; manual gate.
-- **Команды проверки:** `cmake --build build`;
-  `build\bin\gl_audio_tests.exe`; `ctest --test-dir build --output-on-failure`
-  с `GL_GAME_DIR`.
+- **Реализовано:** `src/audio/src/ambience.cpp` — loop-ветка обнуляет
+  `interval_min_ms`/`interval_span_ms`; one-shot bulk (`c&0x8`) сохраняет
+  `a/b` random-интервалы. Raw SENV `a=25` по-прежнему парсится и
+  проверяется real-тестом (zeroing только в эмиттере).
+- **Тесты:** `tests/audio/test_ambience.cpp` — новый
+  `ambience starts a loop without interval delay` (loop с `a=25` стартует на
+  втором `update`, без ~2.5 s); retry-тест переведён на bulk `c=0x8`;
+  gate-тест усилен проверкой `3000` (день, без старта). `gl_audio_tests`
+  зелёный.
+- **Проверка (2026-12-11):**
+  - Полный `ctest` с `GL_GAME_DIR` → **23/23 passed, 0 failed**,
+    `100% tests passed out of 23`,
+    `Total Test time (real) = 2756.64 sec`.
+- **Статус:** automated green (full `ctest` 23/23). **Manual audible gate
+  open (пользователь):** mech loop стартует без ~2.5 s задержки — агент
+  manual pass не подтверждает.
+- **Residual (deferred minors):** prior-live `a=25` provenance не закрыт
+  (research §11; на поведение не влияет — load-time zeroing доказан);
+  §9 research всё ещё говорит «не читает» вместо «не использует» `a`
+  (D-128 уточнён); historical spec/D-125 могут называть это
+  runtime-мутацией (superseded D-128/D-129).
 
-## P8-B14 — mech `+0x2C` interval (completed research 2026-12-11; Outcome B — port deviates; B14 open, fix P8-B16)
+## P8-B14 — mech `+0x2C` interval (completed 2026-12-11; Outcome B — port deviation fixed by P8-B16/D-129; B14 closed)
 
 - **Spec/plan/research:** `docs/specs/2026-12-11-p8b14-mech-interval-design.md`,
   `docs/plans/2026-12-11-p8b14-mech-interval.md`,
@@ -38,6 +55,8 @@
   P8-B14 остаётся **open/partial**; отдельная задача **P8-B16** (обнулять
   `a` при `c&0x80` по `0x120BE05D`, предпочтительно; либо игнорировать
   `interval_min` для loop в `schedule`/grace). Код в этом срезе не менялся.
+  **Закрыто:** P8-B16 реализован 2026-12-11 (D-129) — `Ambience::apply`
+  обнуляет loop `interval_min/span`; P8-B14 закрыт.
 - **Проверка:** objdump `Client.dll` `0x120BDBC0..0x120BE130` +
   `0x120BD08D..0x120BD1B0`; live `--audio-scan` 10/10; focused
   `gl_assets_real_tests` 21/21 и `gl_audio_tests` 8/8; docs encoding.
@@ -230,9 +249,9 @@ P0 (wrong core behavior) открытых пунктов нет. P1 (campaign pa
 (D-126: dsound `QuerySupport` → `E_NOTIMPL`/`support=0` на этой системе,
 software-фолбэка нет; порт без reverb); `P8-B12` (camera mode 2) закрыт
 2026-12-11 (D-125); плюс закрытые `P8-B1` и `P8-B9` (2026-12-11, D-127: `+0x34`
-— SENV-запись, `0x80` loop/`0x8` random, live/port совпали). Остальное — P2 (позиционное
-аудио/robustness) и P3 (docs/уточнения); открытый P2: `P8-B14` (loop interval
-`a`, D-128) с фиксом `P8-B16`.
+ — SENV-запись, `0x80` loop/`0x8` random, live/port совпали). Остальное — P2 (позиционное
+аудио/robustness) и P3 (docs/уточнения); открытых P2-пунктов нет: `P8-B14`
+(loop interval `a`, D-128) и его фикс `P8-B16` закрыты 2026-12-11 (D-129).
 
 | ID | Приоритет | Подсистема | Evidence | Acceptance | Проверка | Зависимости |
 |---|---|---|---|---|---|---|
@@ -248,8 +267,8 @@ software-фолбэка нет; порт без reverb); `P8-B12` (camera mode 2
 | P8-B10 | P3 | group `+0x38` | §3; live `l1_1 d=0` | группа моделируется или доказано, что не влияет | live record `d`; `test_ambience` | — |
 | P8-B11 | P3 | speak_vol | §6.1 P8-4; `main.cpp:962` | `gv_sound_speak_vol` читается и применяется | `test_native_registry`/`test_dialogs` | — |
 | P8-B12 | P1 (done) | camera mode 2 | §P8-LIVE (`0x120BCD1C`); research `p8b12-camera-mode.md` (constant mode 2, dynamic unverified); D-125 | listener mode 2 (`z=30`, front `(0,0,-1)`, top `(0,-1,0)`), порт переведён на mode 2 | live `--audio-scan`; `gl_audio_tests`; full ctest 23/23 | — |
-| P8-B14 | P2 (open) | `mech +0x2C` | §P8-LIVE; research `p8b14-mech-interval.md` (`0x120BE03A`/`0x120BE05D`, live `a=0`); D-128 | отклонение порта на loop-пути подтверждено (raw `a` → старт/grace задержка); фикс — P8-B16 | live `--audio-scan`; `test_ambience`; real `BLK_SENV` | P8-B16 |
-| P8-B16 | P2 | loop interval `a` | research `p8b14-mech-interval.md` §3/§9; Client `0x120BE05D`; live mech `a=0`; D-128 | обнулять `a` при `c&0x80` (предпочтительно, зеркалит оригинал) либо игнорировать `interval_min` для loop в `schedule`/grace; mech loop стартует без `a*100` задержки | `test_ambience` loop-start/grace + real `BLK_SENV`; full `ctest` | P8-B14 |
+| P8-B14 | P2 (done) | `mech +0x2C` | §P8-LIVE; research `p8b14-mech-interval.md` (`0x120BE03A`/`0x120BE05D`, live `a=0`); D-128 | закрыт фиксом P8-B16: `Ambience::apply` обнуляет loop `interval_min/span` (raw `a` в парсере сохранён) | live `--audio-scan`; `test_ambience`; real `BLK_SENV`; full ctest 23/23 | — |
+| P8-B16 | P2 (done) | loop interval `a` | research `p8b14-mech-interval.md` §3/§9; Client `0x120BE05D`; live mech `a=0`; D-128/D-129 | закрыт: для `c&0x80` `interval_min_ms=0`/`interval_span_ms=0` (зеркалит оригинал); mech loop стартует без `a*100` задержки; bulk без изменений | `test_ambience` loop-start/grace; real `BLK_SENV` `a=25`; full `ctest` 23/23 | — |
 | P8-B15 | P3 | tool naming | §P8-LIVE (`+0x08` heap path) | поле переименовано/задокументировано | rename tool/README + `p8c` | — |
 
 ## P8d — DS3D distance attenuation + stereo pan (automated green 2026-12-10; manual audible gate open)
