@@ -47,12 +47,12 @@ top `(0,-1,0)` (**P8-B12**); `mech +0x2C`(a)=0 live ≠ SENV/prior live `25`
 | P8-5 | `BLK_SENV` 48B→0x3c | GoldenLand.exe + live | verified | `BLK_SENV` file `0x51CA8`/RVA `0x84CA8`/VA `0x484CA8`; xref `0x4272AA`; ветка `0x4272CD` — virtual-call на `[0x46D864]` (BSS) (§2.5); live `l1_1`: 4 записи совпадают с SENV по `x,y,z,radius,vol_a,vol_b,field6/7,b,c,d` (§P8-LIVE) | runtime-vtable `[0x46D864]` (тело парсера) — P8-B2; `mech a` live `0`≠SENV/prior live `25` — P8-B14 |
 | P8-6 | Listener/camera mode/orientation | Client.dll + live | verified | `0x120BCD1C`: mode `+0x34`; cells `+0x38/+0x3C`→`+0x44/+0x48`; `+0x4C` z=1.5 (mode 0/1) / `[+0x40]`=30 (mode 2); front `+0x50..+0x58`; top `+0x5C..+0x64`; `Set3DFactors(-1,1,1)` `0x120BCD8E`; `Set3DPosition`+`Apply3D` `0x120BCE2F` (§2.6); **live `l1_1` = mode 2: z=30, front `(0,0,-1)`, top `(0,-1,0)`** (§P8-LIVE) | порт использует mode 0/1 z=1.5 — расхождение P8-B12 |
 | P8-7 | Music/day-night streams | Client.dll + data | partial | `StreamCreateFile@20` `[0x120F5030]` @`0x120C116B`/`0x120C1208`; `SampleLoad@24` @`0x120C103D`; `StreamPlay@16` @`0x120BFAD0` (flags=4 для music-wrapper `0x120BF240`); `MusicStop/Free` `0x120C04FB`/`0x120C0500` (§2.7) | day/night ambient stream-choice + host-политика — unverified; `MusicHandleEvents` импортирован, прямого `E8`-вызова нет |
-| P8-8 | Scheduler a,b/flags/timers/group | Client.dll + live | partial | `0x120BC5A4`: now/prev `+0x74/+0x78` (`timeGetTime` `0x120BC5BD`), stride `0x3C`, next `+0x04`; flags `+0x34` `0x1/0x2/0x4/0x8/0x40/0x80/0x100` (§2.8); interval `+0x2C/+0x30`; group `+0x38`; live `l1_1` a/b/c/d = `0/40/0x80/0`,`14/43/0x8/0`,`14/31/0x8/0`,`12/31/0x8/0` (§P8-LIVE) | биты флагов `+0x34` не сведены (§2.8 vs `p8c-followup`/live) — P8-B9; group `+0x38` — P8-B10; `mech a` live `0`≠SENV `25` и ≠ prior live `25` (runtime mutation) — P8-B14 |
+| P8-8 | Scheduler a,b/flags/timers/group | Client.dll + live | verified | `0x120BC5A4`: now/prev `+0x74/+0x78` (`timeGetTime` `0x120BC5BD`), stride `0x3C`, next `+0x04`; flags `+0x34` `0x1/0x2/0x4/0x8/0x40/0x80/0x100` (§2.8); interval `+0x2C/+0x30`; group `+0x38`; live `l1_1` a/b/c/d = `0/40/0x80/0`,`14/43/0x8/0`,`14/31/0x8/0`,`12/31/0x8/0` (§P8-LIVE) | биты `+0x34` сведены 2026-12-11 (P8-B9, D-127): `0x1` night-only, `0x2` day-only, `0x4` random position, `0x8` random interval, `0x40` 2D, `0x80` loop, `0x100` VAM/mono; live/port совпали; group `+0x38` — P8-B10; `mech a` live `0`≠SENV `25` и ≠ prior live `25` (runtime mutation) — P8-B14 |
 | P8-9 | `vol_a` EAX, `cfg`, effect volume | Client.dll + live | verified | `cfg=[0x12106B08]+0x8C` `0x120BC62B`/`0x120BCFAB`; `vol_b +0x20` × effect `0x120BCFAB`; `vol_a +0x1C`→`ChannelSetEAXMix` `0x120BD4A3`–`0x120BD4AF` (§2.9); live `effect_volume=100` (§P8-LIVE) | семантика EAX-аргумента из имени импорта |
 | P8-10 | DARE 3D API mapping/args | Client.dll + dare.dll | verified | format-строки `dare.dll` + дизасм: `Set3DFactors(distf,rollf,doppf)` `0x100267D4` (негатив skip, `0x100241B8`=0.0); `ChannelSet3DAttributes(handle,mode,min,max,iangle,oangle,outvol)` `0x10026C74` → `+0x4d0..+0x4e4`; `Apply3D`→CommitDeferredSettings (listener vt `+0x44`); Client `0x120BD4D7..EE` mode=0,min/max=`+0x24/+0x28`,360,360,100; `SamplePlay3DEx@32` `0x120BF9BF/A42`, `StreamPlay@16` `0x120BFAD0` (§2.10) | семантика доп. аргументов StreamPlay(a3)/SamplePlay3DEx (P8-B6) |
 | P8-11 | DS3D distance/pan | dsound.dll | partial | fresh Ghidra+objdump на SHA `6B62…1B5`: distance `FUN_510a5ec0` `min/(min+rolloff(d−min))`, `d≤min→1`, `d>max`→clamp+флаг/mute; `sqrt`=`√(x²+y²+z²)`; pan `FUN_510a610e` `atan2(+0xfc,+0x104)`+near `r<2.5`,`w=r/5+0.5`,2 прохода; tan-law `FUN_510a656d`; константы 602.06/301.03/π/2/1e-5/2.5/5.0/0.5 сверены из памяти (§2.11) | stereo `[−90,+90]` — assumption (live P8-B5); world→listener mapping — derivation (live `l1_1` mode 2: front `(0,0,-1)`, top `(0,-1,0)`, §P8-LIVE) |
 | P8-12 | EAX/occlusion/doppler/cone | Client/dare/Server | verified | EAX used: `SetEAXParameters@16` `0x120BD6B0` (gated `gv_sound_eax`→`cfg+0x8C`)+`0x120BE387`; `ChannelSetEAXMix@8` `0x120BD4AF`. Cone used: iangle=oangle=360, outvol=100 `0x120BD4EE`. Occlusion/obstruction/Set3DAlgorithm/SetSpeakerConfig — НЕ импортируются, нет строк → not used. Doppler: нет velocity/doppler-сеттеров; doppf=1 идёт в SetDistanceFactor (quirk) (§2.12) | порт: EAX-реверб не моделируется (P8-B7); distance = `min/d` вместо общей формулы (P8-B8) |
-| P8-13 | Port implementation/tests | src/audio, glgame | partial | Маппинг 1:1 ниже (§6), покрытие тестами — в таблице §6.1; из 12: **6 полных/эквивалентных** (P8-1 — заменён SDL2, P8-2/3/5/7/10), **5 partial** (P8-4/6/8/9/11), **1 gap** (P8-12, EAX-реверб); live подтвердил mode 2 (P8-B12) и `mech a`≠SENV (P8-B14) | P8-B9 (флаги), P8-B10 (группы), P8-B7 (EAX), P8-B8 (rolloff), P8-B11 (speak_vol), P8-B12 (camera mode 2 — live), P8-B14 (`mech a`) |
+| P8-13 | Port implementation/tests | src/audio, glgame | partial | Маппинг 1:1 ниже (§6), покрытие тестами — в таблице §6.1; из 12: **7 полных/эквивалентных** (P8-1 — заменён SDL2, P8-2/3/5/7/8/10), **4 partial** (P8-4/6/9/11), **1 gap** (P8-12, EAX-реверб); live подтвердил mode 2 (P8-B12) и `mech a`≠SENV (P8-B14) | P8-B10 (группы), P8-B7 (EAX), P8-B8 (rolloff), P8-B11 (speak_vol), P8-B12 (camera mode 2 — live), P8-B14 (`mech a`) |
 | P8-14 | Manual audible gates | user | unverified | P8a–P8d: STATUS явного пользовательского pass не содержит → все `open` (§7); manual-гейт не подтверждён агентом | - |
 | P8-15 | Android audio readiness | port | partial | SDL2-бэкенд есть (`audio_device.cpp:49`); open-once + no lifecycle (§8) | P9 backlog: pause/resume, reopen, focus (§8.2) |
 
@@ -194,7 +194,7 @@ fstp [esi+0x44]`, `0x120BCE16 fstp [esi+0x48]`. Вызовы: `0x120BCD8E call
 день↔ночь — **unverified** (как в p8b §4/§9).
 Статус: **partial**; backlog: live/динамика ambience-вызова + host-политика.
 
-### P8-8 — scheduler: интервалы, флаги, таймеры, группа (partial)
+### P8-8 — scheduler: интервалы, флаги, таймеры, группа (verified)
 
 Апдейт `0x120BC5A4` на объекте `DAT_12110F14`. Запись stride `0x3C`
 (`[esi+0x04]` массив, `[esi+0x08]` count). Таймеры: `0x120BC5B0 mov
@@ -203,18 +203,19 @@ eax,[esi+0x74]`; `0x120BC5B3 mov [esi+0x78],eax`; `0x120BC5BD call
 double в `[esp+0x38]`. Поля записи: next-event `+0x04` (сравнение с `+0x78`
 `0x120BCA64`), group `+0x38` (`0x120BC9FD`/`0x120BCA42`/`0x120BCB03`),
 interval `a=+0x2C`, `b=+0x30` (play `0x120BD08D`/`0x120BD1A2`), `vol_b=+0x20`,
-`vol_a=+0x1C`. Флаги `+0x34`:
-`0x1`/`0x2` fade-in/out (`0x120BC81F`–`0x120BC845`, `0x120BCEEA`/`0x120BCF00`,
-`0x120BD0CC`/`0x120BD118`);
-`0x4` поворот источника камерой через `fsincos` (`0x120BD392`–`0x120BD3F6`);
-`0x8` loop (`0x120BD19A`–`0x120BD226`, сравнение `+0x2C/+0x30`);
+`vol_a=+0x1C`. Флаги записи SENV `+0x34` (не DARE sample flags; P8-B9/D-127):
+`0x1` night-only / `0x2` day-only (`0x120BC81F`–`0x120BC845`,
+`0x120BCEEA`/`0x120BCF00`, `0x120BD0CC`/`0x120BD118`; при `0x80` задают
+направление fade `1−elapsed`/`elapsed`);
+`0x4` random position (`0x120BD392`–`0x120BD3F6`, `rand*[+0x18]`, `fsincos`);
+`0x8` random interval (`0x120BD19A`–`0x120BD226`, `a<b` → `a*100+rand*(b−a)*100`);
 `0x40` 2D-ветка vs 3D (`0x120BD331`, `0x120BCE8A`);
-`0x80` 3D-затухание (`0x120BCEC6`, `0x120BD33C`);
-`0x100` ре-инициализация EAX (`0x120BD3F9`–`0x120BD411`).
-Статус: **partial**. Поля/таймеры/stride и live-данные подтверждены, но
-трактовка битов `+0x34` не сведена (P8-B9): §P8-8 читает `0x1/0x2`=fade,
-`0x8`=loop, `0x80`=3D-затухание, тогда как `p8c-followup`/live и порт —
-`0x1`=night-only, `0x2`=day-only, `0x8`=random, `0x80`=loop; группа `+0x38`
+`0x80` loop (`0x120BC814`, `0x120BCEC6`, `0x120BD336`, `0x120BD42B`; loop-аргумент
+`SamplePlay*`, не «3D-затухание»);
+`0x100` VAM/mono (`0x120BD3F9`–`0x120BD411`, `SampleSetVAMParams(handle,2,0)`, не EAX).
+DARE `SampleInfo+0xC & 0x8` (`0x120BF98B`) — другое пространство (3D-сэмпл).
+Статус: **verified** (static per-bit + live §P8-LIVE, P8-B9/D-127; код порта
+уже совпадал: `0x80` loop, `0x8` random, `0x1/0x2` day/night). Группа `+0x38`
 не моделируется (P8-B10). Live `l1_1`: `+0x74/+0x78 =
 35286116/35286116`; `a/b/c/d` = `0/40/0x80/0`,`14/43/0x8/0`,`14/31/0x8/0`,
 `12/31/0x8/0`. `+0x04` (next-event) rec0/rec1 уже в прошлом, rec2/rec3 — на
@@ -510,12 +511,13 @@ Doppler/Velocity`) ⇒ **not used** (статически).
 - DARE `Set3DFactors`: `doppf` ошибочно уходит в `SetDistanceFactor`
   (`+0x2c`), а не в `SetDopplerFactor` (`+0x30`). В игре маскируется
   (значения = дефолтам 1).
-- Backlog (Task 4, порт): **P8-B9** (`P2`) — примирить биты флагов
-  планировщика: §P8-8 Task 2 читает `0x1/0x2`=fade, `0x8`=loop,
-  `0x80`=3D-затухание, а `p8c-followup`/live и порт — `0x1`=night-only,
-  `0x2`=day-only, `0x8`=random interval, `0x80`=loop. Порт следует
-  `p8c-followup`+live-данным (`mech c=0x80` loop, `bulk c=0x8` random),
-  но расхождение с §P8-8 не снято. **P8-B10** (`P3`) — группа `+0x38`
+- Backlog (Task 4, порт): **P8-B9** закрыт 2026-12-11 (D-127) — `+0x34` это
+  SENV-запись (`[manager+4]+i*0x3c`), не DARE sample flags: `0x1` night-only,
+  `0x2` day-only, `0x4` random position, `0x8` random interval, `0x40` 2D,
+  `0x80` loop, `0x100` VAM/mono; §P8-8 ошибочно читал `0x8`=loop и
+  `0x80`=3D-затухание (последнее — `DARE SampleInfo+0xC & 0x8`, другое
+  пространство). Live `mech c=0x80`, `bulk c=0x08`, порт совпал; P8-8 →
+  `verified`. **P8-B10** (`P3`) — группа `+0x38`
   не моделируется (`p8c-followup` §2: в `l1_1` `d=0`, поэтому не влияет).
   **P8-B11** (`P3`) — `gv_sound_speak_vol` (default 100) не читается и не
   применяется к диалоговой озвучке; порт играет `D_PlaySound` с gain=1.
@@ -635,7 +637,7 @@ Task 6 (live) — инструмент не перезапускался в эт
 | P8-5 `BLK_SENV` 48B→0x3c | `assets` `parse_lvl`→`LvlEnvironment` (`music`,`day_ambient`,`night_ambient`,`sounds`) | real `test_audio_real.cpp` — `audio real: level environment from BLK_SENV` (`:44-75`): music/day/night, 4 sounds, `mech` vol_b/field6/field7/a/b/c, `bulk` | Совпадает с live-оракулом; статический парсер `[0x46D864]` в оригинале остаётся partial (не влияет на порт) |
 | P8-6 listener/camera mode | `Mixer::set_listener(x,y,z)` (`mixer.cpp:85-93`); `main.cpp:1063` z=1.5; isometric front `(0,-1,0)`, top `(0,0,1)` | `test_mixer.cpp` — `mixer positional pan uses the isometric listener orientation` (`:465`); `mixer positional gain includes listener z` (`:426`) | Camera mode 2 (`+0x4C`) не моделируется — z жёстко 1.5 (P8-B12) |
 | P8-7 music/day-night streams | `soundscape.cpp:50-62` (music `loop=true`), `:24-33` apply, `:74-86` day/night fade; stream WAV/OGG `open_stream`; `audio_stream.cpp` | `test_audio_stream.cpp` — `audio stream loops WAV`, `...resamples WAV at non-equal rate`; `test_soundscape.cpp` — `soundscape apply starts music and day ambient` (`:78`), `soundscape night switch opens night ambient and fades the old one` (`:98`); real `test_audio_stream_real.cpp` (OGG) | Порог день/ночь `0.5` — provisional (STATUS P8b Open Questions); `MusicHandleEvents` не моделируется (мёртвый импорт) |
-| P8-8 scheduler a,b/flags/timers/group | `ambience.cpp:64-71` (loop `c&0x80`, random span `c&0x8`), `:74-88` interval/schedule, `:28-32` day/night gate, `:105-174` update | `test_ambience.cpp` — `ambience uses the random interval span when flag 0x8 is set` (`:133`), `...reschedules a one-shot after the clip ends` (`:149`), `...keeps a loop emitter running without restarting` (`:175`), `...gate delays a night-only emitter until night` (`:294`), `...mutes an active night-only loop in the day` (`:313`) | **Флаги:** порт = `p8c-followup` (`0x1` night,`0x2` day,`0x8` random,`0x80` loop), но §P8-8 Task 2 читает иначе (P8-B9). Группа `+0x38` не моделируется (P8-B10) |
+| P8-8 scheduler a,b/flags/timers/group | `ambience.cpp:64-71` (loop `c&0x80`, random span `c&0x8`), `:74-88` interval/schedule, `:28-32` day/night gate, `:105-174` update | `test_ambience.cpp` — `ambience uses the random interval span when flag 0x8 is set` (`:133`), `...reschedules a one-shot after the clip ends` (`:149`), `...keeps a loop emitter running without restarting` (`:175`), `...gate delays a night-only emitter until night` (`:294`), `...mutes an active night-only loop in the day` (`:313`) | **Флаги:** порт = `p8c`/live (`0x1` night,`0x2` day,`0x8` random,`0x80` loop); §P8-8 исправлен (P8-B9/D-127). Группа `+0x38` не моделируется (P8-B10) |
 | P8-9 vol_a/EAX/cfg/effect | effect: `ambience.cpp:64` vol_b, `:146-149` `effect_volume_<=0`; positional gain ×`effect_volume_` (`:158`) | `test_ambience.cpp` — `ambience uses vol_b as the effective gain` (`:194`), `...treats zero vol_b as full volume` (`:208`), `...ignores vol_a` (`:222`), `...scales positional gain by effect volume` (`:237`), `...does not open streams when effect volume is zero` (`:252`) | `vol_a`/EAX-mix не моделируется (P8-B7) → **coverage partial**; громкость (`vol_b`×effect) и `cfg==0` (`effect_volume_<=0`) реализованы |
 | P8-10 DARE 3D mapping | `mixer.cpp:407-443` positional (min/max, mode not needed), `:52-72` tangent pan, `:429-435` near two-pass | `test_mixer.cpp` — `mixer positional pan uses the Microsoft tangent law diagonally` (`:489`), `...blends to the opposite side in the near field` (`:538`), `...near-field front voice keeps symmetry` (`:526`) | Cone (`iangle=oangle=360`,`outvol=100`) не моделируется — эквивалентно (всенаправленно); mode=0 default |
 | P8-11 DS3D distance/pan | `mixer.cpp:410-417` distance; `:437-442` gate `distance<=outer`, mute вне; `:52-72` tangent + near `2.5`/`w=r/5+0.5` | `test_mixer.cpp` — `mixer positional attenuation is inverse distance` (`:410`), `mixer positional gate includes the outer boundary` (`:437`), `...fallback uses min distance 1 when inner is zero` (`:514`) | Distance = `min/d` (rolloff=1), общая `min/(min+rolloff(d−min))` не реализована (P8-B8). Геометрия спикеров `±90` — assumption (P8-B5); mapping `x_ms=dx,z_ms=−dy` (`mixer.cpp:419-420`) — derivation |

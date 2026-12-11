@@ -2,19 +2,32 @@
 
 Обновлено: 2026-12-11
 
-## Current task (2026-12-11) — P8-B9: scheduler flag semantics
+## P8-B9 — scheduler flag semantics (completed 2026-12-11; Outcome A — audit detail wrong, port correct)
 
-- **Spec:** `docs/specs/2026-12-11-p8b9-scheduler-flags-design.md` (approved
-  2026-12-11). План — следующий шаг (`writing-plans`).
+- **Spec/plan/research:** `docs/specs/2026-12-11-p8b9-scheduler-flags-design.md`,
+  `docs/plans/2026-12-11-p8b9-scheduler-flags.md`,
+  `docs/research/p8b9-scheduler-flags.md`; **D-127**.
 - **Задача:** снять противоречие `+0x34` (audit: `0x8` loop/`0x80` 3D vs
   p8c/live: `0x8` random/`0x80` loop), развести SENV flags и DARE sample
   flags; при ошибке порта — отдельная задача. Production-код не меняется.
-- **Research:** Client static (каждый бит + VA) + live `l1_1` capture;
-  таблица «бит→смысл→evidence»; comparison с портом.
-- **Критерии:** evidence per bit; P8-8/B9/matrix/STATUS/PROJECT; D-127;
-  docs UTF-8.
-- **Команды проверки:** `llvm-objdump`/декомпилят по Client; live
-  `--audio-scan`; doc encoding.
+- **Evidence (Tasks 1–2):**
+  - SENV-запись `+0x34` (база `[manager+4]+i*0x3c`, не SampleInfo): `0x1`
+    night-only, `0x2` day-only, `0x4` random position, `0x8` random interval,
+    `0x40` 2D, `0x80` loop, `0x100` VAM/mono; `0x10` — unverified.
+  - DARE `SampleInfo+0xC & 0x8` (`0x120BF98B`) — другое пространство
+    (3D-сэмпл), источник путаницы аудита; `0x80` на SENV = loop, не
+    «3D-затухание» (дистанция считается отдельно).
+  - Live `l1_1`: `mech c=0x80` (loop), `bulk c=0x08` (random interval); порт
+    `ambience.cpp:66` `0x80` loop, `:68` `0x8` random, `:29-30`/`:91-92`
+    day/night — совпал.
+- **Решение:** D-127 — P8-B9 закрыт, P8-8 → `verified`; production-код не
+  менялся. `0x4`/`0x40`/`0x100` в порте не реализованы — отдельный
+  паритетный долг (вне P8-B9; на `c` mech/bulk не влияет).
+- **Проверка:** static objdump/decompiled + live `--audio-scan`; docs encoding
+  `nul=0`/`bom=False`; unticked plan `0`. Полный `ctest` не требовался
+  (production-код не менялся).
+- **Manual audible gate:** остаётся `open` у пользователя (агент pass не
+  подтверждает).
 
 ## P8-B7 — EAX reverb research (completed 2026-12-11; Outcome A — no-op on this system)
 
@@ -159,7 +172,8 @@ P0 (wrong core behavior) открытых пунктов нет. P1 (campaign pa
 открытых пунктов нет: `P8-B7` (EAX reverb) закрыт 2026-12-11 как no-op
 (D-126: dsound `QuerySupport` → `E_NOTIMPL`/`support=0` на этой системе,
 software-фолбэка нет; порт без reverb); `P8-B12` (camera mode 2) закрыт
-2026-12-11 (D-125); плюс закрытый `P8-B1`. Остальное — P2 (позиционное
+2026-12-11 (D-125); плюс закрытые `P8-B1` и `P8-B9` (2026-12-11, D-127: `+0x34`
+— SENV-запись, `0x80` loop/`0x8` random, live/port совпали). Остальное — P2 (позиционное
 аудио/robustness) и P3 (docs/уточнения).
 
 | ID | Приоритет | Подсистема | Evidence | Acceptance | Проверка | Зависимости |
@@ -172,7 +186,7 @@ software-фолбэка нет; порт без reverb); `P8-B12` (camera mode 2
 | P8-B6 | P3 | DARE extras | §2.10 | доп. аргументы `SamplePlay3DEx`/`StreamPlay` названы | objdump `dare.dll` `0x10005570`/`0x10007340` | — |
 | P8-B7 | P1 (done) | EAX reverb | §2.12; `gv_sound_eax=1` default; research `p8b7-eax.md` (probe `E_NOTIMPL`/`support=0`); D-126 | закрыт как no-op: dsound не поддерживает property sets, software-фолбэка нет; порт без reverb | `eax_probe` (2026-12-11); manual audible gate open (пользователь) | — |
 | P8-B8 | P3 | distance | §2.11/§2.12; `mixer.cpp` `min/d` | общая rolloff-формула или подтверждение rolloff=1 | `test_mixer` rolloff≠1 | — |
-| P8-B9 | P2 | scheduler flags | §3 (`0x1/0x2/0x8/0x80/…`) | единая трактовка битов или документированное расхождение | objdump `0x120BC5A4`; `test_ambience` | — |
+| P8-B9 | P2 (done) | scheduler flags | §3; research `p8b9-scheduler-flags.md`; live `l1_1` `mech c=0x80`/`bulk c=0x08`; D-127 | закрыт: `+0x34` = SENV-запись (`0x1` night,`0x2` day,`0x4` random-pos,`0x8` random-int,`0x40` 2D,`0x80` loop,`0x100` VAM); P8-8 → verified, порт совпал | objdump `0x120BC5A4`; `test_ambience` | — |
 | P8-B10 | P3 | group `+0x38` | §3; live `l1_1 d=0` | группа моделируется или доказано, что не влияет | live record `d`; `test_ambience` | — |
 | P8-B11 | P3 | speak_vol | §6.1 P8-4; `main.cpp:962` | `gv_sound_speak_vol` читается и применяется | `test_native_registry`/`test_dialogs` | — |
 | P8-B12 | P1 (done) | camera mode 2 | §P8-LIVE (`0x120BCD1C`); research `p8b12-camera-mode.md` (constant mode 2, dynamic unverified); D-125 | listener mode 2 (`z=30`, front `(0,0,-1)`, top `(0,-1,0)`), порт переведён на mode 2 | live `--audio-scan`; `gl_audio_tests`; full ctest 23/23 | — |
