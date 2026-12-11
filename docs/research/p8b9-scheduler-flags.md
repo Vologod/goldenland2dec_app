@@ -168,7 +168,59 @@ fade для **loop + day/night** записей, а `0x1/0x2` задают на�
   **другого объекта**: DARE `SampleInfo+0xC & 0x8` (`0x120BF98B`,
   `P8-10`: `test dl,8`) означает «3D-сэмпл», а не «loop» и не SENV-флаг.
 
-## 6. Команды
+## 6. Живые значения (`--audio-scan`, 2026-12-11)
+
+Источник: `tools/live/gl_live_capture.exe --audio-scan --pid 20492 --out
+%TEMP%\p8b9-live.txt --timeout 60`, read-only, `GoldenLand.exe` запущен, уровень
+`l1_1`. Захват успешен — fallback на коммит 2026-12-10 не понадобился.
+`manager=0x03e60838`, `count=4`, `camera_mode=2`, `timer_now=18197741`.
+
+Формат строки `sound=`: `id|timer|timer_other|x|y|z|radius|vol_a|vol_b|min_dist|
+max_dist|a|b|c|d` (`tools/live/gl_live_capture.cpp:1509-1512`); `c` — поле
+`+0x34`, `a=+0x2c`, `b=+0x30`.
+
+| # | id | x,y | vol_b | min,max | a | b | c | имя (по тесту) |
+|---|---|---|---|---|---|---|---|---|
+| 0 | 4294901763 | 7,13 | 1.0 | 4.1,63.8 | 0 | 40 | **128 (`0x80`)** | mech.wav |
+| 1 | 4294901764 | 26,53 | 0.7 | 3.9,60.5 | 14 | 43 | **8 (`0x08`)** | bulk.wav |
+| 2 | 4294901765 | 29,69 | 0.76 | 3.7,52.9 | 14 | 31 | **8 (`0x08`)** | — |
+| 3 | 4294901766 | 86,49 | 0.7 | 3.4,50.4 | 12 | 31 | **8 (`0x08`)** | — |
+
+Запись 0 совпадает по `vol_b/min/max/b` с `mech`, запись 1 — с `bulk`
+(`tests/assets/test_audio_real.cpp:62-74`), поэтому `c`: **mech=`0x80`,
+bulk=`0x08`** — подтверждает `p8c-followup`/live (`0x80`=loop, `0x8`=random
+interval), а не P8-8.
+
+Наблюдение (вне P8-B9): у loop-записи mech `a=0` в рантайме, тогда как тест ждёт
+`a=25` из файла; для loop интервал не используется, поэтому на семантику `c` не
+влияет.
+
+## 7. Сравнение с портом
+
+`src/audio/src/ambience.cpp`:
+
+- `:66` `emitter.loop = (sound.c & 0x80u) != 0;` — **`0x80` = loop** (совпадает).
+- `:68` `if ((sound.c & 0x8u) != 0 && sound.a < sound.b)` → `interval_span_ms =
+  (b−a)*100`; `:74-82` `interval_ms = a*100 + round(span*r)` — **`0x8` = random
+  interval** (совпадает).
+- `:29-30` / `:91-92` — `0x1` = night-only, `0x2` = day-only гейты (совпадает с
+  таблицей §4).
+- `0x4`/`0x40`/`0x100` в `ambience.cpp` не реализованы (нет вхождений) —
+  отдельный паритетный долг, вне рамок P8-B9; на `c` mech/bulk не влияет.
+
+`tests/assets/test_audio_real.cpp:62-74` ассертит `mech.c == 0x80`,
+`bulk.c == 0x08`, `mech.a/b = 25/40`, `bulk.a/b = 14/43`; живые значения для
+bulk (`a=14,b=43`) совпали, порт читает те же поля `c`/`a`/`b`.
+
+## 8. Исход
+
+**Outcome A** — аудит-деталь P8-8 неверна (`0x8`=loop, `0x80`=3D-затухание);
+порт уже реализует корректную семантику (`0x80`=loop, `0x8`=random interval,
+`0x1/0x2`=day/night-гейты). Живой захват `l1_1` подтверждает `mech c=0x80`,
+`bulk c=0x08`. Правки кода не требуются; `0x4`/`0x40`/`0x100` — отдельная
+задача, если понадобится.
+
+## 9. Команды
 
 ```powershell
 $od="I:\goldenland2dec\.local\toolchains\llvm-mingw-20261006-ucrt-x86_64\bin\llvm-objdump.exe"
@@ -184,7 +236,7 @@ Get-FileHash $client -Algorithm SHA256
 & "I:\goldenland2dec\.local\toolchains\llvm-mingw-20261006-ucrt-x86_64\bin\llvm-readobj.exe" --coff-imports $client | Select-String 'Dare|SampleGetInfo|SamplePlay|StreamPlay|SampleSetVAM'
 ```
 
-## 7. Остаток / open
+## 10. Остаток / open
 
 - Бит `0x10` таблицы — прямого `test`/`&` в scheduler/play путях статически
   не найдено; в `p8c-positional-audio.md` помечен как «не реализовано».
