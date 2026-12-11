@@ -30,7 +30,10 @@
   подтверждает).
 - **Residual (deferred minors):** проба снимает DARE-enum (`GetSpeakerConfig`),
   а не конкретные углы из MS `dsound.dll` (`owner+0xb0`, §5.3 research);
-  live-чтение углов остаётся опциональным. Других residual нет.
+  live-чтение углов остаётся опциональным; probe печатает enum под ключом
+  `speaker_config`, имеет неиспользуемые includes и не проверяет
+  не-дефолтное устройство (device=0); P8-6/P8-13 audit-строки
+  синхронизированы с D-125 (8/3/1) отдельным fix-коммитом.
 
 ## P8-B16 — zero interval for loop records (completed 2026-12-11; B16 done, B14 done/fixed)
 
