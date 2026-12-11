@@ -2,18 +2,37 @@
 
 Обновлено: 2026-12-11
 
-## Current task (2026-12-11) — P8-B3: day/night ambience policy
+## P8-B3 — day/night ambience policy (completed 2026-12-11; Outcome B — B3 open, P8-B17 created)
 
-- **Spec:** `docs/specs/2026-12-11-p8b3-daynight-policy-design.md` (approved
-  2026-12-11). План — следующий шаг (`writing-plans`).
+- **Spec/plan/research:** `docs/specs/2026-12-11-p8b3-daynight-policy-design.md`,
+  `docs/plans/2026-12-11-p8b3-daynight-policy.md`,
+  `docs/research/p8b3-daynight-policy.md`; **D-131**.
 - **Задача:** подтвердить factor/порог/кроссфейд/stream-vs-sample и
   host/Client policy day/night ambience; сравнить с `Soundscape`
-  (threshold 0.5, fade 300); live attempt при смене дня/ночи.
-  Production-код не меняется; при расхождении — отдельная задача.
-- **Критерии:** evidence RVA/live; outcome A/B/C; P8-7/B3; matrix/STATUS/
-  PROJECT; D-131; docs UTF-8.
-- **Команды проверки:** objdump/декомпилят Client/host; live при смене
-  времени; doc encoding.
+  (threshold 0.5, fade 300). Production-код не меняется; при расхождении —
+  отдельная задача.
+- **Evidence (original, static):** factor `FUN_120afcac` (`DAT_12110ef8`
+  vtable `+0xc`) — `0` до 07/после 22, `1` в 08–20, линейные рампы в 07/21;
+  day volume `gv_sound_effect_vol*f`, night `*(1-f)` каждый тик; нет порога
+  `0.5` (стоп только при точных `f==0`/`1`); start/stop fade `1000` ms;
+  day/night loops — DARE **samples** (`SampleLoad`), music — stream; Client
+  выбирает/кроссфейдит, host владеет только часами. Live factor/handles
+  **unverified** (`--audio-scan` их не отдаёт).
+- **Порт (deviation):** `Soundscape` — snap `day_night_factor>=0.5`, fade
+  `gv_sound_fading` (300 ms), day/night как streams, один ambient voice.
+- **Решение:** D-131 — **Outcome B**: зафиксировать deviation, **P8-B3
+  остаётся open/partial**, заведён **P8-B17** (continuous crossfade / два
+  loop / sample / 1000 ms). P8-7 original-side → `verified`; порт P8-7 →
+  `partial` до P8-B17. Production-код не менялся.
+- **Проверка:** objdump `Client.dll` `0x120bc5a4`/`0x120bcd1c`/`0x120afcac`,
+  DARE loader types `0x120c0e78`; port lines `soundscape.cpp`/`main.cpp`;
+  live attempt provenance в research; docs encoding `nul=0`/`bom=False`;
+  unticked plan `0`.
+- **Manual audible gate:** P8b остаётся `open` (пользователь; агент pass не
+  подтверждает).
+- **Residual (deferred minors):** live factor/handle capture требует нового
+  read-only режима `--audio-scan` (не в scope); точный источник day/night
+  path strings и host→Client clock sync — unverified (research Open).
 
 ## P8-B5 — DS3D speaker geometry (completed 2026-12-11; Outcome A — stereo/wide confirmed, B5 closed)
 
@@ -266,8 +285,9 @@
   `dare.dll`/`dsound.dll`), реальными данными (`l1_1`) и read-only live
   (`--audio-scan`, PID 20272) проведён аудит P8-1…P8-15 (статусы по
   evidence); matrix заменена на строки P8-1…P8-15; backlog ниже.
-- **Итог статусов (15):** `verified` 11 — P8-1/2/3/4/5/6/8/9/10/11/12;
-  `partial` 3 — P8-7/13/15; `unverified` 1 — P8-14 (manual gates open).
+- **Итог статусов (15):** `verified` 12 — P8-1/2/3/4/5/6/7/8/9/10/11/12
+  (P8-7 upgraded 2026-12-11, D-131); `partial` 2 — P8-13/15; `unverified` 1 —
+  P8-14 (manual gates open).
 - **Live-находки (порт в аудите не менялся; закрывались отдельными задачами):**
   - `camera_mode=2`, listener `z=30`, front `(0,0,-1)`, top `(0,-1,0)`;
     порт был на mode 0/1 (`z=1.5`, front `(0,-1,0)`, top `(0,0,1)`) →
@@ -281,6 +301,9 @@
     подтверждён → **P8-B5** (закрыт 2026-12-11, D-130).
   - distance `min/d` (rolloff=1) вместо `min/(min+rolloff(d−min))` → **P8-B8**.
   - Android lifecycle (pause/resume/reopen/focus) отсутствует → **P9**.
+  - day/night ambience: оригинал — непрерывный `f`/`1-f`, 1000 ms, DARE
+    samples, два loop; порт — snap `>=0.5`, fade 300, streams, один voice →
+    **P8-B3** (Outcome B, D-131; фикс **P8-B17**).
 - **Manual audible gates:** P8a–P8d — `open` (пользователь; агент pass не
   подтверждает).
 - **Backlog ID gap:** `P8-B13` в исходном отчёте не определён (номерной
@@ -304,13 +327,15 @@ software-фолбэка нет; порт без reverb); `P8-B12` (camera mode 2
 аудио/robustness) и P3 (docs/уточнения); открытых P2-пунктов по loop-интервалу нет:
 `P8-B14` (loop interval `a`, D-128) и его фикс `P8-B16` закрыты 2026-12-11 (D-129);
 `P8-B5` (DS3D geometry) закрыт 2026-12-11 (D-130: stereo/wide подтверждён);
-остаются открытыми P2 `P8-B2` (SENV parser) и `P8-B3` (ambience policy).
+остаются открытыми P2 `P8-B2` (SENV parser) и `P8-B3` (original policy
+verified static 2026-12-11/D-131; port deviates → **P8-B17**, B3 open until
+parity).
 
 | ID | Приоритет | Подсистема | Evidence | Acceptance | Проверка | Зависимости |
 |---|---|---|---|---|---|---|
 | P8-B1 | P1 (done) | SENV→0x3c | live `l1_1` 1:1 (§P8-LIVE) | live-маппинг подтверждён | `--audio-scan` | — |
 | P8-B2 | P2 | SENV parser | §2.5; `0x4272CD call [edx]`, `[0x46D864]` (BSS) | тело парсера `48B→0x3C` найдено/доказано | Ghidra/objdump `GoldenLand.exe` `0x4272**` | live |
-| P8-B3 | P2 | ambience | §2.7/§4 | stream-vs-sample + day↔night policy подтверждены | live при смене дня/ночи | live |
+| P8-B3 | P2 | ambience | research `p8b3-daynight-policy.md`; §2.7/§4; D-131 | original policy подтверждена (static: continuous `f`/`1-f`, 1000 ms, DARE samples, Client-owned); закрывается после порт-паритета **P8-B17** | live при смене дня/ночи (optional) | P8-B17 |
 | P8-B4 | P3 | music | §2.7 (import без `E8`) | подтверждено вызывается или мёртвый импорт | objdump xref `0x120D250E` | — |
 | P8-B5 | P2 (done) | DS3D geometry | §2.11 (`[-90,+90]` assumption); research `p8b5-ds3d-geometry.md` (DARE enum 8 = STEREO\|WIDE; probe 3×); D-130 | закрыт: DARE `Get`/`Set` форвардят в `IDirectSound8`; проба stereo/wide → `[-90,+90]` подтверждено; P8-11 → `verified` | `speaker_probe` (2026-12-11) | — |
 | P8-B6 | P3 | DARE extras | §2.10 | доп. аргументы `SamplePlay3DEx`/`StreamPlay` названы | objdump `dare.dll` `0x10005570`/`0x10007340` | — |
@@ -322,6 +347,7 @@ software-фолбэка нет; порт без reverb); `P8-B12` (camera mode 2
 | P8-B12 | P1 (done) | camera mode 2 | §P8-LIVE (`0x120BCD1C`); research `p8b12-camera-mode.md` (constant mode 2, dynamic unverified); D-125 | listener mode 2 (`z=30`, front `(0,0,-1)`, top `(0,-1,0)`), порт переведён на mode 2 | live `--audio-scan`; `gl_audio_tests`; full ctest 23/23 | — |
 | P8-B14 | P2 (done) | `mech +0x2C` | §P8-LIVE; research `p8b14-mech-interval.md` (`0x120BE03A`/`0x120BE05D`, live `a=0`); D-128 | закрыт фиксом P8-B16: `Ambience::apply` обнуляет loop `interval_min/span` (raw `a` в парсере сохранён) | live `--audio-scan`; `test_ambience`; real `BLK_SENV`; full ctest 23/23 | — |
 | P8-B16 | P2 (done) | loop interval `a` | research `p8b14-mech-interval.md` §3/§9; Client `0x120BE05D`; live mech `a=0`; D-128/D-129 | закрыт: для `c&0x80` `interval_min_ms=0`/`interval_span_ms=0` (зеркалит оригинал); mech loop стартует без `a*100` задержки; bulk без изменений | `test_ambience` loop-start/grace; real `BLK_SENV` `a=25`; full `ctest` 23/23 | — |
+| P8-B17 | P2 | day/night crossfade | research `p8b3-daynight-policy.md`; D-131: continuous `f`/`1-f`, 1000 ms, DARE samples, two loops; порт — snap `>=0.5`/fade 300/streams/single voice | `Soundscape` принимает непрерывный `f`, держит day+night loops одновременно (sample; либо stream-choice зафиксирован в `DECISIONS.md`), gain `master*f`/`master*(1-f)` каждый тик, endpoint-рампы 1000 ms; тест на `0<f<1` (оба слышны) | `test_soundscape` continuous-factor/two-loop; full `ctest` с `GL_GAME_DIR`; manual audible gate P8b | P8-B3 |
 | P8-B15 | P3 | tool naming | §P8-LIVE (`+0x08` heap path) | поле переименовано/задокументировано | rename tool/README + `p8c` | — |
 
 ## P8d — DS3D distance attenuation + stereo pan (automated green 2026-12-10; manual audible gate open)
