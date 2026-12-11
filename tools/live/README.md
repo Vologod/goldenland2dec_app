@@ -164,6 +164,32 @@ Read-only snapshot of the Client audio manager for the P8 parity audit.
 - Exit codes: 0 capture written, 2 module/process error, 3 timeout/incomplete,
   5 write error.
 
+## Process peek (`--peek`)
+
+Read-only hex dump of any address in the running 32-bit game. Used to inspect
+runtime-populated data (for example the parser vtable at `[0x46D864]`) without a
+debugger or breakpoints.
+
+```powershell
+# module + RVA (base resolved from the target module list, ASLR-safe)
+.\tools\live\gl_live_capture.exe --peek --pid <pid> `
+    --peek-module Client.dll --peek-rva 0x46d864 [--peek-count 64]
+
+# absolute virtual address
+.\tools\live\gl_live_capture.exe --peek --pid <pid> --peek-va 0x120683a8 [--peek-count 64]
+```
+
+- Uses only `OpenProcess(PROCESS_VM_READ|PROCESS_QUERY_INFORMATION)` and
+  `ReadProcessMemory`. It never attaches a debugger, writes memory, creates
+  threads, injects, patches code, or touches DRM.
+- `--peek-module` (name or full path) and `--peek-rva` are used together; the printed
+  module base plus the RVA is the read address. `--peek-va` reads an absolute address
+  and cannot be combined with the module/RVA form.
+- `--peek-count <n>` is the number of bytes to read, `1..4096` (default 64). The dump
+  prints 16 bytes per row as hex plus an ASCII column.
+- Exit codes: 0 bytes read, 1 usage error, 2 `OpenProcess`/module/`ReadProcessMemory`
+  error.
+
 ## EAX property-support probe (`eax_probe`)
 
 Read-only capability probe for the P8-B7 EAX no-op/active decision. It creates its

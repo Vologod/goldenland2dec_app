@@ -88,6 +88,12 @@ struct Options {
     bool scan_only = false;
     bool price_cw = false;
     bool audio_scan = false;
+    bool peek = false;
+    std::wstring peek_module;
+    uint32_t peek_rva = 0;
+    uint32_t peek_va = 0;
+    bool peek_absolute = false;
+    int peek_count = 64;
     int trace_calls_ms = 0;
 };
 
@@ -296,6 +302,9 @@ void print_usage() {
         "                      [--client <dll>] [--timeout <sec>]\n"
         "  gl_live_capture.exe --audio-scan --pid <pid> --out <file>\n"
         "                      [--client <dll>] [--timeout <sec>]\n"
+        "  gl_live_capture.exe --peek --pid <pid> --peek-module <dll> --peek-rva <hex>\n"
+        "                      [--peek-count <n>]\n"
+        "  gl_live_capture.exe --peek --pid <pid> --peek-va <hex> [--peek-count <n>]\n"
         "\n"
         "Options:\n"
         "  --pid <pid>          PID of the running 32-bit GoldenLand.exe\n"
@@ -309,6 +318,11 @@ void print_usage() {
         "  --scan-only          Scan an already loaded level without breakpoints\n"
         "  --price-cw           Capture the client price x87 control word only\n"
         "  --audio-scan         Read the Client audio manager/listener snapshot (read-only)\n"
+        "  --peek               Read-only hex dump at an address in the target process\n"
+        "  --peek-module <dll>  Module whose base is added to --peek-rva\n"
+        "  --peek-rva <hex>     RVA inside --peek-module to read from\n"
+        "  --peek-va <hex>      Absolute virtual address to read from (no module needed)\n"
+        "  --peek-count <n>     Number of bytes to read, 1..4096 (default 64)\n"
         "  --help, -h           Show this help\n"
         "\n"
         "The tool attaches with DebugActiveProcess, installs hardware execute\n"
@@ -335,6 +349,9 @@ bool parse_args(int argc, wchar_t **argv, Options &options, std::string &error) 
     bool have_level = false;
     bool have_loot = false;
     bool have_out = false;
+    bool have_peek_module = false;
+    bool have_peek_rva = false;
+    bool have_peek_va = false;
     for (int index = 1; index < argc; ++index) {
         std::wstring key = argv[index];
         std::wstring value;
@@ -421,6 +438,43 @@ bool parse_args(int argc, wchar_t **argv, Options &options, std::string &error) 
             options.audio_scan = true;
         } else if (key == L"--price-cw") {
             options.price_cw = true;
+        } else if (key == L"--peek") {
+            options.peek = true;
+        } else if (key == L"--peek-module") {
+            if (!take_value())
+                return false;
+            if (value.empty()) {
+                error = "invalid --peek-module";
+                return false;
+            }
+            options.peek_module = value;
+            have_peek_module = true;
+        } else if (key == L"--peek-rva") {
+            if (!take_value())
+                return false;
+            if (!parse_u32(value, options.peek_rva)) {
+                error = "invalid --peek-rva";
+                return false;
+            }
+            have_peek_rva = true;
+        } else if (key == L"--peek-va") {
+            if (!take_value())
+                return false;
+            if (!parse_u32(value, options.peek_va) || options.peek_va == 0) {
+                error = "invalid --peek-va";
+                return false;
+            }
+            options.peek_absolute = true;
+            have_peek_va = true;
+        } else if (key == L"--peek-count") {
+            if (!take_value())
+                return false;
+            int32_t count = 0;
+            if (!parse_i32(value, count) || count < 1 || count > 4096) {
+                error = "invalid --peek-count (must be 1..4096)";
+                return false;
+            }
+            options.peek_count = count;
         } else if (key == L"--trace-calls") {
             if (!take_value())
                 return false;
@@ -441,6 +495,21 @@ bool parse_args(int argc, wchar_t **argv, Options &options, std::string &error) 
     if (!have_pid) {
         error = "--pid is required";
         return false;
+    }
+    if (options.peek) {
+        if (have_peek_va && (have_peek_module || have_peek_rva)) {
+            error = "--peek-va cannot be combined with --peek-module/--peek-rva";
+            return false;
+        }
+        if (!have_peek_va && (!have_peek_module || !have_peek_rva)) {
+            error = "--peek requires either --peek-va or --peek-module with --peek-rva";
+            return false;
+        }
+        if (options.audio_scan || options.price_cw || options.scan_only) {
+            error = "--peek cannot be combined with --audio-scan/--price-cw/--scan-only";
+            return false;
+        }
+        return true;
     }
     if (options.audio_scan) {
         if (!have_out) {
@@ -1560,7 +1629,55 @@ int run_audio(const Options &options) {
     return ok ? 0 : 3;
 }
 
+int run_peek(const Options &options) {
+    HANDLE process = OpenProcess(PROCESS_VM_READ | PROCESS_QUERY_INFORMATION, FALSE,
+                                 options.pid);
+    if (process == nullptr) {
+        log_error("OpenProcess(VmRead|Query) failed: " + wide_error(GetLastError()));
+        return 2;
+    }
+    uint32_t address = options.peek_va;
+    if (!options.peek_absolute) {
+        ModuleInfo module;
+        std::string error;
+        if (!find_module(options.pid, options.peek_module, module, error)) {
+            log_error(error);
+            CloseHandle(process);
+            return 2;
+        }
+        address = module.base + options.peek_rva;
+        log_info("module " + to_utf8(file_name(module.path)) + " base " +
+                 address_string(module.base));
+    }
+    std::vector<unsigned char> bytes(static_cast<std::size_t>(options.peek_count));
+    MemReader mem(process);
+    if (!mem.read(address, bytes.data(), bytes.size())) {
+        log_error("ReadProcessMemory failed at " + address_string(address));
+        CloseHandle(process);
+        return 2;
+    }
+    log_info("peek " + address_string(address) + " (" + std::to_string(bytes.size()) +
+             " bytes)");
+    for (std::size_t i = 0; i < bytes.size(); i += 16) {
+        std::string hex;
+        std::string ascii;
+        char buf[8];
+        for (std::size_t j = 0; j < 16 && i + j < bytes.size(); ++j) {
+            std::snprintf(buf, sizeof(buf), "%02x ", bytes[i + j]);
+            hex += buf;
+            const unsigned char c = bytes[i + j];
+            ascii += (c >= 32 && c < 127) ? static_cast<char>(c) : '.';
+        }
+        std::printf("%s  %s\n", address_string(address + static_cast<uint32_t>(i)).c_str(),
+                    (hex + std::string(24 - hex.size(), ' ') + ascii).c_str());
+    }
+    CloseHandle(process);
+    return 0;
+}
+
 int run(const Options &options) {
+    if (options.peek)
+        return run_peek(options);
     if (options.audio_scan)
         return run_audio(options);
     if (options.price_cw)
