@@ -30,7 +30,10 @@
   (research §11; на поведение не влияет — load-time zeroing доказан);
   §9 research всё ещё говорит «не читает» вместо «не использует» `a`
   (D-128 уточнён); historical spec/D-125 могут называть это
-  runtime-мутацией (superseded D-128/D-129).
+  runtime-мутацией (superseded D-128/D-129); loop open-failure retry теперь
+  per-frame (`schedule` при `interval=0` → `next_ms=now`, `ambience.cpp:163-175`)
+  и не покрыт тестом — мелкий follow-up (проверить/задокументировать поведение
+  повтора при недоступном потоке).
 
 ## P8-B14 — mech `+0x2C` interval (completed 2026-12-11; Outcome B — port deviation fixed by P8-B16/D-129; B14 closed)
 
@@ -250,8 +253,9 @@ P0 (wrong core behavior) открытых пунктов нет. P1 (campaign pa
 software-фолбэка нет; порт без reverb); `P8-B12` (camera mode 2) закрыт
 2026-12-11 (D-125); плюс закрытые `P8-B1` и `P8-B9` (2026-12-11, D-127: `+0x34`
  — SENV-запись, `0x80` loop/`0x8` random, live/port совпали). Остальное — P2 (позиционное
-аудио/robustness) и P3 (docs/уточнения); открытых P2-пунктов нет: `P8-B14`
-(loop interval `a`, D-128) и его фикс `P8-B16` закрыты 2026-12-11 (D-129).
+аудио/robustness) и P3 (docs/уточнения); открытых P2-пунктов по loop-интервалу нет:
+`P8-B14` (loop interval `a`, D-128) и его фикс `P8-B16` закрыты 2026-12-11 (D-129);
+остаются открытыми `P8-B2` (SENV parser) и `P8-B3` (ambience policy).
 
 | ID | Приоритет | Подсистема | Evidence | Acceptance | Проверка | Зависимости |
 |---|---|---|---|---|---|---|
