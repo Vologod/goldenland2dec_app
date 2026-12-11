@@ -30,6 +30,12 @@
   не требовался (production-код не менялся).
 - **Manual audible gate:** остаётся `open` у пользователя (агент pass не
   подтверждает); для no-op системы отдельный audible gate не добавляется.
+- **Residual (deferred minors):** matrix P8-12 evidence упоминает только
+  call site A (`gv_sound_eax`), не site B; датированные snapshot'ы
+  P8-аудита (2026-12-10) всё ещё называют B7 открытым (историческая
+  запись); probe fidelity deltas (4096 B vs DARE `0x80`, unchecked
+  `SetCooperativeLevel`, null `GUID3DAlgorithm`) не влияют на
+  `QuerySupport` (задокументировано); no-op вердикт машинно-зависим.
 
 ## P8-B12 — Camera mode 2 / generic listener (automated green 2026-12-11; manual audible gate open)
 
