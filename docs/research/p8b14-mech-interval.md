@@ -1,7 +1,8 @@
 # P8-B14 — `mech +0x2C` (`a`): статические писатели и host-init
 
-Дата: 2026-12-11. Статус: **partial** — статическая часть (Task 1) выполнена;
-live-таймлайн и итог A/B/C — Task 2. Решение: D-128 (после Task 2).
+Дата: 2026-12-11. Статус: **resolved (outcome B)** — Task 1 (статика) и Task 2
+(live-таймлайн + сравнение порта) выполнены; порт отклоняется на loop-поле `a`,
+нужна отдельная задача. D-128 — Task 3.
 
 Spec: `docs/specs/2026-12-11-p8b14-mech-interval-design.md`.
 План: `docs/plans/2026-12-11-p8b14-mech-interval.md`.
@@ -193,3 +194,107 @@ Select-String -Path .local\decomp\client\decompiled.c `
 # Ghidra: FindStrings BLK_SENV/GetClientAPI; Xrefs 0x484ca8/0x485698/0x46d864;
 #         DecompileAt FUN_00426490 / FUN_004260e4 / FUN_0042c870
 ```
+
+## 8. Live timeline (Task 2)
+
+Дата/время: 2026-12-11, 14:57:50–14:57:59. PID `20492` (`GoldenLand.exe`,
+запущен 11:50:21), уровень `l1_1` уже загружен; reload не потребовался.
+Инструмент:
+
+```powershell
+.\tools\live\gl_live_capture.exe --audio-scan --pid 20492 `
+  --out "$env:TEMP\p8b14-t2\p8b14-<N>.txt" --timeout 10
+```
+
+10 сэмплов с интервалом ~1 с. Read-only: `OpenProcess(PROCESS_VM_READ|
+PROCESS_QUERY_INFORMATION)` + `ReadProcessMemory`; `SeDebugPrivilege` недоступен
+(warning), чтение при этом сработало; все запуски `exit=0`. Формат
+`gl-audio-live-1`; строка `sound=id|timer|timer_other|x|y|z|radius|vol_a|vol_b|
+min|max|a|b|c|d` (README `--audio-scan`), т.е. `+0x04` = `timer`,
+`a,b,c` = `+0x2C,+0x30,+0x34`. Заголовки содержат `client_base=0x12000000`,
+`manager=0x3e60838`, `count=4`. Файлы оставлены в `%TEMP%\p8b14-t2\`
+(не коммитятся: игровые данные).
+
+mech = `id 0xFFFF0003` (`sounds\locations\mech.wav`), bulk = `id 0xFFFF0004`
+(`sounds\locations\bulk.wav`).
+
+| # | time | mech `+0x04` | mech a | mech b | mech c | bulk `+0x04` | bulk a | bulk b | bulk c |
+|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 0 | 14:57:50 | 11244055 | 0 | 40 | 0x80 | 22472522 | 14 | 43 | 0x08 |
+| 1 | 14:57:51 | 11244055 | 0 | 40 | 0x80 | 22472522 | 14 | 43 | 0x08 |
+| 2 | 14:57:52 | 11244055 | 0 | 40 | 0x80 | 22472522 | 14 | 43 | 0x08 |
+| 3 | 14:57:53 | 11244055 | 0 | 40 | 0x80 | 22472522 | 14 | 43 | 0x08 |
+| 4 | 14:57:54 | 11244055 | 0 | 40 | 0x80 | 22476619 | 14 | 43 | 0x08 |
+| 5 | 14:57:55 | 11244055 | 0 | 40 | 0x80 | 22478181 | 14 | 43 | 0x08 |
+| 6 | 14:57:56 | 11244055 | 0 | 40 | 0x80 | 22478181 | 14 | 43 | 0x08 |
+| 7 | 14:57:57 | 11244055 | 0 | 40 | 0x80 | 22478181 | 14 | 43 | 0x08 |
+| 8 | 14:57:58 | 11244055 | 0 | 40 | 0x80 | 22478181 | 14 | 43 | 0x08 |
+| 9 | 14:57:59 | 11244055 | 0 | 40 | 0x80 | 22481977 | 14 | 43 | 0x08 |
+
+Наблюдения:
+
+- mech (`c=0x80`, loop): `a` стабильно `0` во всех 10 сэмплах; `b=40`,
+  `c=0x80` не меняются; `+0x04=11244055` **заморожен** (`< timer_now`).
+- bulk (`c=0x08`, random interval): `a=14`, `b=43`, `c=0x08` не меняются;
+  `+0x04` **продвигается** (22472522 → 22476619 → 22478181 → 22481977),
+  т.е. запись пере-взводится после проигрывания.
+- Дополнительные `c=0x08` записи также сохраняют `a≠0`
+  (`0xFFFF0005` a=14 b=31, `0xFFFF0006` a=12 b=31) и пере-взводятся — контроль
+  того, что ненулевое `a` присуще только не-loop записям.
+
+Переход `25→0` на ~1 с polling не наблюдаем: по Task 1 SENV-ридер пишет
+`a`, затем в том же load-time вызове безусловно обнуляет его для `c&0x80`
+(`0x120BE03A` store, `0x120BE05A..05D` zero). Окно короче одного сэмпла;
+reload не помогает. Live steady-state `a=0` совпадает со статикой.
+
+## 9. Сравнение порта
+
+Разбор `src/assets` + `src/audio` + тестов (код не менялся).
+
+- Парсер сохраняет сырое SENV-значение без Client-обнуления:
+  `src/assets/src/lvl.cpp:183` читает `sound.a`; `src/game/src/level_loader.cpp:96`
+  копирует `environment` как есть; real-тест закрепляет `a=25` для loop:
+  `tests/assets/test_audio_real.cpp:66-68` (`mech.a == 25`, `mech.b == 40`,
+  `mech.c == 0x80`). Проверено запуском:
+  `gl_assets_real_tests.exe --test-case="*BLK_SENV*"` → 21/21 assertions pass.
+- `Ambience::apply` (`src/audio/src/ambience.cpp:67-69`):
+  `interval_min_ms = deciseconds_to_ms(sound.a)` — **всегда**, включая loop;
+  `interval_span_ms` задаётся только при `c&0x8`, поэтому для loop `c=0x80`
+  `b` действительно игнорируется.
+- `interval_ms` (`ambience.cpp:74-82`) = `a*100 + rand*(b-a)*100`; `schedule`
+  (`84-88`) ставит `next_ms = now + interval`; grace (`173-177`) =
+  `max(interval_min_ms, 250)`.
+- Тест порта прямо показывает, что loop уважает `a` при первом старте:
+  `tests/audio/test_ambience.cpp:108-131` — loop с `a=10` (1000 мс) не
+  открывается на первом `update(1000)`, а открывается на `update(2000)`.
+  Запуск `gl_audio_tests.exe --test-case="*schedules only*,*loop*,*interval*"`
+  → 8/8 pass.
+- bulk (`c=0x08`) в порте использует `a,b` так же, как оригинал:
+  `ambience.cpp:68-79` даёт `1400 + rand*2900` мс при `a=14,b=43`; тесты
+  `test_ambience.cpp:133-147` (span 0x8) и `149-173` (пере-взвод one-shot)
+  проходят. Live bulk `a=14,b=43` — контроль.
+
+Итог сравнения: `b` (span) для loop порт игнорирует — совпадает с оригиналом;
+`a` (min-interval) для loop порт **не** игнорирует (`interval_min_ms=2500` при
+`a=25`), использует его для начального `schedule` и pending grace. Оригинал же
+держит для loop `a=0` и в ветке `c&0x80` `a/b` не читает. Поведенческая
+разница: mech-loop стартует примерно через `a*100 = 2500` мс после загрузки
+уровня, а не сразу (и дольше ждёт pending grace), т.к. порт не воспроизводит
+Client-обнуление `a` для `c&0x80`.
+
+## 10. Итог A/B/C
+
+**B — порт отклоняется на loop-пути (`loop` использует `a`).**
+
+- Инициализация `a=0` для `c&0x80` — детерминированная load-time операция
+  Client-ридера (Task 1), live подтверждает steady-state `a=0` (Task 2);
+  это не runtime-мутация планировщика.
+- Порт не обнуляет `a` для loop и применяет его как `interval_min_ms` при
+  первом планировании/grace; это отдельная задача (код в этом срезе не
+  меняется). Варианты фикса: (1) воспроизвести Client-обнуление
+  (`a=0` при `c&0x80`) в парсере/apply; либо (2) для loop игнорировать
+  `interval_min` при начальном `schedule`/grace. Предпочтителен (1) — зеркалит
+  оригинал и сохраняет сырой SENV у `LvlEnvSound` только как данные.
+- `b` для loop и `a,b` для one-shot (`c&0x08`) уже совпадают с оригиналом.
+
+D-128 и запись отдельной задачи — Task 3.
