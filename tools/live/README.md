@@ -173,7 +173,7 @@ debugger or breakpoints.
 ```powershell
 # module + RVA (base resolved from the target module list, ASLR-safe)
 .\tools\live\gl_live_capture.exe --peek --pid <pid> `
-    --peek-module Client.dll --peek-rva 0x46d864 [--peek-count 64]
+    --peek-module GoldenLand.exe --peek-rva 0x6d864 [--peek-count 64]
 
 # absolute virtual address
 .\tools\live\gl_live_capture.exe --peek --pid <pid> --peek-va 0x120683a8 [--peek-count 64]

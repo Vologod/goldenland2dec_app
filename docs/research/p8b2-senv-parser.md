@@ -136,8 +136,9 @@ Get-FileHash $exe -Algorithm SHA256
 ## 7. Live-разрешение vtable (Task 3, read-only)
 
 PID `11864` (`GoldenLand.exe`, уровень `l1_1`), инструмент
-`tools/live/gl_live_capture.exe --peek` (attach `DebugActiveProcess`,
-`PROCESS_VM_READ`; без записи/инъекций). Цепочка:
+`tools/live/gl_live_capture.exe --peek`
+(`OpenProcess(PROCESS_VM_READ|PROCESS_QUERY_INFORMATION)` + `ReadProcessMemory`;
+без attach/записи). Цепочка:
 
 | адрес | содержимое | смысл |
 |---|---|---|
@@ -146,7 +147,7 @@ PID `11864` (`GoldenLand.exe`, уровень `l1_1`), инструмент
 | `0x03E18BE8 + 0x04` | `0x04566A80` | `*(manager+0x04)` — массив записей |
 | `0x03E18BE8 + 0x08` | `0x00000004` | `*(manager+0x08)` — count = 4 |
 | `0x12131E70 + 0x00` (slot0) | `c0 db 0b 12` = `0x120BDBC0` | **SENV-парсер** (`vtable[0]`) |
-| `0x12131E70 + 0x04` (slot1) | `0x120BE598` | деструктор/сброс |
+| `0x12131E70 + 0x04` (slot1) | `0x120BE598` | деструктор/сброс (inferred, unverified) |
 | `0x12131E70 + 0x08` (slot2) | `0x120BE798` | третий метод |
 
 Слот0 `0x120BDBC0` = `Client.dll` VA, RVA `0xBDBC0` (`ImageBase 0x12000000`).
@@ -168,21 +169,21 @@ BSS-глобалов, а не поля объекта. `0x03FE4FB8` — втор
 (u32, default `-1`) и `0x12001170` (float, default `-1.0f`); обе через
 `0x12001218` (курсор `+0xc`, буфер `+0x10`, длина `+0x8`).
 
-Заголовок `BLK_SENV` (16 B): `u32` (`0x120BDbe0`→`manager+0xc`), три float
+Заголовок `BLK_SENV` (16 B): `u32` (`0x120BDBE0`→`manager+0xc`), три float
 `-1.0f` (`manager+0x10/+0x14/+0x18`), затем `u32 count` (`0x120BDC34`),
 далее три строки music/day/night (`0x120BDC50..0x120BDE84`).
 
 Массив записей (`0x120BDE89`): `esi = count * 0x3C` (`0x120BDE91-9F`;
-64c−4c = `0x3C`), `calloc(count, 0x3C)` `0x120BDEA8`; инициализация каждой
+64c−4c = `0x3C`), выделяет `count * 0x3C` байт `0x120BDEA8`; инициализация каждой
 записи на `0x120BDEC6-0x120BDF22` (stride `+0x3C`).
 
 Чтение одной записи (`0x120BDF2C..0x120BE084`): строка пути
-(`len` `0x120BDF59` → alloc `0x120BDF88` → copy `0x120BDFB2`; `[rec+0x08]`),
+(`len` `0x120BDF5D` → alloc `0x120BDF88` → copy `0x120BDFB2`; `[rec+0x08]`),
 затем **8 float** и **4 u32** (ровно 48 B; строка — отдельно):
 
 | источник (48 B) | запись (0x3C) | инструкция | роль (P8c §2) |
 |---|---|---|---|
-| path (u32 len + bytes) | `+0x08` | `0x120BDF59/BFB2` | путь |
+| path (u32 len + bytes) | `+0x08` | `0x120BDF5D/BFB2` | путь |
 | float 0 `x` | `+0x0c` | `0x120BDFB7` | source x |
 | float 1 `y` | `+0x10` | `0x120BDFC6` | source y |
 | float 2 `z` | `+0x14` | `0x120BDFD5` | source z |
