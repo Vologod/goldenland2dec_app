@@ -319,3 +319,59 @@ Get-FileHash "$g\dare.dll" -Algorithm SHA256
 $b=[System.IO.File]::ReadAllBytes("$g\dare.dll")
 0x24240,0x24250,0x24260,0x24290,0x242a0 | ForEach-Object { ($b[$_..($_+15)] | ForEach-Object { $_.ToString('X2') }) -join ' ' }
 ```
+
+---
+
+## §DSound — live capability probe (Task 3, 2026-12-11)
+
+Read-only probe `tools/live/eax_probe.cpp` (32-bit, own DirectSound object). It
+reproduces DARE's object graph: own `IDirectSound8` → `CreateSoundBuffer`
+(secondary, `DSBCAPS_CTRL3D|DSBCAPS_STATIC`, PCM 44.1 kHz mono 16-bit, 4096 B) →
+`QueryInterface(IID_IDirectSound3DBuffer)` → `QueryInterface(IID_IKsPropertySet)`
+→ `QuerySupport` for the DARE property IDs. GUIDs are read at runtime from the
+loaded `dare.dll` base + RVA `0x24290`/`0x242a0` (same `dare.dll` SHA-256 as the
+§DARE baseline: `5060B2A6…D2D9A31`). It never attaches to `GoldenLand.exe`, never
+reads/writes its memory, does not inject, and does not bypass DRM.
+
+Build (bundled i686 toolchain; `mmreg.h` is included explicitly because
+`WIN32_LEAN_AND_MEAN` drops `WAVEFORMATEX`):
+
+```powershell
+I:\goldenland2dec\.local\toolchains\llvm-mingw-20261006-ucrt-x86_64\bin\i686-w64-mingw32-g++.exe `
+    -std=c++20 -O2 -static tools/live/eax_probe.cpp `
+    -o tools/live/eax_probe.exe -ldsound -lole32
+```
+
+Run with `dare.dll` on the DLL search path (game directory or a temp copy):
+
+```text
+QueryInterface(IDirectSound3DBuffer) hr=0x00000000
+QueryInterface(IKsPropertySet) hr=0x00000000
+guid1 id=11 hr=0x80004001 support=0x00000000 set=0 get=0
+guid1 id=2 hr=0x80004001 support=0x00000000 set=0 get=0
+guid1 id=5 hr=0x80004001 support=0x00000000 set=0 get=0
+guid1 id=6 hr=0x80004001 support=0x00000000 set=0 get=0
+guid2 id=4 hr=0x80004001 support=0x00000000 set=0 get=0
+```
+
+Observation / outcome:
+
+- Device creation, secondary 3D buffer creation, and both `QueryInterface` calls
+  succeeded (`hr=0x00000000`). The `IKsPropertySet` object therefore exists on the
+  secondary 3D buffer, exactly as DARE expects (§DARE.2).
+- Every `QuerySupport` call returned `0x80004001` (`E_NOTIMPL`) with
+  `support=0x00000000`, i.e. neither `KSPROPERTY_SUPPORT_GET` (bit 0) nor
+  `KSPROPERTY_SUPPORT_SET` (bit 1) is offered for GUID1 (`0xB/2/5/6`) or GUID2
+  (`4`).
+- Per the outcome gate (SET unsupported for all DARE IDs), this is **Outcome A**:
+  DirectSound on this system does not accept the DARE EAX property sets, so the
+  original EAX path is a no-op here. This is consistent with §DARE.5: `DARE_Init`
+  requires `(support & 0x3) == 0x3` and has no software fallback, so it would take
+  the `QuerySupport`-failure cleanup branch and never call `SetEAXParameters`.
+- Gate integrity: the probe did run (device + buffer + `IKsPropertySet` all
+  created); the result is a definitive zero-support answer, not "unavailable".
+
+Caveats: this characterizes the DirectSound implementation on the probe machine
+only; a system with an EAX-capable driver could report `set=1` and would need the
+separate B/C reverb spec. The probe remains read-only and does not confirm or deny
+runtime behaviour by attaching to the game.

@@ -164,6 +164,52 @@ Read-only snapshot of the Client audio manager for the P8 parity audit.
 - Exit codes: 0 capture written, 2 module/process error, 3 timeout/incomplete,
   5 write error.
 
+## EAX property-support probe (`eax_probe`)
+
+Read-only capability probe for the P8-B7 EAX no-op/active decision. It creates its
+**own** `IDirectSound8` and a secondary 3D buffer (`DSBCAPS_CTRL3D|DSBCAPS_STATIC`),
+asks for `IID_IDirectSound3DBuffer` and `IID_IKsPropertySet`, and calls
+`QuerySupport` for the DARE EAX property sets. It does not attach to the game, read
+game memory, write to another process, inject code, or bypass DRM. It only reads the
+two property-set GUIDs at `dare.dll` RVA `0x24290`/`0x242a0` from the module it loads.
+
+It deliberately mirrors the DARE object graph (secondary `CreateSoundBuffer` → QI
+`IDirectSound3DBuffer` → QI `IKsPropertySet`; see `docs/research/p8b7-eax.md`
+§DARE). The tool must be 32-bit so the 32-bit `dare.dll` can be loaded and the raw
+GUID bytes read at those RVAs.
+
+Build with the bundled i686 toolchain (the tool is not part of the 64-bit CMake
+build):
+
+```powershell
+I:\goldenland2dec\.local\toolchains\llvm-mingw-20261006-ucrt-x86_64\bin\i686-w64-mingw32-g++.exe `
+    -std=c++20 -O2 -static tools/live/eax_probe.cpp `
+    -o tools/live/eax_probe.exe -ldsound -lole32
+```
+
+Run it with `dare.dll` on the DLL search path (run from the game directory, or copy
+`dare.dll` into a temp directory — do not commit `dare.dll`):
+
+```powershell
+.\tools\live\eax_probe.exe
+```
+
+Output: one `QueryInterface(...) hr=` line per interface and five
+`guid<1|2> id=<id> hr=<hr> support=<mask> set=<0|1> get=<0|1>` lines for the DARE
+property IDs (GUID1: `0xB`, `2`, `5`, `6`; GUID2: `4`). `support` is the raw
+`KSPROPERTY_SUPPORT_*` mask; `set`/`get` decode
+`KSPROPERTY_SUPPORT_SET` (bit 1) and `KSPROPERTY_SUPPORT_GET` (bit 0).
+`hr=0x80004001` is `E_NOTIMPL` (the driver does not implement the property set).
+
+Interpretation (P8-B7): if `QueryInterface(IKsPropertySet)` fails, or every
+relevant `set` flag is `0`, DirectSound does not accept the DARE EAX property
+sets, so the original EAX path is a no-op on that system (outcome A). If `set=1`,
+EAX can be applied (outcomes B/C) and reverb needs a separate spec. If the probe
+cannot create a device or buffer it prints the failure and exits `2`; that is
+`unverified`, not a no-op claim.
+
+The built `tools/live/eax_probe.exe` is a local artifact and is not committed.
+
 ## What it captures
 
 - Server module base from the process module list (ASLR-safe).
