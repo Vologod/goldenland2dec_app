@@ -108,7 +108,15 @@ void Ambience::update(float listener_x, float listener_y, bool day, std::uint64_
 
 void Ambience::update(float listener_x, float listener_y, float listener_z, bool day,
                       std::uint64_t now_ms) {
-    mixer_.set_listener(listener_x, listener_y, listener_z);
+    Mixer::Listener listener;
+    listener.x = listener_x;
+    listener.y = listener_y;
+    listener.z = listener_z;
+    update(listener, day, now_ms);
+}
+
+void Ambience::update(const Mixer::Listener& listener, bool day, std::uint64_t now_ms) {
+    mixer_.set_listener(listener);
     if (!have_prev_) {
         have_prev_ = true;
         prev_ms_ = now_ms;

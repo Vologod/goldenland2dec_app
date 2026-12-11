@@ -161,6 +161,7 @@ struct Options {
     std::optional<int> dialog_answer;
     std::optional<int> camera_x;
     std::optional<int> camera_y;
+    int camera_mode = -1;
     bool walkable_overlay = false;
     std::uint64_t sim_ms = 0;
     std::optional<std::uint64_t> seed;
@@ -221,6 +222,7 @@ void print_usage() {
         "  --dialog-answer <n>  Headless: choose dialog answer <n> when it opens\n"
         "  --camera-x <px>      World X of the left viewport edge (screenshot mode)\n"
         "  --camera-y <px>      World Y of the top viewport edge (screenshot mode)\n"
+        "  --camera-mode <0|1|2>  Override the audio listener camera mode (default auto)\n"
         "  --walkable-overlay   Draw blocked tiles in red on the level\n"
         "  --sim-ms <ms>        Simulation time for screenshots (ignored interactively)\n"
         "  --seed <n>           Deterministic RNG seed (default: clock-based)\n"
@@ -487,6 +489,13 @@ ParseStatus parse_args(int argc, char** argv, Options& options) {
                 return ParseStatus::error;
             }
             options.camera_y = camera;
+        } else if (arg == "--camera-mode") {
+            if (!next_value(arg, value) || !parse_int(value, options.camera_mode) ||
+                options.camera_mode < 0 || options.camera_mode > 2) {
+                std::fprintf(stderr, "glgame: invalid --camera-mode: %.*s\n",
+                             static_cast<int>(value.size()), value.data());
+                return ParseStatus::error;
+            }
         } else if (arg == "--walkable-overlay") {
             options.walkable_overlay = true;
         } else if (arg == "--sim-ms") {
@@ -646,6 +655,35 @@ bool is_blank(std::string_view text) {
         if (c != ' ' && c != '\t' && c != '\r' && c != '\n') return false;
     }
     return true;
+}
+
+int camera_listener_mode(const gl::render::Camera& camera) {
+    (void)camera;
+    return 2;
+}
+
+gl::audio::Mixer::Listener camera_listener(float x, float y, int mode) {
+    gl::audio::Mixer::Listener listener;
+    listener.x = x;
+    listener.y = y;
+    if (mode == 2) {
+        listener.z = 30.0f;
+        listener.front_x = 0.0f;
+        listener.front_y = 0.0f;
+        listener.front_z = -1.0f;
+        listener.top_x = 0.0f;
+        listener.top_y = -1.0f;
+        listener.top_z = 0.0f;
+    } else {
+        listener.z = 1.5f;
+        listener.front_x = 0.0f;
+        listener.front_y = -1.0f;
+        listener.front_z = 0.0f;
+        listener.top_x = 0.0f;
+        listener.top_y = 0.0f;
+        listener.top_z = 1.0f;
+    }
+    return listener;
 }
 
 const char* state_name(gl::core::AppState state) {
@@ -1060,7 +1098,11 @@ class Game {
                 state_.state() == gl::core::AppState::level) {
                 const auto center = gl::render::camera_world_center_cells(
                     level_->camera(), viewport_width_, viewport_height_);
-                ambience_->update(center.x, center.y, 1.5f,
+                const int mode = options_.camera_mode >= 0
+                                     ? options_.camera_mode
+                                     : camera_listener_mode(level_->camera());
+                const auto listener = camera_listener(center.x, center.y, mode);
+                ambience_->update(listener,
                                   gl::game::day_night_factor(calendar_.now()) >= 0.5, now);
             }
 

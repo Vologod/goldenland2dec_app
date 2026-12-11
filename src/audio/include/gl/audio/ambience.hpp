@@ -26,6 +26,7 @@ class Ambience {
     void update(float listener_x, float listener_y, bool day, std::uint64_t now_ms);
     void update(float listener_x, float listener_y, float listener_z, bool day,
                 std::uint64_t now_ms);
+    void update(const Mixer::Listener& listener, bool day, std::uint64_t now_ms);
     void stop();
 
   private:

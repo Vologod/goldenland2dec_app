@@ -453,3 +453,22 @@ TEST_CASE("ambience includes listener and source z in attenuation") {
         CHECK(amplitude(out) == doctest::Approx(250.0f).epsilon(0.02));
     }
 }
+
+TEST_CASE("ambience accepts an explicit mode 2 listener") {
+    Mixer mixer;
+    mixer.set_output(22050, 2);
+    std::vector<OpenRecord> log;
+    Ambience ambience(mixer, make_loader(), make_factory(log), fixed_random(0.0f));
+    ambience.apply(
+        {make_sound("sounds/locations/mech.wav", 0, 0, 4.1f, 1.0f, 100, 0x80)});
+    Mixer::Listener listener;
+    listener.z = 30.0f;
+    listener.front_z = -1.0f;
+    listener.front_y = 0.0f;
+    listener.top_y = -1.0f;
+    listener.top_z = 0.0f;
+    ambience.update(listener, true, 1000);
+    ambience.update(listener, true, 2000);
+    auto out = run(mixer, 1);
+    CHECK(amplitude(out) == doctest::Approx(136.7f).epsilon(0.02));
+}
