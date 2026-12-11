@@ -359,7 +359,7 @@ ID: `P4a-*`, `P4b-*`, `P4b2-*` — прежние A/B/C из аудита (пе�
 | P8-10 | DARE 3D | API mapping/аргументы | `mixer.cpp:407-443`, tangent pan `:52-72` | `dare.dll` `0x10008D70`/`0x10005D70`/`0x10005C20`/`0x10005570`/`0x10007340` | verified | доп. аргументы `SamplePlay3DEx`/`StreamPlay` → P8-B6 | audit §2.10 |
 | P8-11 | DS3D | distance/pan | `mixer.cpp:410-442` | `dsound.dll` distance `0x25ec0`, pan `0x2610e`, tan-law `0x2656d`; константы сверены | partial | speaker geometry `[-90,+90]` → P8-B5; `min/d` vs общая → P8-B8 | audit §2.11 |
 | P8-12 | EAX | EAX/occlusion/doppler/cone | не моделируется | `SetEAXParameters@16` `0x120BD6B0` (gated `gv_sound_eax`); `ChannelSetEAXMix@8` `0x120BD4AF`; cone=360; нет occlusion/doppler; dsound probe 2026-12-11 (`6B6220AF…9671B5`): `QuerySupport` `E_NOTIMPL`/`support=0` для GUID1 `0xB/2/5/6`, GUID2 `4` → EAX no-op на этой системе | verified | EAX-реверб — no-op на этой системе (P8-B7 закрыт, D-126); порт без reverb | audit §2.12; research `p8b7-eax.md` |
-| P8-13 | port | реализация/тесты | `src/audio`, `tools/glgame` | 6 экв./5 partial/1 gap (§6); `gl_audio_tests`, `gl_audio_real_tests` | partial | P8-B7/B8/B9/B10/B11/B12/B14 | audit §6 |
+| P8-13 | port | реализация/тесты | `src/audio`, `tools/glgame` | 6 экв./5 partial/1 gap (§6); `gl_audio_tests`, `gl_audio_real_tests` | partial | P8-B8/B9/B10/B11/B14 (P8-B7/B12 закрыты: D-126/D-125) | audit §6 |
 | P8-14 | manual | audible gates P8a–P8d | — | `STATUS` P8a–P8d: pass пользователя нет | unverified | manual gates `open` (пользователь) | audit §7 |
 | P8-15 | Android | audio readiness | `audio_device.cpp:49-76` | SDL2 backend; open-once, нет lifecycle | partial | pause/resume/reopen/focus → P9 | audit §8 |
 
