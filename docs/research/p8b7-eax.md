@@ -168,8 +168,8 @@ Get-Content "$g\GoldenLand.ini" | Select-String -Pattern 'sound|eax'
 | `0x10024290` | `0x24290` | `A8 A6 06 03 24 B2 D2 11 99 E5 00 00 E8 D8 C7 22` | `{0306A6A8-B224-11D2-99E5-0000E8D8C722}` | GUID1 — EAX listener-параметры |
 | `0x100242A0` | `0x242A0` | `A7 A6 06 03 24 B2 D2 11 99 E5 00 00 E8 D8 C7 22` | `{0306A6A7-B224-11D2-99E5-0000E8D8C722}` | GUID2 — EAX mix канала |
 
-Пара `{0306A6A8…}` / `{0306A6A7…}` совпадает с публичными GUID Creative EAX 2.0
-(`DSPROPSETID_EAX20_ListenerProperties` / `DSPROPSETID_EAX20_BufferProperties`).
+Пара `{0306A6A8…}` / `{0306A6A7…}` совпадает с публичными GUID Creative EAX
+(`DSPROPSETID_EAX_ListenerProperties` / `DSPROPSETID_EAX_BufferProperties`).
 Имена макросов в окружении **не** подтверждены (в
 `llvm-mingw/.../include/dsound.h` EAX-заголовка нет); идентификация — по значению
 GUID, сырые байты выше.
@@ -187,22 +187,25 @@ GUID, сырые байты выше.
 
 Цепочка в `DARE_Init` (VA):
 
-- `0x10002DAB call [ecx+0xC]` = `IDirectSound::CreateSoundBuffer` → primary
-  buffer `[0x10161038]` (DWFLAGS содержит `DSBCAPS_PRIMARYBUFFER=0x1`, плюс
-  `DSBCAPS_CTRL3D=0x10`; `0x10002D8F..0x10002D9E`).
-- `0x10002E5B..0x10002E6D` — `QueryInterface(primary, IID_IDirectSound3DListener)`
-  → `[0x10161034]`.
-- второй `CreateSoundBuffer` (`0x10002F2F`) → вторичный буфер `[0x1002F08C]`
-  (`dwFlags=0x12` = `DSBCAPS_STATIC|DSBCAPS_CTRL3D`, `dwBufferBytes=0x80`;
-  `0x10002E98..0x10002F32`).
+- `0x10002DAB call [ecx+0xC]` = `IDirectSound::CreateSoundBuffer` → буфер
+  `[0x10161038]`; `dwFlags=(eax&0x10)|edi`, `edi=1`
+  (`0x10002D7A..0x10002D9E`) — наличие `DSBCAPS_PRIMARYBUFFER` из этого
+  фрагмента однозначно не доказывается (unverified).
+- `0x10002E5B..0x10002E6D` — `QueryInterface([0x10161038],
+  IID_IDirectSound3DListener)` → `[0x10161034]`.
+- второй `CreateSoundBuffer` (`0x10002F2F`) → вторичный буфер `[0x1002F08C]`;
+  `dwFlags=0x12` (`DSBCAPS_STATIC|DSBCAPS_CTRL3D`) либо `0x8012` при
+  `[0x10162654]!=0` (`0x10002EFA..0x10002F04`), `dwBufferBytes=0x80`
+  (`0x10002F1E`).
 - `0x10002F3A..0x10002F4C` — `QueryInterface([0x1002F08C], IID_IDirectSound3DBuffer)`
   → `[0x1002F090]`.
 - `0x10002F52..0x10002F64` — `QueryInterface([0x1002F090], IID_IKsPropertySet)`
   → `[0x101610E0]`.
 
 Итог: `DARE_SetEAXParameters` работает с `[0x101610E0]` — это `IKsPropertySet`
-от **вторичного 3D-буфера** `[0x1002F08C]`, а не от primary. Primary-буфер
-`[0x10161038]` используется только для `IDirectSound3DListener`. (Уточнение к
+от **вторичного 3D-буфера** `[0x1002F08C]`, а не от primary (QI-цепочка
+`[0x1002F08C]` → `IID_IDirectSound3DBuffer` → `IID_IKsPropertySet`). Буфер
+`[0x10161038]` используется для `IDirectSound3DListener`. (Уточнение к
 формулировке «primary buffer» из брифа — см. Concerns в отчёте.)
 
 `DARE_ChannelSetEAXMix` берёт объект из record-поля
@@ -218,10 +221,12 @@ Get `0xC`, Set `0x10`, QuerySupport `0x14`):
 | `Get` | `+0xC` | `0x10009B28`, `0x10009B52`, `0x10009B8A`, `0x10009BB0` (`DARE_GetEAXParameters`) |
 | `QuerySupport` | `+0x14` | `0x10002F7E` (`DARE_Init`) |
 
-### 3. `DARE_SetEAXParameters(env:int, vol:float, decay:float, damp:float)`
+### 3. `DARE_SetEAXParameters(A1:int, A2:float, A3:float, A4:float)`
 
 Позиции аргументов (VA, после `push ecx`): A1=`[esp+8]` int, A2=`[esp+0xC]`
-float, A3=`[esp+0x10]` float, A4=`[esp+0x14]` float.
+float, A3=`[esp+0x10]` float, A4=`[esp+0x14]` float. Лейблы
+`env/vol/decay/damp` из §Client — интерпретация; в DARE они не подтверждены,
+поэтому ниже нейтральные A1..A4.
 
 - null-guard `[0x101610E0]==0` (`0x10009936`): `[0x10161078]=0x16`,
   возврат **0** (`eax` уже 0).
@@ -229,12 +234,15 @@ float, A3=`[esp+0x10]` float, A4=`[esp+0x14]` float.
   (0xFFFFD8F0), cb=4)`, затем возврат **1**; остальные свойства не трогаются.
 - `A1>=0`: `Set(GUID1, propID=0xB, pData=&A1, cb=4)`.
 - `A2`: только при `0.0<=A2<=1.0` → `Set(GUID1, propID=0x2, int, cb=4)`:
-  `A2==0`→`-10000`; `A2==1`→`0`; иначе `trunc(2000*log2(A2))`
-  (`0x100099CC..0x100099DF`; helper `0x1001A6C0` = `fistp` с усечением,
-  `fldcw or ah,0xC`). Вне `[0,1]` prop 2 пропускается.
-- `A3<0` → возврат **1**. Иначе `Set(GUID1, propID=0x5, pData=&A3, cb=4)`
+  `A2==0`→`-10000`; `A2==1`→`0`; иначе `trunc(2000*log10(A2))`
+  (`0x100099CC fldlg2`; `0x100099CE fld`; `0x100099D2 fyl2x` = log10(A2);
+  `0x100099D4 fmul qword [0x10024170]=2000.0`; helper `0x1001A6C0` = `fistp`
+  с усечением, `fldcw or ah,0xC`). Напр. `A2=0.5` → `-602` (≈−6 dB).
+  Вне `[0,1]` prop 2 пропускается.
+- `A3<0` (`0x10009A0F jne 0x10009A2E`) → prop 5 **пропускается**, исполнение
+  продолжается на блок A4. Иначе `Set(GUID1, propID=0x5, pData=&A3, cb=4)`
   (сырые float-биты).
-- `A4<0` → возврат **1**. Иначе clamp к `[0.1, 2.0]`
+- `A4<0` (`0x10009A3D jne 0x10009AC3`) → возврат **1**. Иначе clamp к `[0.1, 2.0]`
   (`0x3DCCCCCD`/`0x40000000`, сравнения с double `0x10024198`=0.1 и
   `0x100241F0`=2.0) и `Set(GUID1, propID=0x6, pData=&clamped, cb=4)`;
   возврат **1**.
