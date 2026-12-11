@@ -252,10 +252,10 @@
   evidence); matrix заменена на строки P8-1…P8-15; backlog ниже.
 - **Итог статусов (15):** `verified` 11 — P8-1/2/3/4/5/6/8/9/10/11/12;
   `partial` 3 — P8-7/13/15; `unverified` 1 — P8-14 (manual gates open).
-- **Live-находки (порт не менялся):**
+- **Live-находки (порт в аудите не менялся; закрывались отдельными задачами):**
   - `camera_mode=2`, listener `z=30`, front `(0,0,-1)`, top `(0,-1,0)`;
-    порт фиксирует mode 0/1 (`z=1.5`, front `(0,-1,0)`, top `(0,0,1)`,
-    `main.cpp:1063`) → **P8-B12**.
+    порт был на mode 0/1 (`z=1.5`, front `(0,-1,0)`, top `(0,0,1)`) →
+    **P8-B12** (закрыт D-125: порт передаёт mode 2, `camera_listener_mode`=2).
   - `mech +0x2C`(a) live `0` vs SENV/prior live `25` — Client load-time
     zeroing `0x120BE05D` для `c&0x80` (не runtime-мутация), порт отклонялся
     → **P8-B14** (закрыт фиксом **P8-B16**; D-128/D-129).

@@ -76,6 +76,9 @@ git commit -m "docs: extract P8-B5 DARE speaker config"
 
 - [x] **Step 1: Write the probe**
 
+> Superseded: this pre-fix sketch is kept for history; the committed
+> `tools/live/speaker_probe.cpp` is authoritative (D-130).
+
 ```cpp
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
