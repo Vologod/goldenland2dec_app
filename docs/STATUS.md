@@ -2,6 +2,20 @@
 
 Обновлено: 2026-12-11
 
+## Current task (2026-12-11) — P8-B17: day/night crossfade (original style)
+
+- **Spec:** `docs/specs/2026-12-11-p8b17-daynight-crossfade-design.md`
+  (approved 2026-12-11). План — следующий шаг (`writing-plans`).
+- **Задача:** два day/night `AudioClip` loop (как DARE samples), continuous
+  gain `f`/`1-f`, start/stop fade 1000 ms, без порога 0.5; music остаётся
+  stream; `Soundscape` получает `ClipProvider`; glgame передаёт raw factor.
+  Закрывает P8-B17 и P8-B3.
+- **Критерии:** unit crossfade/endpoints/restart/volume/stop; music без
+  регрессий; full ctest; D-132; STATUS/PROJECT/matrix; manual gate.
+- **Команды проверки:** `cmake --build build`;
+  `build\bin\gl_audio_tests.exe`; `ctest --test-dir build --output-on-failure`
+  с `GL_GAME_DIR`.
+
 ## P8-B3 — day/night ambience policy (completed 2026-12-11; Outcome B — B3 open, P8-B17 created)
 
 - **Spec/plan/research:** `docs/specs/2026-12-11-p8b3-daynight-policy-design.md`,
