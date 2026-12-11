@@ -2,21 +2,52 @@
 
 Обновлено: 2026-12-11
 
-## Current task (2026-12-11) — P8-B12: dynamic camera mode / listener
+## P8-B12 — Camera mode 2 / generic listener (automated green 2026-12-11; manual audible gate open)
 
-- **Spec:** `docs/specs/2026-12-11-p8b12-camera-mode-design.md` (approved
-  2026-12-11). План — следующий шаг (`writing-plans`).
-- **Задача:** найти писателя/триггер `manager+0x34` (Client/host/live),
-  поддержать mode 2 (`z=30`, front `(0,0,−1)`, top `(0,−1,0)`) через
-  generic `Mixer::Listener`; mode 0/1 overloads сохранить; default — mode2,
-  если динамики нет; CLI `--camera-mode`.
-- **Research:** Client/GoldenLand static + live watchpoint `+0x34/+0x40`
-  (read-only); иначе `unverified` + fallback mode2.
-- **Критерии:** research evidence; mode0/1+mode2 unit; real `l1_1`;
-  full `ctest` 0 failed; `--camera-mode`; D-125; manual audible gate.
-- **Команды проверки:** `cmake --build build`;
-  `build\bin\gl_audio_tests.exe`; `build\bin\glgame.exe --help`;
-  `ctest --test-dir build --output-on-failure` с `GL_GAME_DIR`.
+- **Задача:** привести listener 3D-аудио к оригиналу: mode 2 (`z=30`,
+  front `(0,0,−1)`, top `(0,−1,0)`) вместо захардкоженного mode 0/1
+  (`z=1.5`); generic basis и `--camera-mode` для тестов.
+- **Spec/plan/research:** `docs/specs/2026-12-11-p8b12-camera-mode-design.md`,
+  `docs/plans/2026-12-11-p8b12-camera-mode.md`,
+  `docs/research/p8b12-camera-mode.md`; **D-125**.
+- **Research (Task 1):** `Client.dll` SHA `FBF213B4…AB5C16` (ImageBase
+  `0x12000000`), `GoldenLand.exe` SHA `7854019E…2109FF`, static
+  Ghidra/`llvm-objdump` + read-only live `--audio-scan`. `+0x34` (mode) и
+  `+0x40` (mode-2 height) пишутся **только в конструкторе** `FUN_120be6c4`
+  (RVA `0xbe6c4`): `+0x34=2`, `+0x40=30.0f`; в `Client.dll`/`GoldenLand.exe`
+  других писателей нет (host держит указатель `[0x46d864]` и вызывает
+  только vtable[0]/vtable[1]). Listener-update `FUN_120bcd1c` (RVA `0xbcd1c`)
+  только читает mode/height. Live `l1_1`: три позиции камеры
+  (`69,69`; `68,55`; `67,92`) — mode 2, `z=30`, front `(0,0,−1)`,
+  top `(0,−1,0)`. **Mode 2 — доказанный default; динамика unverified.**
+  Reconciliation §2: mode 0/1 = `z=1.5`, front `(0,−1,0)`, top `(0,0,1)`
+  (`+0x50`/`+0x5C`), mode 2 = `z=[+0x40]`, front `(0,0,−1)`,
+  top `(0,−1,0)`.
+- **Реализовано (Tasks 2–3):**
+  - `audio`: `Mixer::Listener` (position + front/top) и
+    `set_listener(const Listener&)`; right basis `top×front`
+    (нормализация, fallback `(1,0,0)`); `x_ms`/`z_ms` в этом базисе;
+    старые `set_listener(x,y[,z])` overloads сохранены.
+  - `audio`: `Ambience::update(const Mixer::Listener&, bool, now_ms)`
+    (+ обёртки для прежних 4/5-арг вызовов).
+  - `tools/glgame`: `camera_listener_mode` (mode 2), `camera_listener`
+    (mode2 basis; иначе mode0/1), `Options::camera_mode`, help и
+    `--camera-mode <0|1|2>` override; per-frame update передаёт listener.
+- **Проверка (2026-12-11):**
+  - Полный `ctest` с `GL_GAME_DIR` → **23/23 passed, 0 failed**,
+    `100% tests passed out of 23`,
+    `Total Test time (real) = 2332.70 sec`.
+  - В наборе `gl_audio_tests` (Passed 0.08 s): mode-2 listener/basis и
+    явный mode-2 ambience listener зелёные; прежние mode 0/1
+    positional-тесты не менялись.
+  - `build\bin\glgame.exe --help` перечисляет `--camera-mode <0|1|2>`.
+- **Статус:** automated green (full `ctest` 23/23). **Manual audible gate
+  open (пользователь):** реальный listener mode 2 на `l1_1` (z=30,
+  top-down pan) — агент manual pass не подтверждает.
+- **Residual (deferred minors):** динамический переключатель mode
+  не найден/не доказан (constant mode 2); mode 0/1 branch оставлен для
+  совместимости/тестов, но в продакшене не выбирается; `+0x2C`
+  runtime-мутация — P8-B14; EAX — P8-B7.
 
 ## Session checkpoint (2026-12-10, end)
 
@@ -70,9 +101,10 @@
 ### P8 audit backlog (prioritized; D-124)
 
 P0 (wrong core behavior) открытых пунктов нет. P1 (campaign parity):
-`P8-B7` (EAX reverb) и `P8-B12` (camera mode 2) — audible расхождения с
-оригиналом на реальном уровне; плюс закрытый `P8-B1`. Остальное — P2
-(позиционное аудио/robustness) и P3 (docs/уточнения).
+`P8-B7` (EAX reverb) — остаётся; `P8-B12` (camera mode 2) закрыт
+2026-12-11 (D-125: mode 2 — доказанный default, порт переведён на mode 2);
+плюс закрытый `P8-B1`. Остальное — P2 (позиционное аудио/robustness) и P3
+(docs/уточнения).
 
 | ID | Приоритет | Подсистема | Evidence | Acceptance | Проверка | Зависимости |
 |---|---|---|---|---|---|---|
@@ -87,7 +119,7 @@ P0 (wrong core behavior) открытых пунктов нет. P1 (campaign pa
 | P8-B9 | P2 | scheduler flags | §3 (`0x1/0x2/0x8/0x80/…`) | единая трактовка битов или документированное расхождение | objdump `0x120BC5A4`; `test_ambience` | — |
 | P8-B10 | P3 | group `+0x38` | §3; live `l1_1 d=0` | группа моделируется или доказано, что не влияет | live record `d`; `test_ambience` | — |
 | P8-B11 | P3 | speak_vol | §6.1 P8-4; `main.cpp:962` | `gv_sound_speak_vol` читается и применяется | `test_native_registry`/`test_dialogs` | — |
-| P8-B12 | P1 | camera mode 2 | §P8-LIVE (`0x120BCD1C`) | listener z/orientation по `+0x34` mode 2 | live `--audio-scan`; `test_mixer` | B14/live |
+| P8-B12 | P1 (done) | camera mode 2 | §P8-LIVE (`0x120BCD1C`); research `p8b12-camera-mode.md`; D-125 | listener mode 2 (`z=30`, front `(0,0,-1)`, top `(0,-1,0)`), порт переведён на mode 2 | live `--audio-scan`; `gl_audio_tests`; full ctest 23/23 | — |
 | P8-B14 | P2 | `mech +0x2C` | §P8-LIVE; prior oracle `p8c:446` | разобрана runtime-мутация `+0x2C` для loop (`c&0x80`) | live до/после loop | live |
 | P8-B15 | P3 | tool naming | §P8-LIVE (`+0x08` heap path) | поле переименовано/задокументировано | rename tool/README + `p8c` | — |
 

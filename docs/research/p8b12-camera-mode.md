@@ -60,10 +60,10 @@ Listener update `FUN_120bcd1c` (RVA `0xbcd1c`, `decompiled.c:123234-123349`) **r
 `[this+0x34]` and `[this+0x40]` and never stores them:
 
 - `iVar9 = *(int *)(param_1 + 0x34)`; `if (-1 < iVar9)`:
-  - `iVar9 < 2` (mode 0/1): fixed defaults `+0x4C=1.5f`, front `(0,0,-1)`-family,
-    top `(0,0,1)` (`decompiled.c:123253-123267`).
-  - `iVar9 == 2`: `*(float*)(this+0x4c) = *(float*)(this+0x40)` and front A `(0,0,-1)`,
-    top B `(0,-1,0)` (`decompiled.c:123268-123282`).
+  - `iVar9 < 2` (mode 0/1): fixed defaults `+0x4C=1.5f`, front `+0x50=(0,-1,0)`,
+    top `+0x5C=(0,0,1)` (`decompiled.c:123253-123267`).
+  - `iVar9 == 2`: `*(float*)(this+0x4c) = *(float*)(this+0x40)` and front
+    `+0x50=(0,0,-1)`, top `+0x5C=(0,-1,0)` (`decompiled.c:123268-123282`).
 - Cells are copied to listener `+0x44/+0x48` and `DARE_Set3DPosition/Apply3D` is called
   (`decompiled.c:123284-123287`).
 
