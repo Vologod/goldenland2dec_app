@@ -1,13 +1,16 @@
 #include "gl/audio/soundscape.hpp"
 #include "gl/assets/log.hpp"
 #include <algorithm>
+#include <cmath>
 #include <utility>
 
 namespace gl::audio {
 
-Soundscape::Soundscape(Mixer& mixer, FileLoader loader, StreamFactory factory)
+Soundscape::Soundscape(Mixer& mixer, FileLoader loader, StreamFactory factory,
+                       ClipProvider clips)
     : mixer_(mixer), loader_(std::move(loader)),
-      factory_(factory ? std::move(factory) : StreamFactory(open_stream)) {}
+      factory_(factory ? std::move(factory) : StreamFactory(open_stream)),
+      clips_(std::move(clips)) {}
 
 void Soundscape::set_music_volume(float v) {
     music_vol_ = std::clamp(v, 0.0f, 1.0f);
@@ -16,20 +19,21 @@ void Soundscape::set_music_volume(float v) {
 
 void Soundscape::set_ambient_volume(float v) {
     ambient_vol_ = std::clamp(v, 0.0f, 1.0f);
-    if (ambient_handle_ != 0) mixer_.set_gain(ambient_handle_, ambient_vol_, 0);
+    update();
 }
 
 void Soundscape::set_fade_ms(std::uint32_t ms) { fade_ms_ = ms; }
 
-void Soundscape::apply(const gl::assets::LvlEnvironment& env, bool day) {
+void Soundscape::apply(const gl::assets::LvlEnvironment& env, float factor) {
     stop();
     music_name_ = env.music;
     day_name_ = env.day_ambient;
     night_name_ = env.night_ambient;
-    day_ = day;
-    has_env_ = true;
+    day_night_ = std::clamp(factor, 0.0f, 1.0f);
+    day_clip_ = clips_ && !day_name_.empty() ? clips_(day_name_) : nullptr;
+    night_clip_ = clips_ && !night_name_.empty() ? clips_(night_name_) : nullptr;
     start_music();
-    start_ambient(day ? day_name_ : night_name_);
+    update();
 }
 
 std::shared_ptr<StreamSource> Soundscape::open_resolved(const ResolvedAudio& resolved, bool loop) {
@@ -61,44 +65,93 @@ void Soundscape::start_music() {
     music_playing_ = music_handle_ != 0;
 }
 
-void Soundscape::start_ambient(const std::string& name) {
-    if (name.empty()) return;
-    auto resolved = resolve_audio_path(loader_, name);
-    if (!resolved) return;
-    auto stream = open_resolved(*resolved, true);
-    if (!stream) return;
-    ambient_handle_ = mixer_.play_stream(std::move(stream), 0.0f);
-    if (ambient_handle_ != 0) mixer_.set_gain(ambient_handle_, ambient_vol_, fade_ms_);
+void Soundscape::update_ambient(
+    Mixer::VoiceHandle& handle,
+    const std::shared_ptr<const gl::assets::AudioClip>& clip,
+    float target, float& last_gain, bool& pending, bool& fading) {
+    target = std::clamp(target, 0.0f, 1.0f);
+    if (!clip) {
+        if (handle != 0) {
+            mixer_.stop(handle);
+            handle = 0;
+        }
+        last_gain = -1.0f;
+        pending = false;
+        fading = false;
+        return;
+    }
+    const bool active = handle != 0 && mixer_.is_active(handle);
+    if (active) pending = false;
+    if (target <= 0.0f) {
+        if (active && !fading) {
+            mixer_.set_gain(handle, 0.0f, 1000);
+            fading = true;
+            last_gain = 0.0f;
+        } else if (!active && handle != 0) {
+            if (pending) mixer_.stop(handle);
+            handle = 0;
+            pending = false;
+            fading = false;
+            last_gain = -1.0f;
+        }
+        return;
+    }
+    if (handle != 0 && !active) {
+        if (pending) return;
+        handle = 0;
+        last_gain = -1.0f;
+    }
+    if (handle == 0) {
+        handle = mixer_.play(clip, 0.0f, true);
+        if (handle == 0) return;
+        pending = true;
+        fading = false;
+        mixer_.set_gain(handle, target, 1000);
+        last_gain = target;
+        return;
+    }
+    if (fading || std::fabs(target - last_gain) > 1e-4f) {
+        mixer_.set_gain(handle, target, 0);
+        last_gain = target;
+        fading = false;
+    }
 }
 
-void Soundscape::set_day_night(bool day) {
-    if (!has_env_ || day == day_) return;
-    const std::string& name = day ? day_name_ : night_name_;
-    if (name.empty()) return;
-    auto resolved = resolve_audio_path(loader_, name);
-    if (!resolved) return;
-    auto stream = open_resolved(*resolved, true);
-    if (!stream) return;
-    day_ = day;
-    if (ambient_handle_ != 0) mixer_.set_gain(ambient_handle_, 0.0f, fade_ms_);
-    ambient_handle_ = mixer_.play_stream(std::move(stream), 0.0f);
-    if (ambient_handle_ != 0) mixer_.set_gain(ambient_handle_, ambient_vol_, fade_ms_);
-}
+void Soundscape::set_day_night(float factor) { day_night_ = std::clamp(factor, 0.0f, 1.0f); }
 
-void Soundscape::update() { mixer_.collect(); }
+void Soundscape::set_day_night(bool day) { set_day_night(day ? 1.0f : 0.0f); }
+
+void Soundscape::update() {
+    update_ambient(day_handle_, day_clip_, ambient_vol_ * day_night_, day_last_gain_,
+                   day_pending_, day_fading_);
+    update_ambient(night_handle_, night_clip_, ambient_vol_ * (1.0f - day_night_),
+                   night_last_gain_, night_pending_, night_fading_);
+    mixer_.collect();
+}
 
 void Soundscape::stop() {
     if (music_handle_ != 0) {
         mixer_.stop(music_handle_);
         music_handle_ = 0;
     }
-    if (ambient_handle_ != 0) {
-        mixer_.stop(ambient_handle_);
-        ambient_handle_ = 0;
+    if (day_handle_ != 0) {
+        mixer_.stop(day_handle_);
+        day_handle_ = 0;
     }
+    if (night_handle_ != 0) {
+        mixer_.stop(night_handle_);
+        night_handle_ = 0;
+    }
+    day_clip_.reset();
+    night_clip_.reset();
+    day_last_gain_ = -1.0f;
+    night_last_gain_ = -1.0f;
+    day_pending_ = false;
+    night_pending_ = false;
+    day_fading_ = false;
+    night_fading_ = false;
     mixer_.collect();
     music_playing_ = false;
-    has_env_ = false;
 }
 
 bool Soundscape::music_playing() const { return music_playing_; }
