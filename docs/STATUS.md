@@ -47,7 +47,13 @@
 - **Residual (deferred minors):** динамический переключатель mode
   не найден/не доказан (constant mode 2); mode 0/1 branch оставлен для
   совместимости/тестов, но в продакшене не выбирается; `+0x2C`
-  runtime-мутация — P8-B14; EAX — P8-B7.
+  runtime-мутация — P8-B14; EAX — P8-B7. Финальное ревью: `glgame`
+  helpers `camera_listener_mode`/`camera_listener` имеют external linkage
+  и magic-константы (30/1.5); east-pan тест проверяет только
+  `R>L`; multi-word listener-атомики могут смешать поколения при будущем
+  динамическом mode; research §5 фразу «three camera positions» читать как
+  разные захваты (не одна сессия); help `--camera-mode` выравнивание;
+  уровни с `field7<30` при mode2 требуют отдельного data sweep.
 
 ## Session checkpoint (2026-12-10, end)
 
