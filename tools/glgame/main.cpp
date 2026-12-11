@@ -999,13 +999,15 @@ class Game {
         audio_device_.emplace(std::move(device.value()));
         const int music_vol = config_.get_int("gv_sound_music_vol").value_or(35);
         const int effect_vol = config_.get_int("gv_sound_effect_vol").value_or(100);
-        const int fade_ms = config_.get_int("gv_sound_fading").value_or(300);
         soundscape_ = std::make_unique<gl::audio::Soundscape>(
             *mixer_,
-            [this](std::string_view p) -> gl::Result<gl::assets::Bytes> { return vfs_.read(p); });
+            [this](std::string_view p) -> gl::Result<gl::assets::Bytes> { return vfs_.read(p); },
+            gl::audio::StreamFactory{},
+            [this](std::string_view n) {
+                return sound_bank_ ? sound_bank_->get(n) : nullptr;
+            });
         soundscape_->set_music_volume(std::clamp(music_vol, 0, 100) / 100.0f);
         soundscape_->set_ambient_volume(std::clamp(effect_vol, 0, 100) / 100.0f);
-        soundscape_->set_fade_ms(static_cast<std::uint32_t>(std::max(0, fade_ms)));
         ambience_ = std::make_unique<gl::audio::Ambience>(
             *mixer_,
             [this](std::string_view p) -> gl::Result<gl::assets::Bytes> { return vfs_.read(p); });
@@ -1016,8 +1018,8 @@ class Game {
 
     void apply_level_audio() {
         if (!soundscape_ || !level_) return;
-        const bool day = gl::game::day_night_factor(calendar_.now()) >= 0.5;
-        soundscape_->apply(level_->level().environment, day);
+        soundscape_->apply(level_->level().environment,
+                           static_cast<float>(gl::game::day_night_factor(calendar_.now())));
         if (ambience_) ambience_->apply(level_->level().environment.sounds);
     }
 
@@ -1091,7 +1093,8 @@ class Game {
             if (has_calendar_)
                 person_runtime_.age_effects(calendar_.now());
             if (soundscape_) {
-                soundscape_->set_day_night(gl::game::day_night_factor(calendar_.now()) >= 0.5);
+                soundscape_->set_day_night(
+                    static_cast<float>(gl::game::day_night_factor(calendar_.now())));
                 soundscape_->update();
             }
             if (ambience_ && level_ &&
