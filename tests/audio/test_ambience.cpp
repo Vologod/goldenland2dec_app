@@ -304,6 +304,8 @@ TEST_CASE("ambience gate delays a night-only emitter until night") {
     CHECK(log.empty());
     ambience.update(0.0f, 0.0f, true, 2001);
     CHECK(log.empty());
+    ambience.update(0.0f, 0.0f, true, 3000);
+    CHECK(log.empty());
     ambience.update(0.0f, 0.0f, false, 3000);
     CHECK(log.empty());
     ambience.update(0.0f, 0.0f, false, 3001);
@@ -339,7 +341,7 @@ TEST_CASE("ambience retries a failed stream open after the interval") {
     };
     Ambience ambience(mixer, make_loader(), factory, fixed_random(0.0f));
     ambience.apply(
-        {make_sound("sounds/locations/mech.wav", 0, 0, 5, 1.0f, 100, 0x80)});
+        {make_sound("sounds/locations/bulk.wav", 0, 0, 5, 1.0f, 100, 0x8, 10, 10)});
 
     ambience.update(0.0f, 0.0f, true, 1000);
     ambience.update(0.0f, 0.0f, true, 2000);
@@ -471,4 +473,19 @@ TEST_CASE("ambience accepts an explicit mode 2 listener") {
     ambience.update(listener, true, 2000);
     auto out = run(mixer, 1);
     CHECK(amplitude(out) == doctest::Approx(136.7f).epsilon(0.02));
+}
+
+TEST_CASE("ambience starts a loop without interval delay") {
+    Mixer mixer;
+    mixer.set_output(22050, 2);
+    std::vector<OpenRecord> log;
+    Ambience ambience(mixer, make_loader(), make_factory(log), fixed_random(0.0f));
+    ambience.apply(
+        {make_sound("sounds/locations/mech.wav", 0, 0, 5, 1.0f, 100, 0x80, 25, 40)});
+
+    ambience.update(0.0f, 0.0f, true, 1000);
+    CHECK(log.empty());
+    ambience.update(0.0f, 0.0f, true, 1001);
+    REQUIRE(log.size() == 1);
+    CHECK(log[0].loop);
 }

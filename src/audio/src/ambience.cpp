@@ -64,9 +64,14 @@ void Ambience::apply(const std::vector<gl::assets::LvlEnvSound>& sounds) {
         emitter.gain = (sound.vol_b > 0.0f) ? std::clamp(sound.vol_b, 0.0f, 1.0f) : 1.0f;
         emitter.flags = sound.c;
         emitter.loop = (sound.c & 0x80u) != 0;
-        emitter.interval_min_ms = deciseconds_to_ms(sound.a);
-        if ((sound.c & 0x8u) != 0 && sound.a < sound.b)
-            emitter.interval_span_ms = deciseconds_to_ms(sound.b - sound.a);
+        if (emitter.loop) {
+            emitter.interval_min_ms = 0;
+            emitter.interval_span_ms = 0;
+        } else {
+            emitter.interval_min_ms = deciseconds_to_ms(sound.a);
+            if ((sound.c & 0x8u) != 0 && sound.a < sound.b)
+                emitter.interval_span_ms = deciseconds_to_ms(sound.b - sound.a);
+        }
         emitters_.push_back(std::move(emitter));
     }
 }
