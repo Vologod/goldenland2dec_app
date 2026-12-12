@@ -523,7 +523,7 @@ Doppler/Velocity`) ⇒ **not used** (статически).
   `0x484CA8`** (в p8b стояло «VA `0x84CA8`»). Парсер за virtual-call на
   BSS-объект — статически не доказан.
 - `MusicHandleEvents@0` импортирован, но прямого вызова нет — возможен вызов
-  через `vtable`/не-`E8` или мёртвый импорт (не подтверждено).
+  через `vtable`/не-`E8` или мёртвый импорт (не подтверждено). — superseded 2026-12-12: called via WndProc 0x8001 (B4, p8-p3-residuals.md §B4)
 - Backlog (P8): **P8-B1** (`P1`, **закрыто Task 6**) live `BLK_SENV→0x3c` —
   подтверждено (§P8-LIVE, кроме `mech a`, P8-B14); **P8-B2** (`P2`, **закрыто
   2026-12-11**, D-133): `[0x46D864]`→`0x03E18BE8`→vtable `0x12131E70`→slot0
