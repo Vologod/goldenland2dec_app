@@ -2,6 +2,50 @@
 
 Обновлено: 2026-12-12
 
+## P8 P3 residuals (completed 2026-12-12)
+
+Закрытие остатка P8 P3 (B4/B6/B8/B10/B11/B15). Спека
+`docs/specs/2026-12-12-p8-p3-residuals-design.md`, plan
+`docs/plans/2026-12-12-p8-p3-residuals.md`, research
+`docs/research/p8-p3-residuals.md`; решения D-134 (B8), D-135 (B11),
+D-136 (пакет).
+
+- **B4 (music import) — Outcome B, closed:** `DARE_MusicHandleEvents`
+  вызывается из Client WndProc `0x120C99D8` по оконному сообщению `0x8001`
+  (`0x120C13F4` → thunk `0x120D250C` → IAT `0x120F501C`); отправитель
+  `0x8001` unverified. Не мёртвый импорт.
+- **B6 (DARE extras) — named, closed:** `SamplePlay3DEx(handle, vec3*,
+  vec3*, vec3*, start_offset, frequency, volume, loop)` (используются
+  аргументы 2–6; точные роли a2/a3/a4 DS3D unverified); `StreamPlay(handle,
+  flush, flags, volume)` (arg4 = volume).
+- **B8 (rolloff) — closed:** `Mixer::Listener::rolloff` default `1.0f`,
+  DS3D-формула `min/(min+rolloff*(d-min))`; `d<=min`/`rolloff<=0` → `1`;
+  гейт `d<=outer` без изменений. Тест rolloff=2 зелёный.
+- **B10 (group `+0x38`) — Outcome B, partial:** sweep кампании `2/175`
+  (`l12_1.lvl`, `l1_2.lvl`, `group=1`); группы используются, `Ambience` их
+  не моделирует (корректно для 173, неполно для двух). Планировщик не
+  реализован; follow-up **P8-B10b** в Open Questions.
+- **B11 (speak_vol) — Outcome A, closed:** `gv_sound_speak_vol` читается
+  (default 100, clamp) и применяется как gain диалогового клипа; master
+  громкость остаётся глобальной.
+- **B15 (tool naming) — done:** поле захвата `timer_other` переименовано в
+  `path_ptr`.
+- **Тесты:** focused — `gl_audio_tests` (rolloff/DS3D) `83 | 83 passed`,
+  assertions `351/351`; `gl_script_tests` (`*registry*,*dialog*`)
+  `32 | 32 passed`, assertions `428/428`; `gl_assets_real_tests`
+  (`audio real: campaign levels ambient groups sweep`) `1 | 1 passed`,
+  assertions `354/354`, `levels=175 with_groups=2`. Полный `ctest` с
+  `GL_GAME_DIR` — **23/23 passed, 0 failed**,
+  `Total Test time (real) = 1976.67 sec`.
+- **Residual/minors:** B4 отправитель `0x8001` и точные роли a2/a3/a4 DS3D
+  unverified; B10 планировщик групп (`P8-B10b`: один участник за проход +
+  отсечка `60000` ms) не реализован; sweep B10 останавливается на первом
+  `d != 0` (пути записей не перечислены); `--play-sound` debug CLI тоже
+  масштабируется `speak_vol` (no automated assertion); parity-matrix P8-4
+  line ref исправлен на `1002-1003`.
+- **Manual gates open (пользователь):** B8 (общая rolloff-формула,
+  rolloff≠1) и B11 (громкость диалога) — агент pass не подтверждает.
+
 ## P8-B10 — ambient group `+0x38` campaign sweep (completed 2026-12-12; Outcome B — P8-B10b open)
 
 - **Задача:** пройти все `levels/lvl/*.lvl` через `GameVfs`+`parse_lvl` и
@@ -468,19 +512,19 @@ vtable `0x12131E70`→slot0 `Client.dll 0x120BDBC0`, `48B→0x3C` совпал �
 | P8-B1 | P1 (done) | SENV→0x3c | live `l1_1` 1:1 (§P8-LIVE) | live-маппинг подтверждён | `--audio-scan` | — |
 | P8-B2 | P2 (done) | SENV parser | §2.5; research `p8b2-senv-parser.md` §7–§9; live vtable `0x03E18BE8`/`0x12131E70`; D-133 | закрыт: slot0 `Client.dll 0x120BDBC0`, `BLK_SENV` `48B→0x3C` (8 float+4 u32) совпал с портом (`field6/field7/vol_b`) | live `--peek`; objdump `Client.dll`; D-133 | — |
 | P8-B3 | P2 (done) | ambience | research `p8b3-daynight-policy.md`; §2.7/§4; D-131/D-132 | closed: original policy подтверждена (static: continuous `f`/`1-f`, 1000 ms, DARE samples, Client-owned); порт-паритет достигнут фиксом **P8-B17** (два sample-loop, 1000 ms, music stream) | `test_soundscape`; full `ctest` 23/23 | — |
-| P8-B4 | P3 | music | §2.7 (import без `E8`) | подтверждено вызывается или мёртвый импорт | objdump xref `0x120D250E` | — |
+| P8-B4 | P3 (done) | music | §2.7; research `p8-p3-residuals.md` §B4; WndProc `0x120C99D8` msg `0x8001` → `0x120C13F4` → thunk `0x120D250C` → IAT `0x120F501C` | закрыт (Outcome B): `DARE_MusicHandleEvents` вызывается (не мёртвый импорт); отправитель `0x8001` unverified | objdump xref `0x120D250C`; D-136 | — |
 | P8-B5 | P2 (done) | DS3D geometry | §2.11 (`[-90,+90]` assumption); research `p8b5-ds3d-geometry.md` (DARE enum 8 = STEREO\|WIDE; probe 3×); D-130 | закрыт: DARE `Get`/`Set` форвардят в `IDirectSound8`; проба stereo/wide → `[-90,+90]` подтверждено; P8-11 → `verified` | `speaker_probe` (2026-12-11) | — |
-| P8-B6 | P3 | DARE extras | §2.10 | доп. аргументы `SamplePlay3DEx`/`StreamPlay` названы | objdump `dare.dll` `0x10005570`/`0x10007340` | — |
+| P8-B6 | P3 (done) | DARE extras | §2.10; research `p8-p3-residuals.md` §B6 | закрыт: `SamplePlay3DEx(handle,vec3*,vec3*,vec3*,start_offset,frequency,volume,loop)` (используются arg2–6; точные DS3D-роли a2/a3/a4 unverified), `StreamPlay(handle,flush,flags,volume)` (arg4=volume) | objdump `dare.dll` `0x10005570`/`0x10007340`; D-136 | — |
 | P8-B7 | P1 (done) | EAX reverb | §2.12; `gv_sound_eax=1` default; research `p8b7-eax.md` (probe `E_NOTIMPL`/`support=0`); D-126 | закрыт как no-op: dsound не поддерживает property sets, software-фолбэка нет; порт без reverb | `eax_probe` (2026-12-11); manual audible gate open (пользователь) | — |
-| P8-B8 | P3 | distance | §2.11/§2.12; `mixer.cpp` `min/d` | общая rolloff-формула или подтверждение rolloff=1 | `test_mixer` rolloff≠1 | — |
+| P8-B8 | P3 (done) | distance | §2.11/§2.12; `dsound.dll` `FUN_510a5ec0`; D-134 | закрыт: `Mixer::Listener::rolloff` default `1.0f`, формула `min/(min+rolloff*(d-min))`, `d<=min`/`rolloff<=0`→`1`, гейт `d<=outer`; в игре rolloff=1, порт идентичен | `test_mixer` rolloff=2; `gl_audio_tests` 83/83 | — |
 | P8-B9 | P2 (done) | scheduler flags | §3; research `p8b9-scheduler-flags.md`; live `l1_1` `mech c=0x80`/`bulk c=0x08`; D-127 | закрыт: `+0x34` = SENV-запись (`0x1` night,`0x2` day,`0x4` random-pos,`0x8` random-int,`0x40` 2D,`0x80` loop,`0x100` VAM); P8-8 → verified, порт совпал | objdump `0x120BC5A4`; `test_ambience` | — |
-| P8-B10 | P3 | group `+0x38` | §3; live `l1_1 d=0` | группа моделируется или доказано, что не влияет | live record `d`; `test_ambience` | — |
-| P8-B11 | P3 | speak_vol | §6.1 P8-4; `main.cpp:962` | `gv_sound_speak_vol` читается и применяется | `test_native_registry`/`test_dialogs` | — |
+| P8-B10 | P3 (partial) | group `+0x38` | §3; research `p8-p3-residuals.md` §B10; campaign sweep `levels=175 with_groups=2` (`l12_1.lvl`, `l1_2.lvl`, `group=1`) | Outcome B: группы используются в кампании (2/175), `Ambience` их не моделирует (корректно для 173); планировщик — follow-up **P8-B10b** | `gl_assets_real_tests` campaign sweep (1/1, 354/354); `test_ambience` | — |
+| P8-B11 | P3 (done) | speak_vol | §6.1 P8-4; `main.cpp:1002-1003`; `gv_sound_speak_vol` `0x12106B04`; D-135 | закрыт (Outcome A): читается (default 100, clamp) и применяется как gain диалогового клипа | `test_native_registry`/`test_dialogs`; `gl_script_tests` registry/dialog 32/32 | — |
 | P8-B12 | P1 (done) | camera mode 2 | §P8-LIVE (`0x120BCD1C`); research `p8b12-camera-mode.md` (constant mode 2, dynamic unverified); D-125 | listener mode 2 (`z=30`, front `(0,0,-1)`, top `(0,-1,0)`), порт переведён на mode 2 | live `--audio-scan`; `gl_audio_tests`; full ctest 23/23 | — |
 | P8-B14 | P2 (done) | `mech +0x2C` | §P8-LIVE; research `p8b14-mech-interval.md` (`0x120BE03A`/`0x120BE05D`, live `a=0`); D-128 | закрыт фиксом P8-B16: `Ambience::apply` обнуляет loop `interval_min/span` (raw `a` в парсере сохранён) | live `--audio-scan`; `test_ambience`; real `BLK_SENV`; full ctest 23/23 | — |
 | P8-B16 | P2 (done) | loop interval `a` | research `p8b14-mech-interval.md` §3/§9; Client `0x120BE05D`; live mech `a=0`; D-128/D-129 | закрыт: для `c&0x80` `interval_min_ms=0`/`interval_span_ms=0` (зеркалит оригинал); mech loop стартует без `a*100` задержки; bulk без изменений | `test_ambience` loop-start/grace; real `BLK_SENV` `a=25`; full `ctest` 23/23 | — |
 | P8-B17 | P2 (done) | day/night crossfade | research `p8b3-daynight-policy.md`; D-131/D-132: continuous `f`/`1-f`, 1000 ms, DARE samples, two loops; порт был snap `>=0.5`/fade 300/streams/single voice | closed: `Soundscape` принимает непрерывный `f`, держит day+night sample-loops одновременно, gain `ambient_vol*f`/`ambient_vol*(1-f)` каждый тик, endpoint-рампы 1000 ms, без `0.5`; glgame raw factor + `ClipProvider` | `test_soundscape` continuous-factor/two-loop; full `ctest` 23/23 (1933.02 s); manual audible gate P8b open (пользователь) | — |
-| P8-B15 | P3 | tool naming | §P8-LIVE (`+0x08` heap path) | поле переименовано/задокументировано | rename tool/README + `p8c` | — |
+| P8-B15 | P3 (done) | tool naming | §P8-LIVE (`+0x08` heap path) | закрыт: поле захвата `timer_other` переименовано в `path_ptr` (tool + research) | rename (commit `f01ea5d`); D-136 | — |
 
 ## P8d — DS3D distance attenuation + stereo pan (automated green 2026-12-10; manual audible gate open)
 

@@ -528,14 +528,18 @@ Doppler/Velocity`) ⇒ **not used** (статически).
   `Client.dll 0x120BDBC0`, `48B→0x3C` совпал с портом; **P8-B3** (`P2`, **closed
   2026-12-11**, D-132: original policy verified static 2026-12-11/D-131, port
   parity via **P8-B17**); **P8-B4**
-  (`P3`) уточнить, вызывается ли `DARE_MusicHandleEvents` в оригинале.
+  (`P3`) уточнить, вызывается ли `DARE_MusicHandleEvents` в оригинале —
+  **closed 2026-12-12** (см. `p8-p3-residuals.md` §B4): вызывается (WndProc
+  msg `0x8001`; отправитель unverified).
 - Backlog (Task 3): **P8-B5** (`P2`, **closed 2026-12-11**, D-130) —
   геометрия спикеров DS3D `[-90,+90]` подтверждена DARE 32-bit probe
   (stereo/wide); P8-11 → `verified`; **P8-B6** (`P3`) доименовать доп. аргументы `SamplePlay3DEx`/`StreamPlay`
-  (a3 и extras); **P8-B7** (`P1`, campaign parity) — EAX-реверб: оригинал зовёт
+  (a3 и extras) — **closed 2026-12-12** (см. `p8-p3-residuals.md` §B6);
+  **P8-B7** (`P1`, campaign parity) — EAX-реверб: оригинал зовёт
   `SetEAXParameters` при `gv_sound_eax=1`, порт его **не** моделирует;
   **P8-B8** (`P3`) — порт distance использует `min/d` (rolloff=1) вместо
-  общей `min/(min+rolloff(d−min))`; при rolloff≠1 разойдётся.
+  общей `min/(min+rolloff(d−min))`; при rolloff≠1 разойдётся — **closed
+  2026-12-12** (D-134: rolloff default 1, общая формула реализована).
 - DARE `Set3DFactors`: `doppf` ошибочно уходит в `SetDistanceFactor`
   (`+0x2c`), а не в `SetDopplerFactor` (`+0x30`). В игре маскируется
   (значения = дефолтам 1).
@@ -546,9 +550,12 @@ Doppler/Velocity`) ⇒ **not used** (статически).
   `0x80`=3D-затухание (последнее — `DARE SampleInfo+0xC & 0x8`, другое
   пространство). Live `mech c=0x80`, `bulk c=0x08`, порт совпал; P8-8 →
   `verified`. **P8-B10** (`P3`) — группа `+0x38`
-  не моделируется (`p8c-followup` §2: в `l1_1` `d=0`, поэтому не влияет).
+  не моделируется (`p8c-followup` §2: в `l1_1` `d=0`, поэтому не влияет) —
+  **partial, follow-up P8-B10b** (sweep 2026-12-12: группы на 2/175,
+  `l12_1`/`l1_2`; см. `p8-p3-residuals.md` §B10).
   **P8-B11** (`P3`) — `gv_sound_speak_vol` (default 100) не читается и не
-  применяется к диалоговой озвучке; порт играет `D_PlaySound` с gain=1.
+  применяется к диалоговой озвучке; порт играет `D_PlaySound` с gain=1 —
+  **closed 2026-12-12** (D-135: читается/применяется, Outcome A).
   **P8-B12** (`P1`, **закрыт 2026-12-11**, D-125) — camera mode 2 (`+0x4C`/`[+0x40]`)
   смоделирован: оригинал на `l1_1` = mode 2 (z=30, front `(0,0,-1)`,
   top `(0,-1,0)`); порт передаёт mode 2 через generic `Mixer::Listener`
@@ -561,7 +568,8 @@ Doppler/Velocity`) ⇒ **not used** (статически).
   raw `a` в парсере сохранён, bulk без изменений. **P8-B15**
   (`P3`) — `+0x08` подписан `timer_other` (поле инструмента) и «timer/other»
   в `p8c` live-oracle таблице, но это heap-указатель пути; переименовать/
-  задокументировать в обоих местах, чтобы не трактовали как время.
+  задокументировать в обоих местах, чтобы не трактовали как время —
+  **closed 2026-12-12**: переименовано в `path_ptr`.
   **P8-B17** (`P2`, **closed 2026-12-11**, D-132) — day/night ambience порт:
   непрерывный `f`/`1-f` crossfade с двумя loops (sample), 1000 ms endpoint
   рампы вместо snap `>=0.5`/fade 300/streams/single voice; glgame передаёт
