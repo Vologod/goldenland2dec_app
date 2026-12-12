@@ -1,6 +1,26 @@
 # STATUS
 
-Обновлено: 2026-12-11
+Обновлено: 2026-12-12
+
+## P8-B10 — ambient group `+0x38` campaign sweep (completed 2026-12-12; Outcome B — P8-B10b open)
+
+- **Задача:** пройти все `levels/lvl/*.lvl` через `GameVfs`+`parse_lvl` и
+  проверить, используют ли SENV-записи группу `d` (`+0x38`). Production-код
+  не меняется; только real-тест + docs.
+- **Тест:** `tests/assets/test_audio_real.cpp` — `audio real: campaign levels
+  ambient groups sweep` (gated `GL_GAME_DIR`, skip без него).
+- **Результат (2026-12-12):** `levels=175 with_groups=2` —
+  `levels/lvl/l12_1.lvl` (`group=1`), `levels/lvl/l1_2.lvl` (`group=1`).
+  Тест зелёный: `1 | 1 passed`, assertions `354/354`; финальный `CHECK`
+  зафиксирован как регрессия `levels_with_groups == 2`.
+- **Outcome B:** группы **используются** в кампании (2/175), `Ambience` их
+  не моделирует (корректно для 173 уровней, неполно для двух). Research:
+  `docs/research/p8-p3-residuals.md` §B10; matrix P8-8 обновлён.
+- **Open Questions:**
+  - **P8-B10b** — group scheduler: воспроизвести поведение оригинала для
+    записей с `d != 0` (один участник за проход + отсечка `60000` ms);
+    определить, как группы влияют на выбор/лимит каналов. Не реализовано
+    (out of scope этой задачи).
 
 ## Session checkpoint (2026-12-11, end)
 

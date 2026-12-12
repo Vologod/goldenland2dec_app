@@ -78,3 +78,35 @@ TEST_CASE("audio real: decode_ogg rejects garbage") {
     const std::uint8_t junk[16] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16};
     CHECK_FALSE(decode_ogg(std::span<const std::uint8_t>(junk, 16)).has_value());
 }
+
+TEST_CASE("audio real: campaign levels ambient groups sweep" *
+          doctest::skip(!game_dir_available())) {
+    const char* dir = std::getenv("GL_GAME_DIR");
+    REQUIRE(dir != nullptr);
+    auto vfs = GameVfs::mount(dir);
+    REQUIRE(vfs.has_value());
+
+    std::size_t level_count = 0;
+    std::size_t levels_with_groups = 0;
+    for (const VfsEntry& entry : vfs->list()) {
+        if (entry.path.rfind("levels/lvl/", 0) != 0) continue;
+        if (entry.path.size() < 4 ||
+            entry.path.compare(entry.path.size() - 4, 4, ".lvl") != 0)
+            continue;
+        auto data = vfs->read(entry.path);
+        REQUIRE_MESSAGE(data.has_value(), entry.path);
+        auto lvl = parse_lvl(data.value());
+        REQUIRE_MESSAGE(lvl.has_value(), entry.path);
+        ++level_count;
+        for (const LvlEnvSound& sound : lvl->environment.sounds) {
+            if (sound.d != 0) {
+                MESSAGE(entry.path << " group=" << sound.d);
+                ++levels_with_groups;
+                break;
+            }
+        }
+    }
+    MESSAGE("levels=" << level_count << " with_groups=" << levels_with_groups);
+    CHECK(level_count == 175);
+    CHECK(levels_with_groups == 2);
+}

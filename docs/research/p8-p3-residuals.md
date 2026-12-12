@@ -220,3 +220,19 @@ start_offset, frequency, volume, loop)`, `StreamPlay = (handle, flush, flags,
 volume)`. Семантического пробела в порте нет (P8-10 закрыт по B6). Непроверено
 (честно): точная DS3D-роль a2/a3/a4 (три вектора подтверждены, привязка к
 позиции/скорости/ориентации — нет) и трактовка a5 как «секунды».
+
+## B10 — group `+0x38` data sweep
+
+- Тест: `tests/assets/test_audio_real.cpp` — `audio real: campaign levels
+  ambient groups sweep`; `GameVfs` + `parse_lvl` по всем `levels/lvl/*.lvl`
+  (`--success`, 2026-12-12).
+- Результат: `levels=175 with_groups=2` (данные, вывод):
+  - `levels/lvl/l12_1.lvl` — `group=1`
+  - `levels/lvl/l1_2.lvl` — `group=1`
+- Outcome: **B — группы используются в кампании** (2 из 175 уровней, `d=1`).
+  `Ambience` не моделирует `+0x38`; финальный `CHECK` зафиксирован как
+  регрессионное значение `levels_with_groups == 2` (не падающее —
+  `1 | 1 passed | 354/354`).
+- Follow-up: **P8-B10b** — group scheduler (один участник за проход +
+  отсечка 60000 ms), заведён в `docs/STATUS.md` Open Questions. Код
+  `Ambience` в этой задаче не менялся.
