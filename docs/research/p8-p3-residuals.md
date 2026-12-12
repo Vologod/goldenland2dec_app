@@ -125,3 +125,98 @@ idx 15 0x120f5058 Get3DPosition
   только корреляция, не доказанный источник сообщения.
 - Нужно ли порту поведенческое соответствие — отдельная задача; в рамках B4
   код порта не меняется.
+
+## B6 — DARE extra arguments
+
+Инструмент: `llvm-objdump -d --x86-asm-syntax=intel --no-show-raw-insn`, `llvm-strings -t x`.
+`dare.dll` SHA-256 `5060B2A671619744E09B3B1FEA9354BE023A89D8759F5083DF3BDAA20D2D9A31`
+(совпадает с §0), ImageBase `0x10000000`; `Client.dll`
+`FBF213B4B820E767A529556D0F7E4D29EE2202E7E39C3E49043F49D55DAB5C16`, ImageBase
+`0x12000000`. Экспорты `_DARE_*` — `__stdcall`: args 1..N в стеке по адресам
+`[esp+4], [esp+8], …`, `ECX` как `this` не используется.
+
+### `_DARE_SamplePlay3DEx@32` (`0x10005570`, `ret 0x20` = 8 args)
+
+Формат `0x10026758`: `DARE_SamplePlay3DEx( handle = 0x%08x, volume = %d, loop = %d )`.
+Пролог: `0x10005570 mov eax,[esp+0x20]` (a8), `0x10005574 mov ecx,[esp+0x1c]`
+(a7), `0x10005582 mov edi,[esp+0xc4]` (a1, после `sub esp,0xb0`+4 push), затем
+`push a8; push a7; push a1; push fmt` ⇒ печатаются handle=a1, volume=a7, loop=a8
+(совпадает с ожиданием брифа).
+
+**Гипотеза «args 2..6 не используются» опровергнута.** После установления
+базового `esp = E-0xc0` (баланс printf-вариантов сходится на `0x10005855
+add esp,0x18`) слоты args читаются прямо в теле (`esp+0xc4`=a1 … `esp+0xe0`=a8):
+
+- a8 `+0xe0` (loop) — `0x100059BA mov ebp,[esp+0xe0]`; `-1`→дефолт
+  `(flags>>2)&1`; `ebp&1`⇒`or [ebx+0x1002f4c4],0x4` (`0x100059DD`).
+- a7 `+0xdc` (volume) — `0x10005986 mov eax,[esp+0xdc]`; `<0`→дефолт, иначе
+  `[sample+0x1002f4bc]=a7`; конвертация `call 0x10001350` → `SetVolume`
+  (`buffer vtable+0x3c`, `0x100059B7`).
+- a6 `+0xd8` — `0x10005932 mov eax,[esp+0xd8]`; `-1`→дефолт `[esp+0x84]`, иначе
+  range-check `100..0x186A0` (иначе error `0x19`) → `SetFrequency`
+  (`buffer vtable+0x44`, `0x10005954`/`0x10005983`) ⇒ **частота (Hz)**.
+- a5 `+0xd4` — `0x10005925 imul ecx,[esp+0xd4]`, где
+  `ecx=(WAVEFORMATEX.nAvgBytesPerSec & 0xffff)` (из `GetFormat`,
+  `buffer vtable+0x14`); результат → `SetCurrentPosition`
+  (`buffer vtable+0x34`, `0x1000592F`) ⇒ **стартовое смещение**.
+
+Буферный объект `[sample+0x1002f08c]` — сырой `IDirectSoundBuffer`: слоты
+`GetFormat 0x14 / SetCurrentPosition 0x34 / SetVolume 0x3c / SetFrequency 0x44`
+совпадают побайтно, поэтому a5/a6/a7/a8 надёжны.
+
+- a2 `+0xc8`, a3 `+0xcc`, a4 `+0xd0` — каждый разыменовывается как указатель на
+  3 float `{x,y,z}` и (если не NULL; NULL→`0,0,0`) передаётся в сеттер 3D-буфера
+  образца `[sample+0x1002f090]` с `apply=1`:
+  - a2 → `vtable+0x4c` (`0x10005882`, ветка `0x10005865`);
+  - a3 → `vtable+0x38` (`0x100058B4`, ветка `0x10005897`);
+  - a4 → `vtable+0x50` (`0x100058E9`, ветка `0x100058CC`).
+  Те же 3 указателя Client передаёт в `_DARE_ChannelSet3DPosition@16`
+  (`0x10008F20`; args `[esp+0x1c/20/24]`, тоже разыменование `+0/+4/+8`), где
+  пары с getter'ами `+0x28 / +0x14 / +0x2c`. Объект 3D-буфера — **обёртка DARE**
+  (сеттер `+0x50` с 5 аргументами не существует у `IDirectSound3DBuffer`:
+  его vtable кончается на `SetVelocity 0x4c`, без `Restore`), поэтому точная
+  DS3D-роль a2/a3/a4 (позиция/скорость/ориентация) **не установлена** — только
+  «три 3-вектора».
+
+Итог a1..a8: `handle, vec3*, vec3*, vec3*, start_offset, frequency, volume, loop`.
+Args 2..6 **задействованы** (не reserved/unused). Непроверено: конкретная
+3D-свойство у a2/a3/a4 и трактовка a5 как «секунды» (выведена из
+`nAvgBytesPerSec × a5`, прямых подтверждений нет).
+
+### `_DARE_StreamPlay@16` (`0x10007340`, `ret 0x10` = 4 args)
+
+Формат `0x10026A1C`: `DARE_StreamPlay( handle = 0x%08x, flush = %d, flags = 0x%08x )`.
+Пролог: `mov ebx,[E+0xc]`(a3/flags), `mov esi,[E+4]`(a1/handle), `mov edi,[E+8]`(a2/flush);
+`push a3; a2; a1; fmt` ⇒ handle=a1, flush=a2, flags=a3. 4-й аргумент в формат не входит.
+
+a2 (flush) — `0x10007469 cmp edi,0`: если ≠0, сброс буфера `[chan+0x1002f0b8]=0`,
+`[chan+0x1002f0b4]=1`. a3 (flags) — `0x100074BA test byte [esp+0x1c4],4`
+(=arg3): бит `0x4` = loop (`MusicSetLoop(1)` `0x10007387`/`0x100073B2`).
+
+**a4 = volume.** `0x10007930 push 0` (сдвиг esp), затем `0x10007932
+mov eax,[esp+0x1cc]` = `[E+0x10]` = a4; `<0`→дефолт `0x64` (100); конвертация
+`call 0x10001350` → `SetVolume` (`buffer vtable+0x3c`, `0x10007954`). Подтверждено
+порядком push в Client (ниже).
+
+### Client call-sites / push order
+
+- `_DARE_SamplePlay3DEx@32`: thunk `0x120D249A` = `jmp [0x120F5064]` (IAT idx 18).
+  Caller — `this`-метод `0x120BF928` (rva `0xBF928`, 8 callers), ветки
+  `0x120BF9BF` и `0x120BFA42`: 8 push — `ebp`(=a8/param_9), затем слоты
+  `[esp+0x6c]…[esp+0x58]` (a7..a2 = `param_7..param_2`), затем handle(a1).
+  Декомпилятор (`client/decompiled.c:125207`): `SamplePlay3DEx(handle,
+  param_2..param_7, param_9)`; `param_2..4` также уходят в
+  `ChannelSet3DPosition(chan, param_2..4)` ⇒ 3× `{x,y,z}`-указателя.
+- `_DARE_StreamPlay@16`: thunk `0x120D24A6` = `jmp [0x120F505C]` (IAT idx 16).
+  Call-site `0x120BFABE..D0`: `push [esp+0x6c]`(vol), `push ebx`(flags=4|0),
+  `push 1`(flush), `push handle`, `call 0x120D24A6` ⇒ порядок
+  `handle, 1, flags, vol` ⇒ **a4 = volume** (vol = `param_7`, тот же, что
+  a7 SamplePlay3DEx).
+
+### Outcome
+
+Доп. аргументы **названы**: `SamplePlay3DEx = (handle, vec3*, vec3*, vec3*,
+start_offset, frequency, volume, loop)`, `StreamPlay = (handle, flush, flags,
+volume)`. Семантического пробела в порте нет (P8-10 закрыт по B6). Непроверено
+(честно): точная DS3D-роль a2/a3/a4 (три вектора подтверждены, привязка к
+позиции/скорости/ориентации — нет) и трактовка a5 как «секунды».
