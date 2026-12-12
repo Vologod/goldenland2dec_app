@@ -15,6 +15,7 @@ add_test(NAME gl_audio_tests COMMAND gl_audio_tests)
 add_executable(gl_audio_real_tests
     test_real_main.cpp
     test_audio_stream_real.cpp
+    test_ambience_real.cpp
 )
 target_include_directories(gl_audio_real_tests PRIVATE ${CMAKE_SOURCE_DIR}/third_party)
 target_link_libraries(gl_audio_real_tests PRIVATE gl_audio gl_assets)
