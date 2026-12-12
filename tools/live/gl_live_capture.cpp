@@ -132,7 +132,7 @@ struct ScanResult {
 struct AudioRecord {
     uint32_t id = 0;
     uint32_t timer = 0;
-    uint32_t timer_other = 0;
+    uint32_t path_ptr = 0;
     float x = 0, y = 0, z = 0;
     float radius = 0, vol_a = 0, vol_b = 0, min_dist = 0, max_dist = 0;
     uint32_t a = 0, b = 0, c = 0, d = 0;
@@ -1529,7 +1529,7 @@ bool read_audio_manager(const MemReader &mem, const ModuleInfo &client, AudioSna
         const uint32_t base = array + i * kAudioRecordStride;
         AudioRecord r;
         if (!mem.u32(base + 0x00, r.id) || !mem.u32(base + 0x04, r.timer) ||
-            !mem.u32(base + 0x08, r.timer_other) ||
+            !mem.u32(base + 0x08, r.path_ptr) ||
             !mem.read(base + 0x0c, &r.x, sizeof(float)) ||
             !mem.read(base + 0x10, &r.y, sizeof(float)) ||
             !mem.read(base + 0x14, &r.z, sizeof(float)) ||
@@ -1575,7 +1575,7 @@ bool write_audio_capture(const std::filesystem::path &path,
     else
         out << "# effect_volume=unavailable\n";
     for (const AudioRecord &r : snapshot.records) {
-        out << "sound=" << r.id << "|" << r.timer << "|" << r.timer_other << "|" << r.x
+        out << "sound=" << r.id << "|" << r.timer << "|" << r.path_ptr << "|" << r.x
             << "|" << r.y << "|" << r.z << "|" << r.radius << "|" << r.vol_a << "|"
             << r.vol_b << "|" << r.min_dist << "|" << r.max_dist << "|" << r.a << "|"
             << r.b << "|" << r.c << "|" << r.d << "\n";

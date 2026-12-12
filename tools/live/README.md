@@ -159,8 +159,9 @@ Read-only snapshot of the Client audio manager for the P8 parity audit.
 - Output format `gl-audio-live-1`: `manager`, `count`, `camera_mode`,
   `listener_cells`, `listener_pos`, `listener_front`, `listener_top`,
   `timer_now`, `timer_prev`, `effect_volume` (or `# effect_volume=unavailable`),
-  and one `sound=id|timer|timer_other|x|y|z|radius|vol_a|vol_b|min|max|a|b|c|d`
-  row per record. `# warning=` rows explain unreadable fields.
+  and one `sound=id|timer|path_ptr|x|y|z|radius|vol_a|vol_b|min|max|a|b|c|d`
+  row per record. `path_ptr` is the heap path buffer pointer read from record
+  `+0x08` (not a timer). `# warning=` rows explain unreadable fields.
 - Exit codes: 0 capture written, 2 module/process error, 3 timeout/incomplete,
   5 write error.
 

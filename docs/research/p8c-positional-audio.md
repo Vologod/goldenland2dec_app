@@ -429,7 +429,7 @@ build\bin\glpak.exe extract "I:\Games\Златогорье-2" --file "levels/lvl
 |---|---|---|
 | +0x00 | u32 | id (0xFFFF0000 | index+3) |
 | +0x04 | u32 | timer/next ms (not SENV) |
-| +0x08 | u32 | timer/other (not SENV) |
+| +0x08 | u32 | heap path pointer (not a timer; P8-B15) |
 | +0x0C | f32 | x |
 | +0x10 | f32 | y |
 | +0x14 | f32 | z |
