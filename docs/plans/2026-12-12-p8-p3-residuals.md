@@ -102,11 +102,15 @@ Expected: ничего (host/Server не импортируют и не вызы
 ## B4 — MusicHandleEvents
 
 - IAT: `0x120F501C` (`MusicHandleEvents@0`), thunk `0x120D250C`/`0x120D250E`.
-- Code refs (`objdump -d`): только `120d250c: jmp dword ptr [0x120f501c]`.
-- Data refs (`-s .rdata/.data/.data1`): не найдено.
-- Host/Server: нет импорта/вызова.
-- Outcome: **A — мёртвый импорт**; порт не вызывает `MusicHandleEvents` —
-  корректно; код не меняется.
+- Code refs (`objdump -d`): WndProc `0x120C99D8` на сообщении `0x8001`
+  (`:120c99ed cmp edi,0x8001`) → `0x120C9BDA call 0x120C13F4` →
+  `0x120C13F4 jmp 0x120D250C` → `jmp dword ptr [0x120F501C]`.
+- Install: `0x12026289 mov [ebp+0x4780],0x120C99D8`; host/Server — нет
+  импорта/ссылок.
+- Producer сообщения `0x8001` — unverified (только корреляция в `dare.dll`).
+- Outcome: **B — импорт вызывается через WndProc `0x8001`** (не A);
+  порт `MusicHandleEvents` не вызывает; нужен ли порту servicing `0x8001`
+  — отдельная задача; код не меняется.
 ```
 
 Заполнить SHA-256 фактически:
@@ -118,7 +122,7 @@ Get-FileHash "I:\Games\Златогорье-2\dare.dll" -Algorithm SHA256
 
 - [ ] **Step 6: Обновить matrix**
 
-В `docs/research/parity-matrix.md` строка P8-7: убрать caveat `MusicHandleEvents → P8-B4`, заменить на `MusicHandleEvents — dead import (B4, research p8-p3-residuals.md)`.
+В `docs/research/parity-matrix.md` строка P8-7: убрать caveat `MusicHandleEvents → P8-B4`, заменить на `MusicHandleEvents called via WndProc 0x8001 (B4, research p8-p3-residuals.md)`, не `dead import`.
 
 - [ ] **Step 7: Проверить кодировку и закоммитить**
 
@@ -596,7 +600,7 @@ git commit -m "refactor: rename audio capture timer_other to path_ptr (P8-B15)"
 ```markdown
 | D-134 | 2026-12-12 | P8-B8 general rolloff: `Mixer::Listener` carries `rolloff` (default `1.0f`), positional gain uses the DS3D formula `min/(min+rolloff*(d-min))`, `d<=min` or `rolloff<=0` → `1`, gate `d<=outer` unchanged. Original sends `Set3DFactors(-1,1,1)` so rolloff is `1` in-game; the port remains identical at `1` and the formula is covered by a rolloff=2 test. P8-B8 closed. | Matches the extracted `dsound.dll` distance function (`FUN_510a5ec0`, P8d research); removes the `min/d`-only deviation. |
 | D-135 | 2026-12-12 | P8-B11 speak volume: the Client dialog path loads `gv_sound_speak_vol` (`0x12106B04`) and pushes `[handle+0x8c]` as the DARE play volume; the port reads it (default 100) and passes `clamp(0..100)/100` as the dialog clip gain. Master volume stays global. P8-B11 closed (Outcome A). | Static evidence `0x120a12ed`/`0x120a1320`; parity with the original dialog loudness. |
-| D-136 | 2026-12-12 | P8 P3 residuals: B4 MusicHandleEvents is a dead import (only self-thunk; no code/data refs), B6 named the DARE extra args (`SamplePlay3DEx` uses arg1/7/8, `StreamPlay` arg4=volume), B10 campaign sweep found `0/175` levels with group `+0x38` (inert), B15 renamed the capture `timer_other` field to `path_ptr`. P8-B4/B6/B10/B15 closed; no port behavior change beyond docs/tool naming. | Evidence in `docs/research/p8-p3-residuals.md`; keeps the P8 backlog empty without speculative scheduler/DARE work. |
+| D-136 | 2026-12-12 | P8 P3 residuals: B4 MusicHandleEvents is called from the Client WndProc `0x120C99D8` on window message `0x8001` (`0x120C13F4` → thunk `0x120D250C` → IAT `0x120F501C`; sender of `0x8001` unverified), B6 named the DARE extra args (`SamplePlay3DEx` uses arg1/7/8, `StreamPlay` arg4=volume), B10 campaign sweep found `0/175` levels with group `+0x38` (inert), B15 renamed the capture `timer_other` field to `path_ptr`. P8-B4/B6/B10/B15 closed; no port behavior change beyond docs/tool naming. | Evidence in `docs/research/p8-p3-residuals.md`; keeps the P8 backlog empty without speculative scheduler/DARE work. |
 ```
 
 - [ ] **Step 2: Обновить STATUS**
