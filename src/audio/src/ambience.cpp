@@ -93,6 +93,23 @@ void Ambience::schedule(Emitter& emitter, std::uint64_t now_ms) {
     emitter.next_ms = (now_ms > maximum - interval) ? maximum : now_ms + interval;
 }
 
+bool Ambience::group_cutoff(Emitter& emitter, std::uint64_t now_ms) {
+    if (emitter.group == 0) return false;
+    std::int64_t min_gap = static_cast<std::int64_t>(now_ms);
+    for (const Emitter& other : emitters_) {
+        if (other.group != emitter.group) continue;
+        const std::int64_t gap = static_cast<std::int64_t>(now_ms) -
+                                 static_cast<std::int64_t>(other.next_ms);
+        if (gap < min_gap) min_gap = gap;
+    }
+    if (min_gap <= 60000) return false;
+    const float r = std::clamp(random_(), 0.0f, 1.0f);
+    const std::uint64_t extra = static_cast<std::uint64_t>(
+        std::llround(static_cast<double>(emitter.interval_min_ms) * static_cast<double>(r)));
+    emitter.next_ms = now_ms + extra;
+    return true;
+}
+
 void Ambience::update_mute(Emitter& emitter, bool day) {
     const bool night_only = (emitter.flags & 0x1u) != 0;
     const bool day_only = (emitter.flags & 0x2u) != 0;
@@ -188,7 +205,7 @@ void Ambience::process_group(std::uint32_t group, std::uint64_t now_ms, bool day
     }
     const float r = std::clamp(random_(), 0.0f, 1.0f);
     const std::size_t vote = static_cast<std::size_t>(
-        std::llround(static_cast<double>(count) * static_cast<double>(r)));
+        std::nearbyint(static_cast<double>(count) * static_cast<double>(r)));
     std::size_t eligible = 0;
     for (Emitter& emitter : emitters_) {
         if (emitter.group != group) continue;
@@ -199,7 +216,7 @@ void Ambience::process_group(std::uint32_t group, std::uint64_t now_ms, bool day
         }
         if (emitter.next_ms > now_ms) return;
         if (emitter.next_ms < prev_ms_) {
-            schedule(emitter, now_ms);
+            if (!group_cutoff(emitter, now_ms)) schedule(emitter, now_ms);
             return;
         }
         start_emitter(emitter, now_ms, day);
@@ -225,7 +242,12 @@ void Ambience::update(const Mixer::Listener& listener, bool day, std::uint64_t n
     if (!have_prev_) {
         have_prev_ = true;
         prev_ms_ = now_ms;
-        for (Emitter& emitter : emitters_) schedule(emitter, now_ms);
+        for (Emitter& emitter : emitters_) {
+            if (emitter.group != 0)
+                emitter.next_ms = now_ms;
+            else
+                schedule(emitter, now_ms);
+        }
         mixer_.collect();
         return;
     }

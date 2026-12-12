@@ -49,6 +49,7 @@ class Ambience {
 
     std::uint64_t interval_ms(const Emitter& emitter);
     void schedule(Emitter& emitter, std::uint64_t now_ms);
+    bool group_cutoff(Emitter& emitter, std::uint64_t now_ms);
     void update_mute(Emitter& emitter, bool day);
 
     bool service_lifecycle(Emitter& emitter, std::uint64_t now_ms, bool day);
