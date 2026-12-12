@@ -63,6 +63,7 @@ void Ambience::apply(const std::vector<gl::assets::LvlEnvSound>& sounds) {
             (sound.field6 > 0.0f && sound.field6 < sound.field7) ? sound.field6 : 0.0f;
         emitter.gain = (sound.vol_b > 0.0f) ? std::clamp(sound.vol_b, 0.0f, 1.0f) : 1.0f;
         emitter.flags = sound.c;
+        emitter.group = sound.d;
         emitter.loop = (sound.c & 0x80u) != 0;
         if (emitter.loop) {
             emitter.interval_min_ms = 0;
@@ -107,6 +108,105 @@ void Ambience::update_mute(Emitter& emitter, bool day) {
     }
 }
 
+bool Ambience::service_lifecycle(Emitter& emitter, std::uint64_t now_ms, bool day) {
+    if (emitter.handle == 0) return false;
+    if (mixer_.is_active(emitter.handle)) {
+        emitter.seen_active = true;
+        update_mute(emitter, day);
+        return true;
+    }
+    if (emitter.seen_active) {
+        emitter.handle = 0;
+        return false;
+    }
+    if (now_ms >= emitter.pending_deadline_ms) {
+        mixer_.stop(emitter.handle);
+        emitter.handle = 0;
+        schedule(emitter, now_ms);
+        return true;
+    }
+    return true;
+}
+
+void Ambience::start_emitter(Emitter& emitter, std::uint64_t now_ms, bool day) {
+    if (gate_blocks(emitter.flags, day)) {
+        emitter.next_ms = 1;
+        return;
+    }
+    if (effect_volume_ <= 0.0f) {
+        schedule(emitter, now_ms);
+        return;
+    }
+    auto stream = factory_(emitter.bytes, emitter.format, emitter.loop, mixer_.output_rate());
+    if (!stream) {
+        gl::log(gl::LogLevel::warning, "ambience: cannot open stream");
+        schedule(emitter, now_ms);
+        return;
+    }
+    emitter.handle = mixer_.play_positional_stream(
+        std::move(stream), emitter.x, emitter.y, emitter.inner, emitter.outer,
+        emitter.gain * effect_volume_, emitter.z);
+    if (emitter.handle == 0) {
+        schedule(emitter, now_ms);
+        return;
+    }
+    emitter.seen_active = false;
+    emitter.muted = false;
+    const std::uint64_t grace =
+        std::max<std::uint64_t>(emitter.interval_min_ms, kPendingGraceFloorMs);
+    const std::uint64_t maximum = std::numeric_limits<std::uint64_t>::max();
+    emitter.pending_deadline_ms = (now_ms > maximum - grace) ? maximum : now_ms + grace;
+    update_mute(emitter, day);
+}
+
+void Ambience::process_groups(std::uint64_t now_ms, bool day) {
+    std::vector<std::uint32_t> seen;
+    for (const Emitter& emitter : emitters_) {
+        if (emitter.group == 0) continue;
+        if (std::find(seen.begin(), seen.end(), emitter.group) != seen.end()) continue;
+        seen.push_back(emitter.group);
+        process_group(emitter.group, now_ms, day);
+    }
+}
+
+void Ambience::process_group(std::uint32_t group, std::uint64_t now_ms, bool day) {
+    std::size_t count = 0;
+    bool busy = false;
+    for (const Emitter& emitter : emitters_) {
+        if (emitter.group != group) continue;
+        ++count;
+        if (emitter.handle != 0 || emitter.next_ms > prev_ms_) busy = true;
+    }
+    if (count == 0) return;
+    if (busy) {
+        for (Emitter& emitter : emitters_) {
+            if (emitter.group != group) continue;
+            if (prev_ms_ < emitter.next_ms && emitter.next_ms <= now_ms)
+                start_emitter(emitter, now_ms, day);
+        }
+        return;
+    }
+    const float r = std::clamp(random_(), 0.0f, 1.0f);
+    const std::size_t vote = static_cast<std::size_t>(
+        std::llround(static_cast<double>(count) * static_cast<double>(r)));
+    std::size_t eligible = 0;
+    for (Emitter& emitter : emitters_) {
+        if (emitter.group != group) continue;
+        if (gate_blocks(emitter.flags, day)) continue;
+        if (eligible != vote) {
+            ++eligible;
+            continue;
+        }
+        if (emitter.next_ms > now_ms) return;
+        if (emitter.next_ms < prev_ms_) {
+            schedule(emitter, now_ms);
+            return;
+        }
+        start_emitter(emitter, now_ms, day);
+        return;
+    }
+}
+
 void Ambience::update(float listener_x, float listener_y, bool day, std::uint64_t now_ms) {
     update(listener_x, listener_y, 0.0f, day, now_ms);
 }
@@ -130,58 +230,20 @@ void Ambience::update(const Mixer::Listener& listener, bool day, std::uint64_t n
         return;
     }
     for (Emitter& emitter : emitters_) {
-        if (emitter.handle != 0) {
-            if (mixer_.is_active(emitter.handle)) {
-                emitter.seen_active = true;
-                update_mute(emitter, day);
-                continue;
-            }
-            if (emitter.seen_active) {
-                emitter.handle = 0;
-            } else if (now_ms >= emitter.pending_deadline_ms) {
-                mixer_.stop(emitter.handle);
-                emitter.handle = 0;
-                schedule(emitter, now_ms);
-                continue;
-            } else {
-                continue;
-            }
-        }
+        if (emitter.group == 0) continue;
+        service_lifecycle(emitter, now_ms, day);
+    }
+    for (Emitter& emitter : emitters_) {
+        if (emitter.group != 0) continue;
+        if (service_lifecycle(emitter, now_ms, day)) continue;
         if (emitter.next_ms > now_ms) continue;
         if (emitter.next_ms < prev_ms_) {
             schedule(emitter, now_ms);
             continue;
         }
-        if (gate_blocks(emitter.flags, day)) {
-            emitter.next_ms = 1;
-            continue;
-        }
-        if (effect_volume_ <= 0.0f) {
-            schedule(emitter, now_ms);
-            continue;
-        }
-        auto stream = factory_(emitter.bytes, emitter.format, emitter.loop, mixer_.output_rate());
-        if (!stream) {
-            gl::log(gl::LogLevel::warning, "ambience: cannot open stream");
-            schedule(emitter, now_ms);
-            continue;
-        }
-        emitter.handle = mixer_.play_positional_stream(
-            std::move(stream), emitter.x, emitter.y, emitter.inner, emitter.outer,
-            emitter.gain * effect_volume_, emitter.z);
-        if (emitter.handle == 0) {
-            schedule(emitter, now_ms);
-            continue;
-        }
-        emitter.seen_active = false;
-        emitter.muted = false;
-        const std::uint64_t grace =
-            std::max<std::uint64_t>(emitter.interval_min_ms, kPendingGraceFloorMs);
-        const std::uint64_t maximum = std::numeric_limits<std::uint64_t>::max();
-        emitter.pending_deadline_ms =
-            (now_ms > maximum - grace) ? maximum : now_ms + grace;
-        update_mute(emitter, day);
+        start_emitter(emitter, now_ms, day);
     }
+    process_groups(now_ms, day);
     prev_ms_ = now_ms;
     mixer_.collect();
 }

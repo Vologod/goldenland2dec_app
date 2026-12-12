@@ -8,6 +8,7 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 using namespace gl::audio;
@@ -51,7 +52,8 @@ struct OpenRecord {
 
 FileLoader make_loader() {
     return [](std::string_view p) -> gl::Result<Bytes> {
-        if (p == "sounds/locations/mech.wav" || p == "sounds/locations/bulk.wav")
+        if (p == "sounds/locations/mech.wav" || p == "sounds/locations/bulk.wav" ||
+            p == "sounds/locations/water.wav")
             return Bytes(p.begin(), p.end());
         return gl::Error{gl::ErrorCode::io, "missing"};
     };
@@ -70,7 +72,7 @@ StreamFactory make_factory(std::vector<OpenRecord>& log, int frames = -1) {
 
 LvlEnvSound make_sound(std::string path, float x, float y, float field6, float vol_b,
                        float field7, std::uint32_t flags, std::uint32_t a = 10,
-                       std::uint32_t b = 10) {
+                       std::uint32_t b = 10, std::uint32_t group = 0) {
     LvlEnvSound sound;
     sound.path = std::move(path);
     sound.x = x;
@@ -81,6 +83,7 @@ LvlEnvSound make_sound(std::string path, float x, float y, float field6, float v
     sound.c = flags;
     sound.a = a;
     sound.b = b;
+    sound.d = group;
     return sound;
 }
 
@@ -488,4 +491,97 @@ TEST_CASE("ambience starts a loop without interval delay") {
     ambience.update(0.0f, 0.0f, true, 1001);
     REQUIRE(log.size() == 1);
     CHECK(log[0].loop);
+}
+
+TEST_CASE("ambience starts only one loop from a group") {
+    Mixer mixer;
+    mixer.set_output(22050, 2);
+    std::vector<OpenRecord> log;
+    Ambience ambience(mixer, make_loader(), make_factory(log), fixed_random(0.0f));
+    ambience.apply({
+        make_sound("sounds/locations/mech.wav", 0, 0, 5, 1.0f, 100, 0x80, 0, 40, 1),
+        make_sound("sounds/locations/water.wav", 0, 0, 5, 1.0f, 100, 0x80, 0, 40, 1),
+    });
+
+    ambience.update(0.0f, 0.0f, true, 1000);
+    ambience.update(0.0f, 0.0f, true, 1001);
+    REQUIRE(log.size() == 1);
+    CHECK(log[0].path == "sounds/locations/mech.wav");
+
+    ambience.update(0.0f, 0.0f, true, 1002);
+    CHECK(log.size() == 1);
+}
+
+TEST_CASE("ambience group pick uses the injected random value") {
+    for (const auto& [random_value, expected] :
+         std::vector<std::pair<float, std::string>>{{0.1f, "sounds/locations/mech.wav"},
+                                                    {0.6f, "sounds/locations/water.wav"}}) {
+        Mixer mixer;
+        mixer.set_output(22050, 2);
+        std::vector<OpenRecord> log;
+        Ambience ambience(mixer, make_loader(), make_factory(log), fixed_random(random_value));
+        ambience.apply({
+            make_sound("sounds/locations/mech.wav", 0, 0, 5, 1.0f, 100, 0x80, 0, 40, 1),
+            make_sound("sounds/locations/water.wav", 0, 0, 5, 1.0f, 100, 0x80, 0, 40, 1),
+        });
+        ambience.update(0.0f, 0.0f, true, 1000);
+        ambience.update(0.0f, 0.0f, true, 1001);
+        REQUIRE(log.size() == 1);
+        CHECK(log[0].path == expected);
+    }
+}
+
+TEST_CASE("ambience group pick can skip when the random index is out of range") {
+    Mixer mixer;
+    mixer.set_output(22050, 2);
+    std::vector<OpenRecord> log;
+    Ambience ambience(mixer, make_loader(), make_factory(log), fixed_random(0.8f));
+    ambience.apply({
+        make_sound("sounds/locations/mech.wav", 0, 0, 5, 1.0f, 100, 0x80, 0, 40, 1),
+        make_sound("sounds/locations/water.wav", 0, 0, 5, 1.0f, 100, 0x80, 0, 40, 1),
+    });
+    ambience.update(0.0f, 0.0f, true, 1000);
+    ambience.update(0.0f, 0.0f, true, 1001);
+    CHECK(log.empty());
+}
+
+TEST_CASE("ambience keeps non-group emitters independent of a group") {
+    Mixer mixer;
+    mixer.set_output(22050, 2);
+    std::vector<OpenRecord> log;
+    Ambience ambience(mixer, make_loader(), make_factory(log), fixed_random(0.0f));
+    ambience.apply({
+        make_sound("sounds/locations/mech.wav", 0, 0, 5, 1.0f, 100, 0x80, 0, 40, 1),
+        make_sound("sounds/locations/bulk.wav", 0, 0, 5, 1.0f, 100, 0x80),
+    });
+    ambience.update(0.0f, 0.0f, true, 1000);
+    ambience.update(0.0f, 0.0f, true, 1001);
+    REQUIRE(log.size() == 2);
+}
+
+TEST_CASE("ambience day gate blocks a night-only group pick") {
+    Mixer mixer;
+    mixer.set_output(22050, 2);
+    std::vector<OpenRecord> log;
+    Ambience ambience(mixer, make_loader(), make_factory(log), fixed_random(0.0f));
+    ambience.apply(
+        {make_sound("sounds/locations/mech.wav", 0, 0, 5, 1.0f, 100, 0x81, 0, 40, 1)});
+    ambience.update(0.0f, 0.0f, true, 1000);
+    ambience.update(0.0f, 0.0f, true, 1001);
+    CHECK(log.empty());
+}
+
+TEST_CASE("ambience group pick counts only eligible members") {
+    Mixer mixer;
+    mixer.set_output(22050, 2);
+    std::vector<OpenRecord> log;
+    Ambience ambience(mixer, make_loader(), make_factory(log), fixed_random(0.0f));
+    ambience.apply({
+        make_sound("sounds/locations/mech.wav", 0, 0, 5, 1.0f, 100, 0x81, 0, 40, 1),
+        make_sound("sounds/locations/water.wav", 0, 0, 5, 1.0f, 100, 0x80, 0, 40, 1),
+    });
+    ambience.update(0.0f, 0.0f, true, 1000);
+    ambience.update(0.0f, 0.0f, true, 1001);
+    REQUIRE(log.size() == 1);
+    CHECK(log[0].path == "sounds/locations/water.wav");
 }

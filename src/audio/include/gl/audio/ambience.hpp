@@ -37,6 +37,7 @@ class Ambience {
         float x = 0.0f, y = 0.0f, inner = 0.0f, outer = 0.0f, gain = 1.0f;
         float z = 0.0f;
         std::uint32_t flags = 0;
+        std::uint32_t group = 0;
         std::uint32_t interval_min_ms = 0;
         std::uint32_t interval_span_ms = 0;
         std::uint64_t next_ms = 0;
@@ -49,6 +50,11 @@ class Ambience {
     std::uint64_t interval_ms(const Emitter& emitter);
     void schedule(Emitter& emitter, std::uint64_t now_ms);
     void update_mute(Emitter& emitter, bool day);
+
+    bool service_lifecycle(Emitter& emitter, std::uint64_t now_ms, bool day);
+    void start_emitter(Emitter& emitter, std::uint64_t now_ms, bool day);
+    void process_groups(std::uint64_t now_ms, bool day);
+    void process_group(std::uint32_t group, std::uint64_t now_ms, bool day);
 
     Mixer& mixer_;
     FileLoader loader_;
