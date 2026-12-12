@@ -552,9 +552,12 @@ Doppler/Velocity`) ⇒ **not used** (статически).
   `0x80`=3D-затухание (последнее — `DARE SampleInfo+0xC & 0x8`, другое
   пространство). Live `mech c=0x80`, `bulk c=0x08`, порт совпал; P8-8 →
   `verified`. **P8-B10** (`P3`) — группа `+0x38`
-  не моделируется (`p8c-followup` §2: в `l1_1` `d=0`, поэтому не влияет) —
-  **partial, follow-up P8-B10b** (sweep 2026-12-12: группы на 2/175,
-  `l12_1`/`l1_2`; см. `p8-p3-residuals.md` §B10).
+  моделируется (2026-12-12: sweep нашёл группы на 2/175, `l12_1`/`l1_2`;
+  group scheduler реализован — уникальные ids, matured-window start,
+  eligible random pick, `60000` ms cutoff, FPU truncate) — **B10b closed
+  2026-12-12 (D-137)**; отклонение: оригинал также обрабатывает `group==0`
+  в общем цикле, порт держит non-group отдельно. См.
+  `p8-p3-residuals.md` §B10, `p8b10b-ambient-groups.md`.
   **P8-B11** (`P3`) — `gv_sound_speak_vol` (default 100) не читается и не
   применяется к диалоговой озвучке; порт играет `D_PlaySound` с gain=1 —
   **closed 2026-12-12** (D-135: читается/применяется, Outcome A).

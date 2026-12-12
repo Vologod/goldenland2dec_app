@@ -2,6 +2,40 @@
 
 Обновлено: 2026-12-12
 
+## P8-B10b — ambient groups (completed 2026-12-12)
+
+- **Spec/plan/research:** `docs/specs/2026-12-12-p8b10b-ambient-groups-design.md`,
+  `docs/plans/2026-12-12-p8b10b-ambient-groups.md`,
+  `docs/research/p8b10b-ambient-groups.md`; **D-137**.
+- **Задача:** смоделировать group-планировщик SENV ambient (`+0x38`) в
+  `audio::Ambience` по Client `FUN_120bc5a4`/`FUN_120bd02c`, чтобы на
+  `l12_1`/`l1_2` играл один участник группы, а не все.
+- **Outcome A (закрыт):** группы собираются по уникальным ненулевым
+  `+0x38`; busy = любой член `handle!=0 || next>prev` → стартуют все
+  созревшие (`prev<next<=now`); idle → выбирается один eligible
+  (day/night gate) участник с 0-based индексом `V=trunc(count*rand/32767)`
+  (FPU truncate), иначе никто при `V>=eligible`. Первый update ставит
+  групповым `next_ms=now` (due-now), non-group — `schedule(now+interval)`.
+  Отсечка: в idle-pick overdue (`next<prev`) при day/night endpoint
+  (port `bool day` = всегда endpoint) берётся `min_gap=min(now-member.next)`
+  по группе; если `min_gap>60000` → `next=now+trunc(interval_min_ms*r)` без
+  старта, иначе обычный `schedule()`. `ROUND` = FPU truncate (RC=0xC00),
+  порт усекает в pick и cutoff. Уровни `l12_1` (4 water loops) и `l1_2`
+  (2 sverch loops) играют одного участника группы.
+- **Тесты:** focused `gl_audio_tests` → `91 | 91 passed`, assertions
+  `368/368`; real `gl_audio_real_tests` → `2 | 2 passed`, assertions
+  `17/17` (`*group levels*`: `l12_1`=5, `l1_2`=3, due_non_group+1). Полный
+  `ctest` с `GL_GAME_DIR` → **23/23 passed, 0 failed**,
+  `100% tests passed out of 23`,
+  `Total Test time (real) = 1557.39 sec`.
+- **Residual/deviation:** оригинал также обрабатывает `group==0` в общем
+  групповом цикле (`FUN_120bc5a4`); порт держит non-group на прежнем
+  отдельном пути (отклонение, не смоделировано). Non-group первый проход
+  остаётся `schedule(now+interval)` вместо activate `+0x04=1` (прежний
+  residual). `V>=eligible` → никто не стартует (совпадает с оригиналом).
+- **Manual audible gate open (пользователь):** один участник группы на
+  `l12_1`/`l1_2` вместо всех — агент manual pass не подтверждает.
+
 ## P8 P3 residuals (completed 2026-12-12)
 
 Закрытие остатка P8 P3 (B4/B6/B8/B10/B11/B15). Спека
@@ -24,7 +58,8 @@ D-136 (пакет).
 - **B10 (group `+0x38`) — Outcome B, partial:** sweep кампании `2/175`
   (`l12_1.lvl`, `l1_2.lvl`, `group=1`); группы используются, `Ambience` их
   не моделирует (корректно для 173, неполно для двух). Планировщик не
-  реализован; follow-up **P8-B10b** в Open Questions.
+  реализован; follow-up **P8-B10b** в Open Questions. **Обновлено
+  2026-12-12:** P8-B10b реализован/закрыт (D-137) — см. верхнюю секцию.
 - **B11 (speak_vol) — Outcome A, closed:** `gv_sound_speak_vol` читается
   (default 100, clamp) и применяется как gain диалогового клипа; master
   громкость остаётся глобальной.
@@ -39,14 +74,15 @@ D-136 (пакет).
   `Total Test time (real) = 1976.67 sec`.
 - **Residual/minors:** B4 отправитель `0x8001` и точные роли a2/a3/a4 DS3D
   unverified; B10 планировщик групп (`P8-B10b`: один участник за проход +
-  отсечка `60000` ms) не реализован; sweep B10 останавливается на первом
+  отсечка `60000` ms) реализован 2026-12-12 (D-137), см. верхнюю секцию;
+  sweep B10 останавливается на первом
   `d != 0` (пути записей не перечислены); `--play-sound` debug CLI тоже
   масштабируется `speak_vol` (no automated assertion); parity-matrix P8-4
   line ref исправлен на `1002-1003`.
 - **Manual gates open (пользователь):** B8 (общая rolloff-формула,
   rolloff≠1) и B11 (громкость диалога) — агент pass не подтверждает.
 
-## P8-B10 — ambient group `+0x38` campaign sweep (completed 2026-12-12; Outcome B — P8-B10b open)
+## P8-B10 — ambient group `+0x38` campaign sweep (completed 2026-12-12; Outcome B — P8-B10b closed 2026-12-12)
 
 - **Задача:** пройти все `levels/lvl/*.lvl` через `GameVfs`+`parse_lvl` и
   проверить, используют ли SENV-записи группу `d` (`+0x38`). Production-код
@@ -62,9 +98,9 @@ D-136 (пакет).
   `docs/research/p8-p3-residuals.md` §B10; matrix P8-8 обновлён.
 - **Open Questions:**
   - **P8-B10b** — group scheduler: воспроизвести поведение оригинала для
-    записей с `d != 0` (один участник за проход + отсечка `60000` ms);
-    определить, как группы влияют на выбор/лимит каналов. Не реализовано
-    (out of scope этой задачи).
+    записей с `d != 0` (один участник за проход + отсечка `60000` ms).
+    **Закрыто 2026-12-12 (D-137)** — см. верхнюю секцию
+    `## P8-B10b — ambient groups`; отклонение `group==0` задокументировано.
 
 ## Session checkpoint (2026-12-11, end)
 
@@ -518,7 +554,7 @@ vtable `0x12131E70`→slot0 `Client.dll 0x120BDBC0`, `48B→0x3C` совпал �
 | P8-B7 | P1 (done) | EAX reverb | §2.12; `gv_sound_eax=1` default; research `p8b7-eax.md` (probe `E_NOTIMPL`/`support=0`); D-126 | закрыт как no-op: dsound не поддерживает property sets, software-фолбэка нет; порт без reverb | `eax_probe` (2026-12-11); manual audible gate open (пользователь) | — |
 | P8-B8 | P3 (done) | distance | §2.11/§2.12; `dsound.dll` `FUN_510a5ec0`; D-134 | закрыт: `Mixer::Listener::rolloff` default `1.0f`, формула `min/(min+rolloff*(d-min))`, `d<=min`/`rolloff<=0`→`1`, гейт `d<=outer`; в игре rolloff=1, порт идентичен | `test_mixer` rolloff=2; `gl_audio_tests` 83/83 | — |
 | P8-B9 | P2 (done) | scheduler flags | §3; research `p8b9-scheduler-flags.md`; live `l1_1` `mech c=0x80`/`bulk c=0x08`; D-127 | закрыт: `+0x34` = SENV-запись (`0x1` night,`0x2` day,`0x4` random-pos,`0x8` random-int,`0x40` 2D,`0x80` loop,`0x100` VAM); P8-8 → verified, порт совпал | objdump `0x120BC5A4`; `test_ambience` | — |
-| P8-B10 | P3 (partial) | group `+0x38` | §3; research `p8-p3-residuals.md` §B10; campaign sweep `levels=175 with_groups=2` (`l12_1.lvl`, `l1_2.lvl`, `group=1`) | Outcome B: группы используются в кампании (2/175), `Ambience` их не моделирует (корректно для 173); планировщик — follow-up **P8-B10b** | `gl_assets_real_tests` campaign sweep (1/1, 354/354); `test_ambience` | — |
+| P8-B10 | P3 (done) | group `+0x38` | §3; research `p8-p3-residuals.md` §B10, `p8b10b-ambient-groups.md`; campaign sweep `levels=175 with_groups=2` (`l12_1.lvl`, `l1_2.lvl`, `group=1`) | закрыт: группы используются в кампании (2/175); P8-B10b group scheduler реализован (уникальные ids, matured-window start, eligible random pick, `60000` ms cutoff, FPU truncate); deviation: `group==0` — на отдельном non-group пути (D-137) | `gl_assets_real_tests` campaign sweep (1/1, 354/354); `gl_audio_real_tests` group levels; `gl_audio_tests`; full `ctest` | — |
 | P8-B11 | P3 (done) | speak_vol | §6.1 P8-4; `main.cpp:1002-1003`; `gv_sound_speak_vol` `0x12106B04`; D-135 | закрыт (Outcome A): читается (default 100, clamp) и применяется как gain диалогового клипа | `test_native_registry`/`test_dialogs`; `gl_script_tests` registry/dialog 32/32 | — |
 | P8-B12 | P1 (done) | camera mode 2 | §P8-LIVE (`0x120BCD1C`); research `p8b12-camera-mode.md` (constant mode 2, dynamic unverified); D-125 | listener mode 2 (`z=30`, front `(0,0,-1)`, top `(0,-1,0)`), порт переведён на mode 2 | live `--audio-scan`; `gl_audio_tests`; full ctest 23/23 | — |
 | P8-B14 | P2 (done) | `mech +0x2C` | §P8-LIVE; research `p8b14-mech-interval.md` (`0x120BE03A`/`0x120BE05D`, live `a=0`); D-128 | закрыт фиксом P8-B16: `Ambience::apply` обнуляет loop `interval_min/span` (raw `a` в парсере сохранён) | live `--audio-scan`; `test_ambience`; real `BLK_SENV`; full ctest 23/23 | — |
