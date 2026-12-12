@@ -618,3 +618,33 @@ TEST_CASE("ambience group cutoff truncates the randomized interval") {
     ambience.update(0.0f, 0.0f, false, 101666);
     REQUIRE(log.size() == 1);
 }
+
+TEST_CASE("ambience group pick distinguishes eligible index from total index") {
+    Mixer mixer;
+    mixer.set_output(22050, 2);
+    std::vector<OpenRecord> log;
+    Ambience ambience(mixer, make_loader(), make_factory(log), fixed_random(0.6f));
+    ambience.apply({
+        make_sound("sounds/locations/mech.wav", 0, 0, 5, 1.0f, 100, 0x81, 0, 40, 1),
+        make_sound("sounds/locations/water.wav", 0, 0, 5, 1.0f, 100, 0x80, 0, 40, 1),
+    });
+    ambience.update(0.0f, 0.0f, true, 1000);
+    ambience.update(0.0f, 0.0f, true, 1001);
+    CHECK(log.empty());
+}
+
+TEST_CASE("ambience group pick truncates the random index") {
+    Mixer mixer;
+    mixer.set_output(22050, 2);
+    std::vector<OpenRecord> log;
+    Ambience ambience(mixer, make_loader(), make_factory(log), fixed_random(0.5f));
+    ambience.apply({
+        make_sound("sounds/locations/mech.wav", 0, 0, 5, 1.0f, 100, 0x80, 0, 40, 1),
+        make_sound("sounds/locations/bulk.wav", 0, 0, 5, 1.0f, 100, 0x80, 0, 40, 1),
+        make_sound("sounds/locations/water.wav", 0, 0, 5, 1.0f, 100, 0x80, 0, 40, 1),
+    });
+    ambience.update(0.0f, 0.0f, true, 1000);
+    ambience.update(0.0f, 0.0f, true, 1001);
+    REQUIRE(log.size() == 1);
+    CHECK(log[0].path == "sounds/locations/bulk.wav");
+}
