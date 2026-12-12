@@ -2,6 +2,27 @@
 
 Обновлено: 2026-12-12
 
+## Session checkpoint (2026-12-12, end)
+
+- HEAD `c1f3fbb`; дерево чистое; `main` = `origin/main` (последний push
+  `0f19994..c1f3fbb`). Этот checkpoint-коммит — локальный, при необходимости
+  push отдельно.
+- **Сегодня закрыто:** P8 P3 residuals (B4/B6/B8/B10/B11/B15; D-134/D-135/
+  D-136) и **P8-B10b** ambient groups (D-137).
+- **B10b:** group-планировщик в `Ambience` (busy/future → созревшие; idle →
+  eligible-index `trunc(count*rand)`; day/night; cutoff `60000 ms`; group
+  first-update `next=now`); `l12_1`/`l1_2` — один участник группы. Unit
+  `gl_audio_tests` 93/93; real `l12_1=5`/`l1_2=3`; полный `ctest` **23/23**
+  (1546.19 s, финальное дерево).
+- **Manual audible gates open (пользователь):** B8 (rolloff≠1), B10b
+  (один групповой звук на `l12_1`/`l1_2`), B11 (громкость диалога); агент
+  pass не подтверждает.
+- **Residual:** `group==0` не в групповом цикле порта (оригинал включает);
+  non-group first-pass `schedule(now+interval)`; `busy=handle!=0` шире
+  `ChannelIsActive`; B4 отправитель `0x8001` и B6 роли a2/a3/a4 unverified.
+- **Дальше (новая сессия):** manual gates, затем следующий срез программы
+  аудита: P0–P1 assets/render, P5–P7 systems/UI, P2–P4 core/VM/world.
+
 ## P8-B10b — ambient groups (completed 2026-12-12)
 
 - **Spec/plan/research:** `docs/specs/2026-12-12-p8b10b-ambient-groups-design.md`,
