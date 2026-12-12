@@ -999,6 +999,8 @@ class Game {
         audio_device_.emplace(std::move(device.value()));
         const int music_vol = config_.get_int("gv_sound_music_vol").value_or(35);
         const int effect_vol = config_.get_int("gv_sound_effect_vol").value_or(100);
+        const int speak_vol = config_.get_int("gv_sound_speak_vol").value_or(100);
+        speak_volume_ = std::clamp(speak_vol, 0, 100) / 100.0f;
         soundscape_ = std::make_unique<gl::audio::Soundscape>(
             *mixer_,
             [this](std::string_view p) -> gl::Result<gl::assets::Bytes> { return vfs_.read(p); },
@@ -1028,7 +1030,7 @@ class Game {
             gl::log(gl::LogLevel::debug, "script sound: " + std::string(name));
             return;
         }
-        if (auto clip = sound_bank_->get(name)) mixer_->play(std::move(clip));
+        if (auto clip = sound_bank_->get(name)) mixer_->play(std::move(clip), speak_volume_);
     }
 
     int screenshot(const fs::path& path) {
@@ -4120,6 +4122,7 @@ class Game {
     std::unique_ptr<gl::audio::SoundBank> sound_bank_;
     std::unique_ptr<gl::audio::Soundscape> soundscape_;
     std::unique_ptr<gl::audio::Ambience> ambience_;
+    float speak_volume_ = 1.0f;
     std::optional<gl::platform::AudioDevice> audio_device_;
     bool dirty_ = false;
     bool mouse_down_ = false;

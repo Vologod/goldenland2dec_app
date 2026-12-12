@@ -236,3 +236,23 @@ volume)`. Семантического пробела в порте нет (P8-1
 - Follow-up: **P8-B10b** — group scheduler (один участник за проход +
   отсечка 60000 ms), заведён в `docs/STATUS.md` Open Questions. Код
   `Ambience` в этой задаче не менялся.
+
+## B11 — gv_sound_speak_vol
+
+- Регистратор `0x120029A7–0x12002A0E`: `gv_sound_speak_vol` (`0x12122AC0`,
+  default 100) → global `0x12106B04`. Подтверждено дизассемблером:
+  `0x120029c2 push 0x64`; `0x120029c4 push 0x12122ac0` (`llvm-strings`:
+  `gv_sound_speak_vol` = VA `0x12122ac0`); `0x120029cc mov dword ptr
+  [0x12106b04], eax`.
+- Dialog path `0x120A12B5..0x120A1353`: `0x120a12ed mov edx,[0x12106b04]`;
+  `0x120a1320 push dword ptr [edx+0x8c]` → volume-аргумент `DARE`
+  play-wrapper `0x120bf928` (по B6 — `SamplePlay3DEx`, a7 = volume);
+  channel attributes `0x120a1338 push 0x64` (fixed 100).
+- Порядок push на call-site (`0x120a131d..0x120a132d`): `ebx`, `-0x65`
+  (frequency<0 → default), `[edx+0x8c]` (volume), `-1` (start offset
+  default), `ebx`×3 (vec3=NULL), `ebp`, `eax`; `0x120a132d call
+  0x120bf928`. Значение `speak_vol` идёт именно в слот volume.
+- Outcome: **A — speak_vol масштабирует диалоговую озвучку** (percent
+  0..100); порт передаёт `speak_vol/100` как gain клипа в
+  `play_sound_effect` (`tools/glgame/main.cpp`). `--master-volume`
+  остаётся глобальным в `Mixer`, не дублируется.
