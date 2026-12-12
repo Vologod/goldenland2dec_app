@@ -535,7 +535,7 @@ TEST_CASE("ambience group pick can skip when the random index is out of range") 
     Mixer mixer;
     mixer.set_output(22050, 2);
     std::vector<OpenRecord> log;
-    Ambience ambience(mixer, make_loader(), make_factory(log), fixed_random(0.8f));
+    Ambience ambience(mixer, make_loader(), make_factory(log), fixed_random(1.0f));
     ambience.apply({
         make_sound("sounds/locations/mech.wav", 0, 0, 5, 1.0f, 100, 0x80, 0, 40, 1),
         make_sound("sounds/locations/water.wav", 0, 0, 5, 1.0f, 100, 0x80, 0, 40, 1),
@@ -600,5 +600,21 @@ TEST_CASE("ambience group cutoff postpones an overdue member") {
     ambience.update(0.0f, 0.0f, false, 101249);
     CHECK(log.empty());
     ambience.update(0.0f, 0.0f, false, 101250);
+    REQUIRE(log.size() == 1);
+}
+
+TEST_CASE("ambience group cutoff truncates the randomized interval") {
+    Mixer mixer;
+    mixer.set_output(22050, 2);
+    std::vector<OpenRecord> log;
+    Ambience ambience(mixer, make_loader(), make_factory(log), fixed_random(0.6667f));
+    ambience.apply(
+        {make_sound("sounds/locations/mech.wav", 0, 0, 5, 1.0f, 100, 0x1, 25, 40, 1)});
+    ambience.update(0.0f, 0.0f, true, 1000);
+    ambience.update(0.0f, 0.0f, true, 1001);
+    ambience.update(0.0f, 0.0f, false, 100000);
+    ambience.update(0.0f, 0.0f, false, 101665);
+    CHECK(log.empty());
+    ambience.update(0.0f, 0.0f, false, 101666);
     REQUIRE(log.size() == 1);
 }

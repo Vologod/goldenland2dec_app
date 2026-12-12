@@ -105,7 +105,7 @@ bool Ambience::group_cutoff(Emitter& emitter, std::uint64_t now_ms) {
     if (min_gap <= 60000) return false;
     const float r = std::clamp(random_(), 0.0f, 1.0f);
     const std::uint64_t extra = static_cast<std::uint64_t>(
-        std::llround(static_cast<double>(emitter.interval_min_ms) * static_cast<double>(r)));
+        static_cast<double>(emitter.interval_min_ms) * static_cast<double>(r));
     emitter.next_ms = now_ms + extra;
     return true;
 }
@@ -205,7 +205,7 @@ void Ambience::process_group(std::uint32_t group, std::uint64_t now_ms, bool day
     }
     const float r = std::clamp(random_(), 0.0f, 1.0f);
     const std::size_t vote = static_cast<std::size_t>(
-        std::nearbyint(static_cast<double>(count) * static_cast<double>(r)));
+        static_cast<double>(count) * static_cast<double>(r));
     std::size_t eligible = 0;
     for (Emitter& emitter : emitters_) {
         if (emitter.group != group) continue;
