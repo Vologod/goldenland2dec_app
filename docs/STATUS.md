@@ -22,12 +22,13 @@
   старта, иначе обычный `schedule()`. `ROUND` = FPU truncate (RC=0xC00),
   порт усекает в pick и cutoff. Уровни `l12_1` (4 water loops) и `l1_2`
   (2 sverch loops) играют одного участника группы.
-- **Тесты:** focused `gl_audio_tests` → `91 | 91 passed`, assertions
-  `368/368`; real `gl_audio_real_tests` → `2 | 2 passed`, assertions
+- **Тесты:** focused `gl_audio_tests` → `93 | 93 passed`, assertions
+  `371/371`; real `gl_audio_real_tests` → `2 | 2 passed`, assertions
   `17/17` (`*group levels*`: `l12_1`=5, `l1_2`=3, due_non_group+1). Полный
-  `ctest` с `GL_GAME_DIR` → **23/23 passed, 0 failed**,
+  `ctest` с `GL_GAME_DIR` на финальном дереве → **23/23 passed, 0 failed**,
   `100% tests passed out of 23`,
-  `Total Test time (real) = 1557.39 sec`.
+  `Total Test time (real) = 1546.19 sec` (re-run после review fix wave;
+  до неё `1557.39 sec`).
 - **Residual/deviation:** оригинал также обрабатывает `group==0` в общем
   групповом цикле (`FUN_120bc5a4`); порт держит non-group на прежнем
   отдельном пути (отклонение, не смоделировано). Non-group первый проход
