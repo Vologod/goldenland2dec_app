@@ -15,6 +15,7 @@ class Mixer {
         float x = 0.0f, y = 0.0f, z = 0.0f;
         float front_x = 0.0f, front_y = -1.0f, front_z = 0.0f;
         float top_x = 0.0f, top_y = 0.0f, top_z = 1.0f;
+        float rolloff = 1.0f;
     };
 
     void set_output(int sample_rate, int channels);
@@ -117,6 +118,7 @@ class Mixer {
     std::atomic<float> listener_top_x_{0.0f};
     std::atomic<float> listener_top_y_{0.0f};
     std::atomic<float> listener_top_z_{1.0f};
+    std::atomic<float> listener_rolloff_{1.0f};
 
     std::array<std::int16_t, kMaxChunk * 2> scratch_{};
     std::array<float, kMaxChunk * 2> accum_{};

@@ -104,6 +104,7 @@ void Mixer::set_listener(const Listener& listener) {
     listener_top_x_.store(listener.top_x, std::memory_order_relaxed);
     listener_top_y_.store(listener.top_y, std::memory_order_relaxed);
     listener_top_z_.store(listener.top_z, std::memory_order_relaxed);
+    listener_rolloff_.store(listener.rolloff, std::memory_order_relaxed);
 }
 
 bool Mixer::is_active(VoiceHandle handle) const {
@@ -400,6 +401,7 @@ void Mixer::mix(std::int16_t* out, int frames) {
     const int out_channels = out_channels_.load(std::memory_order_relaxed);
     const int out_rate = out_rate_.load(std::memory_order_relaxed);
     const float master = master_.load(std::memory_order_relaxed);
+    const float listener_rolloff = listener_rolloff_.load(std::memory_order_relaxed);
     const float listener_x = listener_x_.load(std::memory_order_relaxed);
     const float listener_y = listener_y_.load(std::memory_order_relaxed);
     const float listener_z = listener_z_.load(std::memory_order_relaxed);
@@ -446,7 +448,13 @@ void Mixer::mix(std::int16_t* out, int frames) {
                         voice.inner_radius > 0.0f ? voice.inner_radius : 1.0f;
                     float att = 0.0f;
                     if (voice.outer_radius > 0.0f && distance <= voice.outer_radius) {
-                        att = distance <= min_distance ? 1.0f : min_distance / distance;
+                        if (distance <= min_distance || listener_rolloff <= 0.0f) {
+                            att = 1.0f;
+                        } else {
+                            att = min_distance /
+                                  (min_distance +
+                                   listener_rolloff * (distance - min_distance));
+                        }
                     }
                     if (voice.outer_radius > 0.0f) {
                         const float x_ms = dx * right_x + dy * right_y + dz * right_z;

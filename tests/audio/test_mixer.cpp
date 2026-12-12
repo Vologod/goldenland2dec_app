@@ -423,6 +423,37 @@ TEST_CASE("mixer positional attenuation is inverse distance") {
     }
 }
 
+TEST_CASE("mixer positional attenuation uses the listener rolloff factor") {
+    Mixer mixer;
+    mixer.set_output(44100, 2);
+    Mixer::Listener listener;
+    listener.rolloff = 2.0f;
+    mixer.set_listener(listener);
+    auto life = std::make_shared<StreamLife>();
+    mixer.play_positional_stream(std::make_shared<FakeStream>(life), 0.0f, 10.0f, 5.0f,
+                                 100.0f);
+    auto out = run(mixer, 1);
+    const float amplitude = static_cast<float>(out[0]) + static_cast<float>(out[1]);
+    CHECK(amplitude == doctest::Approx(1000.0f / 3.0f).epsilon(0.02));
+}
+
+TEST_CASE("mixer positional attenuation disables rolloff when factor is not positive") {
+    for (float rolloff : {0.0f, -1.0f}) {
+        Mixer mixer;
+        mixer.set_output(44100, 2);
+        Mixer::Listener listener;
+        listener.rolloff = rolloff;
+        mixer.set_listener(listener);
+        auto life = std::make_shared<StreamLife>();
+        mixer.play_positional_stream(std::make_shared<FakeStream>(life), 0.0f, 10.0f,
+                                     5.0f, 100.0f);
+        auto out = run(mixer, 1);
+        const float amplitude =
+            static_cast<float>(out[0]) + static_cast<float>(out[1]);
+        CHECK(amplitude == doctest::Approx(1000.0f).epsilon(0.02));
+    }
+}
+
 TEST_CASE("mixer positional gain includes listener z") {
     Mixer mixer;
     mixer.set_output(44100, 2);
