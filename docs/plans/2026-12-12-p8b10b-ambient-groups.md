@@ -632,16 +632,17 @@ void run_level(const char* dir, const char* virtual_path) {
     ambience.update(0.0f, 0.0f, true, 1001);
 
     std::size_t group_records = 0;
-    std::size_t non_group = 0;
+    std::size_t due_non_group = 0;
     for (const auto& sound : lvl->environment.sounds) {
         if (sound.path.empty() || sound.field7 <= 0.0f) continue;
-        if (sound.d != 0)
+        if (sound.d != 0) {
             ++group_records;
-        else
-            ++non_group;
+            continue;
+        }
+        if ((sound.c & 0x80u) != 0 || sound.a == 0) ++due_non_group;
     }
     REQUIRE(group_records > 0);
-    CHECK(opened.size() == non_group + 1);
+    CHECK(opened.size() == due_non_group + 1);
 }
 } // namespace
 
@@ -676,8 +677,10 @@ cmake --build build --target gl_audio_real_tests
 build\bin\gl_audio_real_tests.exe --test-case="*group levels*" --success
 ```
 
-Expected: PASS; `l12_1` — 13 opened (12 non-group + 1), `l1_2` — 4
-(3 + 1).
+Expected: PASS; `l12_1` — 5 opened (4 due loop non-group + 1 group),
+`l1_2` — 3 (2 due loop non-group + 1 group). Non-loop non-group records
+(`a>0`, one-shot) are scheduled `now+interval` on the first update and are
+not due at the second update, so they are excluded from the expectation.
 
 - [ ] **Step 4: Коммит**
 
