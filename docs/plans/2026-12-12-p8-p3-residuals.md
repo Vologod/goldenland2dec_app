@@ -409,7 +409,7 @@ Expected Outcome A: `levels=175 with_groups=0`, тест PASS.
 
 - [ ] **Step 5: Matrix P8-8**
 
-Caveat `group +0x38 → P8-B10` заменить на `group +0x38 unused in campaign (0/175, B10)`.
+Caveat `group +0x38 → P8-B10` заменить на `group +0x38 used on 2/175 levels (l12_1, l1_2; group=1, B10)`; моделирование — `P8-B10b`.
 
 - [ ] **Step 6: Коммит**
 
@@ -600,27 +600,27 @@ git commit -m "refactor: rename audio capture timer_other to path_ptr (P8-B15)"
 ```markdown
 | D-134 | 2026-12-12 | P8-B8 general rolloff: `Mixer::Listener` carries `rolloff` (default `1.0f`), positional gain uses the DS3D formula `min/(min+rolloff*(d-min))`, `d<=min` or `rolloff<=0` → `1`, gate `d<=outer` unchanged. Original sends `Set3DFactors(-1,1,1)` so rolloff is `1` in-game; the port remains identical at `1` and the formula is covered by a rolloff=2 test. P8-B8 closed. | Matches the extracted `dsound.dll` distance function (`FUN_510a5ec0`, P8d research); removes the `min/d`-only deviation. |
 | D-135 | 2026-12-12 | P8-B11 speak volume: the Client dialog path loads `gv_sound_speak_vol` (`0x12106B04`) and pushes `[handle+0x8c]` as the DARE play volume; the port reads it (default 100) and passes `clamp(0..100)/100` as the dialog clip gain. Master volume stays global. P8-B11 closed (Outcome A). | Static evidence `0x120a12ed`/`0x120a1320`; parity with the original dialog loudness. |
-| D-136 | 2026-12-12 | P8 P3 residuals: B4 MusicHandleEvents is called from the Client WndProc `0x120C99D8` on window message `0x8001` (`0x120C13F4` → thunk `0x120D250C` → IAT `0x120F501C`; sender of `0x8001` unverified), B6 named the DARE extra args (`SamplePlay3DEx` uses arg1/7/8, `StreamPlay` arg4=volume), B10 campaign sweep found `0/175` levels with group `+0x38` (inert), B15 renamed the capture `timer_other` field to `path_ptr`. P8-B4/B6/B10/B15 closed; no port behavior change beyond docs/tool naming. | Evidence in `docs/research/p8-p3-residuals.md`; keeps the P8 backlog empty without speculative scheduler/DARE work. |
+| D-136 | 2026-12-12 | P8 P3 residuals: B4 MusicHandleEvents is called from the Client WndProc `0x120C99D8` on window message `0x8001` (`0x120C13F4` → thunk `0x120D250C` → IAT `0x120F501C`; sender of `0x8001` unverified), B6 named the DARE extra args (`SamplePlay3DEx` uses arg1/7/8, `StreamPlay` arg4=volume), B10 campaign sweep found group `+0x38` used on 2/175 levels (`l12_1`, `l1_2`; `group=1`), B15 renamed the capture `timer_other` field to `path_ptr`. P8-B4/B6/B15 closed; P8-B10 partial with follow-up P8-B10b (group scheduler); no port behavior change beyond docs/tool naming. | Evidence in `docs/research/p8-p3-residuals.md`; records the real B10 Outcome B instead of speculative scheduler work. |
 ```
 
 - [ ] **Step 2: Обновить STATUS**
 
-В начало `docs/STATUS.md` добавить секцию `## P8 P3 residuals (completed 2026-12-12)` с: задачами, outcome каждого пункта, тестами (focused + full ctest с реальным временем), residual/minors, manual gates open (B8/B11). Обновить чек-лист backlog: P8-B4/B6/B8/B10/B11/B15 → `done`.
+В начало `docs/STATUS.md` добавить секцию `## P8 P3 residuals (completed 2026-12-12)` с: задачами, outcome каждого пункта, тестами (focused + full ctest с реальным временем), residual/minors, manual gates open (B8/B11). Обновить чек-лист backlog: P8-B4/B6/B8/B11/B15 → `done`; P8-B10 → `partial` (Outcome B, follow-up `P8-B10b`).
 
 - [ ] **Step 3: Обновить PROJECT**
 
-В строке P8 (таблица подпроектов) дописать: `P8 P3 residuals closed 2026-12-12 (B4/B6/B8/B10/B11/B15; D-134/D-135/D-136)`.
+В строке P8 (таблица подпроектов) дописать: `P8 P3 residuals 2026-12-12: B4/B6/B8/B11/B15 closed; B10 partial (2/175 levels use groups, P8-B10b); D-134/D-135/D-136`.
 
 - [ ] **Step 4: Обновить matrix**
 
 В `docs/research/parity-matrix.md`:
 - P8-10: extras named (B6).
-- P8-13: убрать B8/B10/B11 из caveat; отметить closed.
+- P8-13: убрать B8/B11 из caveat (closed); B10 → `partial` (groups on 2/175, `P8-B10b`).
 - P8-2/P8-4/P8-7/P8-8 — как в Tasks 1/4/5.
 
 - [ ] **Step 5: Обновить audit backlog**
 
-`docs/research/parity-audit-p8-2026-12-10.md`: строки backlog B4/B6/B8/B10/B11/B15 пометить `closed 2026-12-12 (см. p8-p3-residuals.md)`. Не переписывать исторические статусы сверх пометки.
+`docs/research/parity-audit-p8-2026-12-10.md`: строки backlog B4/B6/B8/B11/B15 пометить `closed 2026-12-12 (см. p8-p3-residuals.md)`; B10 → `partial, follow-up P8-B10b`. Не переписывать исторические статусы сверх пометки.
 
 - [ ] **Step 6: Собрать всё**
 
