@@ -85,7 +85,7 @@ production-код не менялся; данные игры не коммитя
 | ID | Evidence (RVA / data / test) | Статус | Пробел |
 |---|---|---|---|
 | P0-1 PAK magic/count/FAT | `GoldenLand.exe` RVA `0xd6ac`: `cmp edx,'PAK '` (`0xd6f0`), second dword `== 0` (`0xd71a`), `count` u32 (`0xd728`); FAT loop RVA `0xd84c`: per entry `u32 name_len` + name + `u32 size` + `u32 offset`. Data: 16/16 архивов, 34241/34241 entries разобраны, extract counts = FAT. Port `pak.cpp:124-217`; `test_pak.cpp:124-263` (28/28 зелёные). | **verified** | — |
-| P0-2 payload `mode==0` raw / иначе zlib | Payload reader `GoldenLand.exe` RVA `0xdb2c`: read `mode` (`0xdbd3`), `test edx,edx; jne` (`0xdbe7`): `mode==0` → raw `ReadFile(size)` (`0xdbef`); `mode!=0` → `stored` u32 (`0xdc1f`) + inflate до `size` (`0xdc2c…`). Data: mode0=3850, mode1=30391, other=0; extract 33662/33662 без ошибок. Port `pak.cpp:230-247` (memory) / `258-278` (file); `pak.hpp:13`. | **verified** | — |
+| P0-2 payload `mode==0` raw / иначе zlib | Payload reader `GoldenLand.exe` RVA `0xdb2c`: read `mode` (`0xdbd3`), `test edx,edx; jne` (`0xdbe7`): `mode==0` → raw `ReadFile(size)` (`0xdbef`); `mode!=0` → `stored` u32 (`0xdc1f`) + inflate до `size` (`0xdc2c…`). Data: mode0=3850, mode1=30391, other=0; extract 33662/33662 без ошибок. Port `pak.cpp:230-247` (memory) / `258-278` (file). | **verified** | — |
 | P0-3 дубликаты/лимиты | Оригинал не валидирует: duplicate name не отвергается (hash-insert/assign `0x40358c`, для равного приоритета остаётся первый), overlaps/`name_len`/`count`/`size` не проверяются (name читается в stack-буфер кадра `0xA8` при `+0x28`, т.е. практический предел ≈128 B). Port отвергает duplicates/overlaps и вводит лимиты (`pak.cpp:53-108`, `:134`, `:140-151`, `:151`; `kMaxEntrySize=512 MiB`). Data: 0 дубликатов, 0 перекрытий, max name_len 87, count ≤ 10111, size ≤ 30 790 036 → строгость порта на корпусе не срабатывает. | **partial** | На malformed-архивах поведение расходится: оригинал молча перезаписывает/читает, порт возвращает `format`. Защитные лимиты — решение порта, не оригинал. |
 | P0-4 VFS precedence loose → update.N → base | Mount: `0x40e404` сканирует `<dir>\*.pak` (`%s\%*%s` + `.pak`, `0x40e435`), вызывается с `"Data"` (`0x42cbf2`). Priority: base = 0, `*.update.N.pak` → `atoi(N)` (`0x40d743…0x40d7d9`); duplicate name: заменяется только если new priority > existing (`0x40d9f4`, `0x40358c`=assign). Loose-first resolve `0x40da80`: `FindFirstFileA` на виртуальный путь → return 2 раньше pak-lookup (`0x40daa2…0x40db00`). Data: 579/579 overrides совпали с моделью `higher N wins`; merged = 33662. Port `vfs.cpp:20-35` (`update_number`), `97-144` (sort/overlay), `131-142`, `148-175`; `test_vfs.cpp:74-100`, `148-201`. | **verified** | Loose-поиск в `game_dir/Data` и `*.pak` вне `Data` — расширения порта; ядро (loose > pak, update.N > base, higher N wins, глобальный overlay по имени) подтверждено. |
 | P0-5 casefold / `\`→`/` | Оригинал: lookup-ключ lowercased ASCII (`strlwr`-подобный `0x437925` на буфере перед map-lookup `0x40dae2`); сравнение в map — побайтовое (`0x40358c`/`0x4031c4`), без Unicode/`/`-нормализации; имена хранятся как есть. Data: 34241/34241 имён — lowercase ASCII с `\`, 0 не-ASCII/uppercase → `strlwr` на корпусе эквивалентен. Port `cp1251.cpp:145-180` (UTF-8/cp1251 casefold + `\`→`/`); `test_cp1251.cpp:31-54`, `test_pak.cpp:179-184`. | **partial** | ASCII-casefold подтверждён оригиналом; Unicode/cyrillic-casefold (D-011), `\`→`/` и слизни — расширения порта. На корпусе расхождений 0/34241, но это не побайтовое поведение оригинала. |
@@ -423,7 +423,8 @@ name-scan/skip, а не строгая последовательность. С�
   бинарников (ASCII byte-search по всему файлу). Реальный `.lvl` содержит все
   12 блоков в порядке `LVER,MPSZ,MHDR,MDSC,SDSC,ADSC,TDSC,CGRP,SENV,WTHR,DOOR,LFLS`
   (проверено на `l1_1`). Порт валидирует `WTHR size==4` и `LFLS u32`
-  (`lvl.cpp:310-326`), оригинал их не читает — это расширение порта/редактора.
+  (`lvl.cpp:310-326`); в бинарниках нет name-строк `WTHR`/`LFLS` — оригинал
+  использует generic name-scan/skip, это расширение порта/редактора.
 
 **Статус: verified (corpus 3.1).** Расхождения (на данных 0/175): строгий
 12-блочный порядок и WTHR/LFLS-валидация отличаются от name-scan/skip
@@ -519,12 +520,14 @@ shadow-crop, `max framesPerRow = 33`; типы `0x1:181,0x2:179,0x4:276,0x8:264,
 height)` (`idiv` `0x120215f7`), `>0x80` → ошибка; кадры y = 0, height,
 2·height, … — **остаток отбрасывается**, короткого последнего кадра нет.
 
-Corpus: 84 `anim_*.csx`; 28 уровней с `BLK_ADSC`; 85 описаний; 82/82 реально
+Corpus: 84 `anim_*.csx` всего (83 в диапазоне используемых индексов, 82 реально
+референсируются ADSC); 28 уровней с `BLK_ADSC`; 85 описаний; 82/82
 используемых `anim_<i>.csx` декодируются и нарезаются по `lao[i].height` без
 ошибок; у всех `image_height % height == 0` (0 коротких кадров). Расхождения
 описаний и LAO: `l3_2` (3/2), `l4_1` (2/1), `l4_2` (2/1) — это P1-3
 (ADSC↔anim/lao mapping), не frame-slice. Не используются 2 файла:
-`l9_2/anim_0.csx` (у LVL нет BLK_ADSC) и `l89_1_a/anim_4.csx` (LAO 4 записи).
+`l9_2/anim_0.csx` (ADSC count==0) и `l89_1_a/anim_4.csx` (LAO 4 записи,
+`number=4`).
 
 **Статус: partial.** Порт (ceil) отличается от оригинала (floor) только на
 не-кратных images; retail 0/83. Real-data sweep в тестах отсутствует (только
@@ -881,3 +884,67 @@ sentinel `mask_4294967295`/`0xFFFFFFFF`), 3 `animation count mismatch`
   точный sim-лог.
 - **P1-12:** `alt`-маски (157) и trigger-CSX (2018) не грузятся/не рисуются;
   маски подтверждены A8/D-037.
+
+---
+
+# Итог P0–P1 (closure, 2026-12-13)
+
+Закрытие аудита 32 строк `parity-matrix` (P0-1…P0-20, P1-1…P1-12) после Задач
+1–5. Production-код и тесты не менялись; расхождения заведены в
+`STATUS.md` → `P0–P1 audit backlog (2026-12-13)` (D-138).
+
+## Счётчики статусов (32 строки)
+
+| Статус | P0 | P1 | Всего |
+|---|---:|---:|---:|
+| verified | 12 | 4 | **16** |
+| partial | 7 | 5 | **12** |
+| unverified | 0 | 1 | **1** |
+| missing | 0 | 0 | **0** |
+| contradicted | 1 | 1 | **2** |
+| superseded | 0 | 1 | **1** |
+| **Итого** | **20** | **12** | **32** |
+
+Детализация:
+- **P0 verified (12):** P0-1, -2, -4, -6, -8, -10, -11, -13, -14, -15, -16, -17.
+- **P0 partial (7):** P0-3, -5, -9, -12, -18, -19, -20.
+- **P0 contradicted (1):** P0-7.
+- **P1 verified (4):** P1-1, -2, -6, -10.
+- **P1 partial (5):** P1-4, -8, -9, -11, -12.
+- **P1 unverified (1):** P1-7 (vs original).
+- **P1 contradicted (1):** P1-3.
+- **P1 superseded (1):** P1-5 (A7/A8).
+
+## Список расхождений
+
+- **P0-7 (contradicted):** CSX transparent-index. Оригинал `0x12006cb4` берёт
+  **наименьший** палитро-индекс `==transparent_color`, иначе оставляет 0; порт
+  берёт `bgr&0xFF` (fallback) и **наибольший** дубликат. Corpus 257/19704
+  (RGBA 203). Backlog **P0**.
+- **P1-3 (contradicted):** ADSC `number` → `anim_<number>.csx` + `lao[number]`,
+  одна копия на описание (`Client.dll` `0x1202da47/57`, loader `0x1202aeb6/adac`);
+  порт — sorted-index + `min(count,lao)`; ломает `l3_2/l4_1/l4_2/l89_1_a`.
+  Backlog **P0**.
+- **P0-19 (partial):** порт `ceil` vs оригинал `floor` (`idiv 0x120215f7`);
+  retail 0/83 (все `image_height%height==0`).
+- **P0-16 (partial):** unit `delay` не доказан из бинарника; `delay<=0 → 1`
+  извлечён (`0x12021721`/`0x1202182a`), порт рисует кадр 0; retail 0/84.
+- **P1-1 (partial):** `layer.bmp` fallback (`0x12124ca8`/`0x1202b419`) не
+  реализован; retail 175/175 `layer.jpg` → 0.
+- **P1-8 (partial):** DirectDraw-Blt фильтрация/colorkey и GDI-текст статически
+  не изолированы (импорты DDRAW+GDI32 подтверждены).
+- **P1-9 (partial):** 44 warning на корпусе (40 sentinel-mask, 3 anim-count,
+  1 person); нет fault-injection тестов.
+- **P1-11 (partial):** 11/11 screenshot, но нет SHA-256/golden-counts.
+- **P1-12 (partial):** `alt/mask_*` (157) и `trigger_*.csx` (2018) не
+  грузятся/не рисуются (foreground-маски superseded A8/D-037).
+- **P1-7 (unverified vs original):** viewer-камера (clamp/pan/zoom) ≠ игровая
+  hero-follow; backlog **P10**.
+
+## Заключение
+
+P0 `[x]` остаётся (форматы подтверждены на корпусе; открытое — robustness-политика
+и два реальных расхождения рендера/loader persisted как backlog). P1 `[~]`:
+загрузчик/рендер функциональны, но P1-3 (maps) — блокер кампанийного паритета,
+плюс P1-7/P1-8/P1-12 (рендер/камера) и тест-гэпы P1-9/P1-11. Все пункты имеют
+evidence (файл/SHA/RVA, data 0/N, тест или decision).

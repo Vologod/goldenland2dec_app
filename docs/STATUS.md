@@ -1,6 +1,6 @@
 # STATUS
 
-Обновлено: 2026-12-12
+Обновлено: 2026-12-13
 
 ## Session checkpoint (2026-12-12, end)
 
@@ -22,6 +22,35 @@
   `ChannelIsActive`; B4 отправитель `0x8001` и B6 роли a2/a3/a4 unverified.
 - **Дальше (новая сессия):** manual gates, затем следующий срез программы
   аудита: P0–P1 assets/render, P5–P7 systems/UI, P2–P4 core/VM/world.
+
+## P0–P1 audit backlog (2026-12-13)
+
+Аудит 32 строк `parity-matrix` (P0-1…P0-20, P1-1…P1-12) закрыт: **16 verified /
+12 partial / 1 unverified / 2 contradicted / 1 superseded** (0 missing).
+Отчёт — `docs/research/parity-audit-p0-p1-2026-12-13.md`; решение D-138.
+Production-код не менялся; расхождения ниже. Приоритеты: **P0** — неверное
+поведение; **P1** — паритет кампании; **P2** — robustness/UI; **P3** — docs.
+
+| ID | Приоритет | Подсистема | Evidence | Acceptance | Проверка | Зависимости |
+|---|---|---|---|---|---|---|
+| P1-3 | **P0** | loader ADSC↔anim/lao | audit §4 (`Client.dll` `0x1202da47/57`, loader `0x1202aeb6/adac`); `l3_2/l4_1/l4_2/l89_1_a` | файл `anim_<d.number>.csx` + `lao[d.number]` на каждое ADSC-описание, одна копия, без sort/`min(count,lao)`; зелёный all-level real-тест | `build\bin\gl_assets_real_tests.exe --test-case="*level loader*"` (+ новый all-level) | — |
+| P0-7 | **P0** | CSX transparent | audit §3 (`Client.dll` `0x12006cb4`); corpus 257/19704 (RGBA 203) | наименьший палитро-индекс `==transparent_color`, иначе 0 (не `bgr&0xFF`, не наибольший); 0 регрессий RGBA | `build\bin\gl_assets_tests.exe --test-case="*csx*"` + corpus sweep | — |
+| P1-12 | P1 | masks/triggers | audit task5 §P1-12; `alt/mask_*` 157, `trigger_*.csx` 2018 | грузить/рисовать `alt/mask_*` (условие `[desc+0x8]&1`) и `trigger_*.csx` | real-свип `l*` + визуальный гейт (пользователь) | P1-3 |
+| P1-2/3 stale-laos | P2 | loader LAO | audit §3 (`l89_1_a` `N=5 > LAO 4`, EOF stale) | воспроизвести stale-поведение (повтор `lao[last]`/0) без падения | real-тест `l89_1_a` после P1-3 | P1-3 |
+| P0-19 | P2 | CSX frames | audit §7 (`0x120215f7` floor vs порт ceil); retail 0/83 | floor + отбрасывание остатка (или обоснованный Decision); real-data sweep 84 | `--test-case="*csx frames*"` + real sweep | P1-3 |
+| P0-16 delay<=0 | P2 | LAO/animation | audit §4 (`0x12021721`/`0x1202182a` `delay<=0→1`); порт кадр 0 | `delay<=0 → 1` в порту; unit на 0/отрицательный | `--test-case="*lao*,*animation*"` | P1-4 |
+| P1-1 layer.bmp fallback | P2 | loader background | audit §4 (`Client.dll` `0x12124ca8`/`0x1202b419`) | при неудаче `layer.jpg` пробовать `layer.bmp` | real-тест без/с битым `layer.jpg` | — |
+| P1-8 | P2 | render textures | audit task5 §P1-8; imports DDRAW+GDI32 | изолировать Blt-фильтрацию/colorkey; подтвердить замену GDI-текста | code review + visual gate | P3-15 (TTF) |
+| P1-9 fault-injection | P2 | loader errors | audit task5 §P1-9; 44 warning на корпусе | fault-injection тесты (missing LAO, bad static CSX, MPSZ≠bg, door-miss); пинить 3 anim-count | `--test-case="*level loader*"` + новые | P1-3 |
+| P1-11 golden hash | P2 | screenshot harness | audit task5 §P1-11; 11/11 без golden | закоммитить golden-хэш/счётчики (или детерминированный derived-артефакт) и пинить | `build\bin\glview_screenshot_tests.exe` | — |
+| P1-7 camera | P10 | camera | audit task5 §P1-7; viewer ≠ hero-follow | извлечь игровую камеру (follow/parallax) из `Client.dll`; parity | — | P10 |
+| P0-3 | P2 | PAK malformed | audit §P0-3; корпус 0/N | побайтовый parity на битых архивах либо задокументировать robustness-отличие | `--test-case="*PAK*"` | D-013 |
+| P0-9 | P2 | CSX limits | audit §P0-9; D-015 | подтвердить/задокументировать лимиты (порт-политика) | `--test-case="*csx*"` | — |
+| P0-12 | P2 | ITM unknown/tail | audit §P0-12; 0/1848 | трассировать fallthrough>28 и политику хвоста в оригинале | static reverse + unit | D-012 |
+| P0-18 | P2 | PAD | audit §P0-18; 2450 anim, assert `>0` | пинить 2450; разобрать `Client.dll` PAD (не только editor) | `--test-case="*pad*"` | P4a-6 |
+| P1-4 | P2 | animation timing | audit §6; retail 0/84 | `delay==0→1` и origin `elapsed`=load-time (или Decision о сдвиге фазы) | `--test-case="*animation*"` | P0-16 |
+| P0-20 | P3 | CS/save cross-ref | audit §8 | аудит в P3a/P4a/P2-15; здесь не требуется | — | P3a/P4a/P2-15 |
+| P0-5 | P3 | VFS casefold | audit §P0-5; D-011; 0/N | задокументировать extension (Unicode-casefold) — parity не требуется | — | D-011 |
 
 ## P8-B10b — ambient groups (completed 2026-12-12)
 
