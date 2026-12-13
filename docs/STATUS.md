@@ -49,7 +49,8 @@ Production-код не менялся; расхождения ниже. Прио
 | ID | Приоритет | Подсистема | Evidence | Acceptance | Проверка | Зависимости |
 |---|---|---|---|---|---|---|
 | P1-3 | **P0** | loader ADSC↔anim/lao | audit §4 (`Client.dll` `0x1202da47/57`, loader `0x1202aeb6/adac`); `l3_2/l4_1/l4_2/l89_1_a` | файл `anim_<d.number>.csx` + `lao[d.number]` на каждое ADSC-описание, одна копия, без sort/`min(count,lao)`; зелёный all-level real-тест | `build\bin\gl_assets_real_tests.exe --test-case="*level loader*"` (+ новый all-level) | — |
-| P0-7 | **P0** | CSX transparent | audit §3 (`Client.dll` `0x12006cb4`); corpus 257/19704 (RGBA 203) | наименьший палитро-индекс `==transparent_color`, иначе 0 (не `bgr&0xFF`, не наибольший); 0 регрессий RGBA | `build\bin\gl_assets_tests.exe --test-case="*csx*"` + corpus sweep | — |
+| P0-7 | **P0** | CSX transparent | audit §3 (`Client.dll` `0x12006cb4`); corpus 257/19704 (RGBA 203) — temp-harness-derived, not repo-reproducible | наименьший палитро-индекс `==transparent_color`; on miss leave `[this+0xc2]` untouched (do not write); verify the ctor zero-initializes it to 0 as a prerequisite (не `bgr&0xFF`, не наибольший); 0 регрессий RGBA | `build\bin\gl_assets_tests.exe --test-case="*csx*"` + corpus sweep | prereq: ctor zero-init `[this+0xc2]` |
+| P0-7-repro | **P0** | test harness (CSX/SEF/LVL) | audit headline counts from uncommitted temp harnesses (`%TEMP%\p0audit\tool.cpp`, `%TEMP%\opencode\p1audit\*`) — not repo-reproducible | закоммитить минимальный CSX-transparent sweep-тест (+ SEF/LVL asset-sweep, если дёшево), воспроизводящий 257/19704 index, 203 RGBA и 247/175 SEF/pack | `build\bin\gl_assets_tests.exe` (новые тесты) | prerequisite к P0-7 fix |
 | P1-12 | P1 | masks/triggers | audit task5 §P1-12; `alt/mask_*` 157, `trigger_*.csx` 2018 | грузить/рисовать `alt/mask_*` (условие `[desc+0x8]&1`) и `trigger_*.csx` | real-свип `l*` + визуальный гейт (пользователь) | P1-3 |
 | P1-2/3 stale-laos | P2 | loader LAO | audit §3 (`l89_1_a` `N=5 > LAO 4`, EOF stale) | воспроизвести stale-поведение (повтор `lao[last]`/0) без падения | real-тест `l89_1_a` после P1-3 | P1-3 |
 | P0-19 | P2 | CSX frames | audit §7 (`0x120215f7` floor vs порт ceil); retail 0/83 | floor + отбрасывание остатка (или обоснованный Decision); real-data sweep 84 | `--test-case="*csx frames*"` + real sweep | P1-3 |
@@ -65,6 +66,7 @@ Production-код не менялся; расхождения ниже. Прио
 | P0-18 | P2 | PAD | audit §P0-18; 2450 anim, assert `>0` | пинить 2450; разобрать `Client.dll` PAD (не только editor) | `--test-case="*pad*"` | P4a-6 |
 | P1-4 | P2 | animation timing | audit §6; retail 0/84 | `delay==0→1` и origin `elapsed`=load-time (или Decision о сдвиге фазы) | `--test-case="*animation*"` | P0-16 |
 | P0-20 | P3 | CS/save cross-ref | audit §8 | аудит в P3a/P4a/P2-15; здесь не требуется | — | P3a/P4a/P2-15 |
+| P0-14-edge | P3 | LVL non-3.1 / strict-12 | audit §2/§10 (`GoldenLand.exe` loader `0x426807…` name-scan/skip; LVER `0x10003`); retail 175/175 3.1 | decide/verify оригинальное поведение: non-3.1 LVER-ветка и strict-12-block vs name-scan/skip (порт отвергает нестандартный `.lvl`) | static reverse + unit/real | — |
 | P0-5 | P3 | VFS casefold | audit §P0-5; D-011; 0/N | задокументировать extension (Unicode-casefold) — parity не требуется | — | D-011 |
 
 ## P8-B10b — ambient groups (completed 2026-12-12)
