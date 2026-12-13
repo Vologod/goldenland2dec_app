@@ -198,3 +198,145 @@ build\bin\gl_assets_tests.exe --test-case="*cp1251*,*VFS*,*PAK*" --success  # 28
 - Production-код и тесты не менялись.
 - Кодировка UTF-8 без BOM, `nul=0`; проверка — `nul=0`, `bom=False`.
 - Commit: см. `git log -1` (сообщение `docs: audit P0-1..P0-6 (PAK/VFS/cp1251)`).
+
+---
+
+# Задача 2: CSX / SDB / ITM / images (P0-7…P0-13)
+
+Дата: 2026-12-13. Режим: read-only research; production-код и тесты не
+менялись; данные игры не коммитятся (только counts/hash/пути). Метод:
+статика `Client.dll` / `GoldenLand.exe` (`llvm-objdump`, `llvm-strings`,
+`llvm-readobj`), полный corpus-sweep по всем 16 архивам, текущий код порта
+(`csx.cpp`, `sdb.cpp`, `itm.cpp`, `image.cpp`) и unit/real-тесты. Пиксельная и
+байт-в-байт сверка CSX сделана временным стендом вне репозитория
+(`%TEMP%\p0audit\tool.cpp`, линкуется с `build\libgl_assets.a`), который
+независимо реализует алгоритм из дизассемблера и сравнивает с портом; в
+репозиторий не добавлен.
+
+## Данные / ревизии
+
+`Client.dll` `FBF213B4…5C16` (ImageBase `0x12000000`), `GoldenLand.exe`
+`7854019E…09FF` (ImageBase `0x00400000`) — те же, что в Задаче 1.
+
+## 1. Data sweep (per-archive, суммы по 16 архивам)
+
+`glpak list <gd> --archive <name>` по каждому архиву (не merged-вид):
+
+| Тип | Всего по архивам | заявлено | Сверка |
+|---|---:|---:|---|
+| `.csx` | **19 705** (пустых 1) → **19 704 непустых** | 19 704 | ✔ (19705 − 1 пустой) |
+| `.bmp` | 2 960 (из них `items.pak` = **1 938**) | 1 938 | ✔ (`items.pak` ровно 1938; 2960 — сумма по всем) |
+| `.sdb` | **315** | 315 | ✔ |
+| `.itm` | **1 848** | 1 848 | ✔ |
+| `anim_*.csx` | **84** | 84 | ✔ |
+
+Merged VFS-вид (`glpak list`): `csx=19698`, `bmp=2959`, `sdb=306`,
+`itm=1848`. Разница с per-archive — overlay патчей: `csx` 7
+(`engineres.update.3`), `sdb` 9 (`sdb.update.3` 7 + `levels.update.3` 2),
+`bmp` 1 (`items.update.3`). Пустой CSX — один:
+`levels\pack\tl41\bitmaps\minimap.csx` (size 0), что и даёт «19 704
+непустых» из `formats.md`.
+
+## 2. P0-7…P0-13 — таблица
+
+| ID | Evidence | Статус | Пробел |
+|---|---|---|---|
+| P0-7 CSX заголовок/палитра/transparent | Декодер в `Client.dll`: строка `.csx` @ VA `0x12123be4` (file `0x108be4`, `.data1`; RVA `0x123be4`). Загрузчик VA `0x120061f4` (RVA `0x61f4`): читает `u32 color_count` (`0x120062d9`), `u32 transparent_color` (`0x12006304`), палитру `color_count*4` (`0x1200636d`), `u32 width` (`0x12006433`), `u32 height` (`0x12006470`), `height` `u32` row-offsets (`0x12006548`), `u32 compressed_size` (`0x12006689`), затем RLE. Настройка прозрачности VA `0x12006cb4` (RVA `0x6cb4`). Corpus 0/19704: заголовок (поля/порядок), палитра — **0 расхождений**; эквивалентность «height offsets + размер» vs портовых «height+1 offsets» подтверждена (последний offset порта = поле `compressed_size`). **Transparent-индекс расходится:** оригинал берёт **наименьший** индекс палитры, равный `transparent_color`; если такого нет — **не пишет** поле (свежий объект → 0), а не `transparent_color & 0xFF`. Порт (`csx.cpp:36-42`) берёт `transparent_bgr & 0xFF` и **наибольший** дубликат. Corpus: `transparent_index` отличается в **257/19704** файлах (`transparent_color` отсутствует в палитре — 252; дубликат в палитре — 5), итоговый RGBA отличается в **203/19704** (у 252 «нет в палитре» порт метит индекс `0xFF`, оригинал — 0; пример: `engineres\gpanel\anim\bar_ap.csx`, `levels\pack\l10_1\bitmaps\static\static_0.csx`, `tc=0x00ff00ff` → `port_ti=255`, `orig_ti=0`). Unit `test_csx.cpp:90-103` пинит именно расходящееся правило. | **contradicted** | Backlog: прозрачность = first palette entry == `transparent_color`, иначе оставить 0 (подтвердить инициализацию `[this+0xc2]`); highest→lowest. Видимый эффект на minimap/static/panel/font. |
+| P0-8 CSX RLE `0x69..0x6C` | RLE-декодер строки VA `0x1200587c` (RVA `0x587c`): `0x69` → 1 transparent (`[this+0xc2]`); `0x6A c n` → `c`×`n`; `0x6B v` → literal `v`; `0x6C n` → `n` transparent; иначе — literal байт. Декодирует ровно `width` пикселей (`eax = width`, пока не 0), переполнение строки → ошибка. Порядок/семантика операций **совпали**; независимый байт-парсер дал **0 расхождений RLE** на всех 19 447 не-спорных файлах (257 отличий — только значение transparent-индекса, см. P0-7). Тела строк: decode-loop VA `0x12006960` (`RVA 0x6960`). | **verified** | — |
+| P0-9 CSX лимиты | Загрузчик оригинала не содержит проверок пикселей/размера/палитры: `width*height` идёт прямо в `imul`-аллокацию (`0x120069ae`), `color_count` — прямо в `alloc(cc*4)`. Порт вводит `kMaxPixels=64Mi`, `kMaxDimension=1e6`, `palette ≤256` (`csx.cpp:7-8,17-18,25-29`; D-015). Corpus: `max_color_count=256`, `max_pixels=58 380 000` (1400×41 700) — в пределах. | **partial** | Лимиты — robustness-политика порта, не поведение оригинала; на корпусе не срабатывают. |
+| P0-10 SDB подпись/XOR `0xAA` | Corpus 315/315 `.sdb` (`sdb.cpp:7-26`): **290** с подписью `SDB ` (XOR не нужен), **25** без подписи → XOR `0xAA` **реально задействован**. Порт `Sdb::parse` — **315/315 OK**, всего `39 906` записей, **0** файлов с дубликатом `id`. `glpak decode-sdb` на unsigned-файлах даёт читаемый cp1251-текст: `sdb\items\tech_names.sdb` (1848 записей), `sdb\items\descriptions.sdb` (1848, русский), signed `sdb\hero.sdb` (28, русский). | **verified** | — (XOR-ветка доказана 25 реальными файлами; статический загрузчик SDB не трассирован — корпус достаточен). |
+| P0-11 ITM условные блоки по типу | Загрузчик ITM: `GoldenLand.exe` VA `0x41e450` (RVA `0x1e450`); строка `items\data\%i.itm` @ VA `0x483820` (file `0x50820`, `.data1`); под структуру 0xA0, поля читаются последовательно. Corpus 1848/1848: независимый walker (таблица `itm.cpp:39-86`) расходует **ровно** `size` — `tail_nonzero=0`, `fail=0`; `unknown_type=0`. Все типы 0…28 присутствуют (напр. `7:183, 21:78, 22:78, 26:329, 28:6, 8:1, 9:3, 10:3`); `with_effects=583`, `with_shell=173`. Таблица блоков (damage 0–7/11–14/28, spell 6/21/22, charge 6, healing 19/20, recipe 26, damage_type 8–10, effects кроме 21) **согласована с корпусом** (иначе были бы tail≠0 или fail). | **verified** (corpus) | Статическая таблица типов в оригинале не декодирована до конца; корпус подтверждает. |
+| P0-12 ITM неизвестный тип/хвост | Corpus: `unknown_type=0/1848`, `tail_nonzero=0/1848` — оба края **не задействованы** реальными данными. Оригинальный загрузчик найден (`0x41e450`), но fallthrough для типов >28 и политика хвостовых байт не трассированы. Порт: неизвестный тип проходит без блоков (`itm.cpp:26-27`), любой хвост — ошибка (`itm.cpp:87`); D-012 «пересмотреть». | **partial** | На реальных данных не проверяемо; статический разбор unknown/tail не завершён; нужен backlog, если поведение понадобится. |
+| P0-13 BMP/PNG/JPG → RGBA | `image.cpp:13-48` (stb_image). Corpus: **`items.pak` 1938 BMP** и **все 2960 BMP** по 16 архивам декодируются, **0 отказов**, 605 различных размеров. Форматы BMP на корпусе: `BI_RGB` (`biCompression=0`) — **8 bpp paletted 2902**, **24 bpp 57**; RLE/16/32-bpp нет. Для таких файлов stb == GDI/DirectDraw. | **verified** (corpus) | Оригинал использует GDI/DirectDraw; для простых `BI_RGB` 8/24 bpp расхождений нет, но экзотические BMP (RLE) не покрыты. |
+
+## 3. Детали P0-7 — расхождение прозрачности
+
+`Client.dll` `0x12006cb4`:
+```
+idx = 0; loop i=[0..color_count): if palette[i]==transparent_color { [this+0xc2]=i; return 1 }
+// не найдено: НЕ пишет [this+0xc2]; return 0 (поле остаётся прежним; свежий объект = 0)
+```
+Порт `csx.cpp:36-42`:
+```
+transparent_index = transparent_bgr & 0xFF;          // fallback
+for i = color_count-1 downto 0:                       // наибольший дубликат
+    if palette[i]==transparent_bgr { transparent_index=i; break; }
+```
+Следствия на корпусе (независимый парсер по дизассемблеру vs порт):
+
+- **252** файла: `transparent_color` отсутствует в палитре (все с `tc=0x00ff00ff`
+  — magenta colorkey). Порт ⇒ `transparent_index=255`; оригинал ⇒ `0`.
+  У **203** из них итоговый RGBA отличается (меняются alpha/цвета), у 49 —
+  визуально совпадает (нет спорных пикселей).
+- **5** файлов: палитра содержит дубликат `transparent_color`; порт берёт
+  наибольший индекс, оригинал — наименьший. RGBA при этом совпадает (оба
+  индекса дают один и тот же BGR → прозрачный), различается только номер.
+- Итого `transparent_index` различается в **257/19704**, RGBA — в **203/19704**.
+- `dim/palette` — 0 расхождений; RLE — 0 расхождений (кроме значения
+  transparent, см. выше).
+
+Примеры (per-archive): `engineres\gpanel\anim\bar_ap.csx`,
+`engineres\interface\console_fon.csx`,
+`levels\pack\l10_1\bitmaps\minimap.csx`,
+`levels\pack\l10_1\bitmaps\static\static_0.csx` — `tc=0x00ff00ff`,
+`port_ti=255`, `orig_ti=0`.
+
+## 4. Команды проверки (выполнено)
+
+```powershell
+$tools="I:\goldenland2dec\.local\toolchains";
+$env:PATH="$tools\llvm-mingw-20261006-ucrt-x86_64\bin;$tools\ninja;$tools\cmake\cmake-4.4.4-windows-x86_64\bin;$env:PATH"
+$env:GL_GAME_DIR="I:\Games\Златогорье-2"
+# per-archive counts
+foreach($a in @('engineres.pak',...,'wear.pak')){ build\bin\glpak.exe list $env:GL_GAME_DIR --archive $a }
+# CSX statics (.csx xref / loader / RLE / transparent)
+& $od -d --x86-asm-syntax=intel --no-show-raw-insn --start-address=0x120061f4 --stop-address=0x12006a00 "$env:GL_GAME_DIR\Client.dll"
+# ITM statics
+& $od -d --x86-asm-syntax=intel --no-show-raw-insn --start-address=0x41e450 --stop-address=0x41ea80 "$env:GL_GAME_DIR\GoldenLand.exe"
+# SDB corpus decode (unsigned XOR proof)
+build\bin\glpak.exe decode-sdb $env:GL_GAME_DIR --file 'sdb\items\tech_names.sdb'   --out "$env:TEMP\p0audit\tech.txt"   # 1848
+build\bin\glpak.exe decode-sdb $env:GL_GAME_DIR --file 'sdb\items\descriptions.sdb'  --out "$env:TEMP\p0audit\desc.txt"   # 1848, русский
+build\bin\glpak.exe decode-sdb $env:GL_GAME_DIR --file 'sdb\hero.sdb'                --out "$env:TEMP\p0audit\hero.txt"   # 28, русский
+# temp sweep tool (вне репо, линк с libgl_assets.a)
+clang++ --target=x86_64-w64-mingw32 -std=c++20 -O2 -I src\assets\include `
+  "$env:TEMP\p0audit\tool.cpp" build\libgl_assets.a build\third_party\miniz\libminiz.a -o "$env:TEMP\p0audit\tool.exe"
+& "$env:TEMP\p0audit\tool.exe" $env:GL_GAME_DIR
+```
+
+Вывод стенда (сокращённо):
+
+```
+CSX total=19705 empty=1 port_ok=19704 port_fail=0 orig_ok=19704 orig_fail=0
+CSX mismatches: dim=0 palette=0 transidx=257 indices=257 rgba=203; trans_not_in_pal=252 dup_trans=5 colcount>256=0
+CSX range: max_color_count=256 max_pixels=58380000 (1400x41700)
+SDB total=315 empty=0 sig=290 nosig=25 xor_on=25 port_ok=315 port_fail=0 entries_total=39906 dupid_files=0
+ITM total=1848 ok=1848 fail=0 tail_nonzero=0 unknown_type=0 with_effects=583 with_shell=173
+BMP total=2960 ok=2960 fail=0 distinct_dims=605
+```
+
+BMP-форматы (merged, 2959 шт.): `bit=24 comp=0` → 57; `bit=8 comp=0` → 2902.
+
+## 5. Files changed / commit / encoding
+
+- Дописан этот раздел `P0-7…P0-13` в `docs/research/parity-audit-p0-p1-2026-12-13.md`.
+- Обновлены строки P0-7…P0-13 в `docs/research/parity-matrix.md`.
+- Production-код/тесты не менялись; временный стенд — вне репозитория
+  (`%TEMP%\p0audit\`), не коммитится.
+- Кодировка UTF-8 без BOM, `nul=0`; проверка — `nul=0`, `bom=False`.
+- Commit: `docs: audit P0-7..P0-13 (CSX/SDB/ITM/images)` (hash — `git log -1`).
+
+## 6. Open questions / concerns
+
+- **P0-7 (главное):** порт метит индекс `transparent_bgr & 0xFF` (0xFF для
+  magenta colorkey), оригинал — наименьший совпавший индекс или 0. Реально
+  меняет RGBA у 203/19704 CSX (minimap, static_0, панель, шрифт). Нужен
+  backlog-фикс. Остаточный вопрос: гарантирована ли инициализация
+  `[this+0xc2]` в 0 конструктором объекта (в загрузчике — не пишется).
+- **P0-11:** статическая таблица условных блоков в `GoldenLand.exe` не
+  декодирована полностью; `verified` опирается на corpus 1848/1848 (tail=0) и
+  найденный загрузчик `0x41e450`.
+- **P0-12:** неизвестный тип (>28) и хвостовые байты отсутствуют в корпусе
+  (0/1848); поведение оригинала для них не подтверждено.
+- **P0-13:** проверены только `BI_RGB` 8/24 bpp; RLE/16/32-bpp BMP в корпусе
+  нет, поэтому stb-vs-GDI по ним не сверялся.
+- Статический загрузчик SDB не трассирован; XOR доказан 25 реальными файлами.
