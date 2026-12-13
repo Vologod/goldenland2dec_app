@@ -340,3 +340,225 @@ BMP-форматы (merged, 2959 шт.): `bit=24 comp=0` → 57; `bit=8 comp=0` 
 - **P0-13:** проверены только `BI_RGB` 8/24 bpp; RLE/16/32-bpp BMP в корпусе
   нет, поэтому stb-vs-GDI по ним не сверялся.
 - Статический загрузчик SDB не трассирован; XOR доказан 25 реальными файлами.
+
+---
+
+# Задача 3: LVL / LAO / SEF / PAD / frames / CS-save (P0-14…P0-20)
+
+Дата: 2026-12-13. Режим: read-only research; production-код и тесты не менялись;
+данные игры не коммитятся (только counts/пути). Метод: статика `GoldenLand.exe`
+/ `Client.dll` / `Server.dll` (`llvm-objdump`, `llvm-strings`, `llvm-readobj`,
+byte-search), полный corpus-sweep, текущий код порта и real/unit-тесты. Revision'ы
+файлов — те же, что в Задаче 1 (`GoldenLand.exe` `7854019E…09FF`, `Client.dll`
+`FBF213B4…5C16`, `Server.dll` `418E2560…C837`).
+
+## 0. Counts (merged VFS, 16 архивов)
+
+| Тип | Count |
+|---|---:|
+| `.lvl` | 175 |
+| `.lao` | 33 (84 записи `(height,delay)`) |
+| `.sef` | 261 |
+| `.pad` | 276 (2450 анимаций) |
+| `layer.jpg` | 175 |
+| `anim_*.csx` | 84 |
+| `.csx` | 19698 |
+
+`glpak list` merged = 33662 строки; per-archive суммы совпадают с Задачей 2.
+
+## 1. Real/unit tests (выполнено)
+
+```powershell
+$env:GL_GAME_DIR="I:\Games\Златогорье-2"
+build\bin\gl_assets_real_tests.exe --test-case="*level*,*lao*,*sef*,*person*,*pad*,*frames*" --success
+build\bin\gl_assets_tests.exe --test-case="*frames*" --success
+```
+
+```
+[real] test cases: 13 | 13 passed | 0 failed | 48 skipped
+[real] assertions: 8519 | 8519 passed | 0 failed
+[unit] test cases:  5 |  5 passed | 0 failed | 288 skipped
+[unit] assertions: 60 | 60 passed | 0 failed
+```
+
+stdout real-тестов: `real data parsed LVL: 175/175`; `real data parsed LAO: 33/33
+across 33 packs`; `real data .sef: entries=261 parsed=261 failures=0`; `real data
+.pad: entries=276 parsed=276 failures=0 animations=2450`.
+
+## 2. P0-14 — LVL: 12 блоков / точный payload
+
+Порт: `lvl.cpp:10-43` (`kBlockNames` 12, `read_block` строгий порядок + size),
+`221-332` (payload-проверки и `trailing data after BLK_LFLS`). Real-тест
+`test_real_levels.cpp:60-98` пинит `total == 175`, `parsed == total`, `chunks`
+непусты; сами 12 блоков/payload проверяет `parse_lvl`.
+
+Оригинал (`GoldenLand.exe`, ImageBase `0x00400000`): загрузчик уровня VA
+`0x426807…0x4272cf`. Чтение блока — `0x401000`: читает 8 байт (2×u32) имени,
+сравнивает с ожидаемым; при несовпадении читает `u32 size` и **пропускает**
+`size` байт (`0x40104e…0x401063`), затем пробует следующий блок. То есть это
+name-scan/skip, а не строгая последовательность. Строки (file offset → VA в
+`.data1`): `BLK_LVER` `0x51c20→0x484c20`, `BLK_MPSZ` `0x484c2c`, `BLK_MHDR`
+`0x484c50`, `BLK_MDSC` `0x484c5c`, `BLK_SDSC` `0x484c78`, `BLK_ADSC`
+`0x484c84`, `BLK_TDSC` `0x484c90`, `BLK_CGRP` `0x484c9c`, `BLK_SENV`
+`0x484ca8`, `BLK_DOOR` `0x484cb4`.
+
+- **Версия.** `LVER` читается как `u32` (`0x4011ac`) и кладётся в `[obj+0x314]`
+  (`0x426817…0x426831`). Ветвление: `cmp edx,0x10003` (`0x426b47`, `0x426ddc`,
+  `0x427206`). `0x10003` = LE `03 00 01 00` = major 3, minor 1. Для версии 3.1
+  SDSC/ADSC/TDSC/CGRP читаются в одном порядке; для иной версии — другой
+  (лишнее поле, имя = константа `_NOT_DEFINED_` `0x484c68`). Corpus: **175/175
+  LVL — version 3.1**. Порт version не ветвит и всегда использует 3.1-layout;
+  на retail это 0 расхождений, но non-3.1 не моделируется. Unit
+  `test_lvl.cpp:218-219` использует 3.7 — это не oracle оригинала.
+- **DOOR.** Оригинал: count `u32`, затем **6** строк на запись
+  (`0x427318…0x4275a7`), запись 0x18C байт. Порт `parse_doors`
+  (`lvl.cpp:195-218`) читает 6 строк и берёт `fields[0]`/`fields[3]`. Corpus:
+  226 дверей. Совпадает.
+- **SENV.** Оригинал: `BLK_SENV` передаётся в vtable-объект (`0x4272aa…
+  0x4272cd`); поля разбирает отдельный обработчик. Порт `parse_environment`
+  (`lvl.cpp:147-193`) и real-тест `audio real: level environment from BLK_SENV`
+  проходят; 25 уровней с пустым SENV. Layout порта на корпусе не падает
+  (0/175), но внутренний парсер оригинала в этом срезе не декодирован.
+- **WTHR/LFLS.** Строк `BLK_WTHR`/`BLK_LFLS` **нет ни в одном** из трёх
+  бинарников (ASCII byte-search по всему файлу). Реальный `.lvl` содержит все
+  12 блоков в порядке `LVER,MPSZ,MHDR,MDSC,SDSC,ADSC,TDSC,CGRP,SENV,WTHR,DOOR,LFLS`
+  (проверено на `l1_1`). Порт валидирует `WTHR size==4` и `LFLS u32`
+  (`lvl.cpp:310-326`), оригинал их не читает — это расширение порта/редактора.
+
+**Статус: verified (corpus 3.1).** Расхождения (на данных 0/175): строгий
+12-блочный порядок и WTHR/LFLS-валидация отличаются от name-scan/skip
+оригинала; non-3.1-ветка не моделируется.
+
+## 3. P0-15 — walk-grid / проходимость
+
+Порт: `walk_grid.cpp:16-39` (слово `relief | sound<<16`, биты `0x100<<sub`,
+`sub=(x&1)+2*(y&1)`, чанк 2×2 тайла). Live-факт: `world+0x330`, геттер
+`FUN_00426234`, vtable `0x484a00`, `l1_1` 230×224 = **51520** клеток, 18028
+blocked, **0/51520** расхождений (`p4b2-walkability-pathfinding.md:73-96`;
+`parity-audit-p4.md` C1–C4; real `test_walk_grid.cpp:106-118`).
+
+Чанки хранятся в файловом порядке (`lvl.cpp:261-271`, индекс
+`cx*chunk_height+cy`); column-major строится в `build_walk_grid` — это портовая
+деталь, подтверждённая live-сверкой 0/51520, а не отдельный формат LVL.
+
+**Статус: verified.**
+
+## 4. P0-16 — LAO `(height,delay)`
+
+Порт: `lao.cpp:11-31` — последовательность LE-пар `(u32 height, u32 delay)`,
+size%8. Real: 33/33 файла, 33 pack'а (`test_real_levels.cpp:100-138`).
+
+Оригинал (`Client.dll`, ImageBase `0x12000000`): LAO-путь
+`levels\pack\%s\data\animated\%s.lao` @ file `0x109bfc` (VA `0x12124bfc`),
+anim-путь `anim_%d` @ `0x12124c20`. Загрузчик VA `0x1202ae76`: два `ReadFile`
+по 4 байта → height (`[ebp-0x844]`), delay (`[ebp-0x840]`), затем ctor
+`0x120215b4` получает height/delay. Ctor: `frame_count = image_height / height`
+(`idiv` `0x120215f7`), `>0x80` → ошибка (`0x12021601`); `delay` пишется в
+`[obj+0x20]/[obj+0x24]`, при `delay<=0` ставится `1`
+(`0x12021721`/`0x1202182a`). Кадры: y = 0, height, 2·height, … (`0x1202164f`).
+
+Corpus: 84 записи, height 22..1488, delay **50..100**, 0 нулевых/отрицательных.
+Единица `delay` в бинарнике явно не названа (ms — по `animation_frame_index`
+порта, который делит `elapsed_ms`); в data `delay==0` не встречается (0/84).
+
+**Статус: verified (parse).** Пробелы: unit `delay` не доказан из бинарника;
+`delay==0` порт рисует кадр 0 (`render/animation.cpp:7`), оригинал ставит 1
+(0/84 на данных).
+
+## 5. P0-17 — SEF: pack/persons/cell_groups
+
+Порт: `sef.cpp` (самописный `Lexer`, секции `pack`, `persons`,
+`points_entrance`, `cell_groups`, `triggers`, `doors`; неизвестные ключи
+игнорируются, `{...}` — `skip_balanced`). Real: 261/261 `.sef`
+(`test_real_persons.cpp:195-232`), `l1_1` — 16 persons, 9 cell groups,
+15 person-скриптов (`:89-193`).
+
+Оригинал (`Server.dll`, ImageBase `0x14000000`): SEF-загрузчик VA
+`0x14031409…0x140315a4`. Секции сравниваются со строками `pack:`
+(`0x1408fefc`), `persons:` (`0x1408ff3c`), `points_entrance:` (`0x1408ff28`),
+`cell_groups:` (`0x1408ff18`), `triggers:` (`0x1408ff0c`), `doors:`
+(`0x1408ff04`); при несовпадении — переход к следующему токену
+(`0x14031549→0x140315a4`), т.е. неизвестная секция пропускается. Person-поля:
+`direction`, `radius`, `route`, `route_type`, `tribe`, `scr_dialog`, `scr_inv`
+(`0x82b94…0x82be4`) — порт использует ровно эти имена.
+
+**Статус: verified (corpus+keys).** Точный лексер/грамматика (кавычки,
+комментарии, вложенные `{}`) — портовая реализация; побайтовой сверки
+токенайзера нет.
+
+## 6. P0-18 — PAD: header/masks/crops/shadow/trailer
+
+Порт: `pad.cpp:196-279` (`PAD `, `dataSize`, `masks`, 12-байтный header;
+per-anim `size,delay,framesPerRow,frameWidth,frameHeight,anchorX/Y,
+movementX/Y float`, crops-table, shadow-frame, shadow-crops; trailer
+`u32 count + count*(i32,i32)` и повторные анимации, `read_trailing`
+`pad.cpp:162-193`).
+
+Corpus sweep (temp-стенд по `libgl_assets`, вне репо): **276 файлов, 2450
+анимаций, 0 fail**, 0 `delay<=0`, 191495 crop-прямоугольников, 315640
+shadow-crop, `max framesPerRow = 33`; типы `0x1:181,0x2:179,0x4:276,0x8:264,
+0x10:276,0x20:179,0x40:86,0x80:267,0x100:273,0x400:181,0x10000:169,
+0x20000:55,0x40000:25,0x80000:39`.
+
+Формат — из редактора `DarkContact/GoldenLandEditor` (`PAD_Parser.cpp`,
+`formats.md:169-217`), а не из `Client.dll`; спец-файл
+`persons/l0.p1081_interwizards07/*.pad` содержит trailer-анимации и проходит.
+
+**Статус: partial.** Тест `test_real_persons.cpp:46-87` пинит только
+`animations > 0` (2450 видно в stdout, но не assert); оригинальный
+`Client.dll`-парсер PAD в этом срезе не декодирован; crops/shadow рендером не
+потребляются (P4a-6).
+
+## 7. P0-19 — CSX frames по LAO
+
+Порт: `csx_frames.cpp:12-44` — `frame_count = ceil(image_height/frame_height)`,
+последний кадр обрезается до остатка. Unit `test_csx_frames.cpp` 5/5
+(60 assertions), включая «last frame may be shorter».
+
+Оригинал (`Client.dll` ctor `0x120215b4`): `frame_count = floor(image_height /
+height)` (`idiv` `0x120215f7`), `>0x80` → ошибка; кадры y = 0, height,
+2·height, … — **остаток отбрасывается**, короткого последнего кадра нет.
+
+Corpus: 84 `anim_*.csx`; 28 уровней с `BLK_ADSC`; 85 описаний; 82/82 реально
+используемых `anim_<i>.csx` декодируются и нарезаются по `lao[i].height` без
+ошибок; у всех `image_height % height == 0` (0 коротких кадров). Расхождения
+описаний и LAO: `l3_2` (3/2), `l4_1` (2/1), `l4_2` (2/1) — это P1-3
+(ADSC↔anim/lao mapping), не frame-slice. Не используются 2 файла:
+`l9_2/anim_0.csx` (у LVL нет BLK_ADSC) и `l89_1_a/anim_4.csx` (LAO 4 записи).
+
+**Статус: partial.** Порт (ceil) отличается от оригинала (floor) только на
+не-кратных images; retail 0/83. Real-data sweep в тестах отсутствует (только
+синтетический unit); mapping — P1-3.
+
+## 8. P0-20 — CS / person_script / save (cross-reference)
+
+Только cross-reference: evidence принадлежит P3a/P4a/P2-15. CS — `cs.cpp`,
+`parity-matrix` P3-1…P3-3 (555/555, 338977 nodes, partial); person-скрипты —
+`person_script.cpp`, P4a-8 (15/15 `l1_1`); save — `save.cpp`, P2-12/P2-15
+(header anonymous/28, payload decode/load, writer). В этом срезе не
+аудировалось.
+
+**Статус: partial (cross-ref).**
+
+## 9. Files changed / commit / encoding
+
+- Дописан раздел `P0-14…P0-20` в `docs/research/parity-audit-p0-p1-2026-12-13.md`.
+- Обновлены строки P0-14…P0-20 в `docs/research/parity-matrix.md`.
+- Production-код/тесты не менялись; временные стенды — вне репозитория
+  (`%TEMP%\p3audit\`), не коммитятся.
+- Кодировка UTF-8 без BOM, `nul=0`; проверка — `nul=0`, `bom=False`.
+- Commit: `docs: audit P0-14..P0-20 (LVL/LAO/SEF/PAD/frames/CS)`.
+
+## 10. Open questions / concerns
+
+- **P0-14:** оригинал не читает `BLK_WTHR`/`BLK_LFLS` (строк нет); порт требует
+  12 блоков и валидирует их. Files с иным набором/порядком блоков порт отвергнет,
+  оригинал — нет. Non-3.1 LVER-ветка оригинала (`_NOT_DEFINED_`) не
+  моделируется; retail 175/175 — 3.1.
+- **P0-16:** unit `delay` не доказан из бинарника; `delay==0` расходится
+  (порт кадр 0 / оригинал 1), на data 0/84.
+- **P0-18:** тест не пинит 2450; формат из редактора, не из `Client.dll`.
+- **P0-19:** ceil vs floor — расхождение на не-кратных images (retail 0/83);
+  real-data sweep отсутствует; ADSC↔anim/lao mismatch — P1-3.
+- **P0-17:** лексер/грамматика — портовая; key-set и skip неизвестных секций
+  подтверждены `Server.dll`.
