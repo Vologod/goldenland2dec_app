@@ -2,6 +2,21 @@
 
 Обновлено: 2026-12-13
 
+## Session checkpoint (2026-12-13)
+
+- **P0–P1 parity audit complete (D-138):** 32 строки `parity-matrix`
+  (P0-1…P0-20, P1-1…P1-12) ре-верифицированы против оригинальных
+  бинарников/данных и порта: **16 verified / 12 partial / 1 unverified /
+  2 contradicted / 1 superseded** (0 missing). Открытые расхождения — в
+  разделе `## P0–P1 audit backlog (2026-12-13)` ниже; отчёт —
+  `docs/research/parity-audit-p0-p1-2026-12-13.md`. Production-код не
+  менялся.
+- **Tree state:** коммит `docs: close P0-P1 parity audit and backlog` (`6f24faa`)
+  и фикс-раунд (label P1-1 + этот checkpoint) — локальные; `main` опережает
+  `origin/main`, push не выполнялся (по указанию).
+- **Дальше:** приоритетный backlog — P1-3 (P0, ADSC↔anim/lao) и P0-7 (P0,
+  CSX transparent); затем P1-12/P1-8/P1-9/P1-11 и P1-7 (P10).
+
 ## Session checkpoint (2026-12-12, end)
 
 - HEAD `c1f3fbb`; дерево чистое; `main` = `origin/main` (последний push

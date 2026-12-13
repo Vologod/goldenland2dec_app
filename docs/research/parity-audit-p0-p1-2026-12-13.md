@@ -929,8 +929,8 @@ sentinel `mask_4294967295`/`0xFFFFFFFF`), 3 `animation count mismatch`
   retail 0/83 (все `image_height%height==0`).
 - **P0-16 (partial):** unit `delay` не доказан из бинарника; `delay<=0 → 1`
   извлечён (`0x12021721`/`0x1202182a`), порт рисует кадр 0; retail 0/84.
-- **P1-1 (partial):** `layer.bmp` fallback (`0x12124ca8`/`0x1202b419`) не
-  реализован; retail 175/175 `layer.jpg` → 0.
+- **P1-1 (verified; layer.bmp fallback missing):** `layer.bmp` fallback
+  (`0x12124ca8`/`0x1202b419`) не реализован; retail 175/175 `layer.jpg` → 0.
 - **P1-8 (partial):** DirectDraw-Blt фильтрация/colorkey и GDI-текст статически
   не изолированы (импорты DDRAW+GDI32 подтверждены).
 - **P1-9 (partial):** 44 warning на корпусе (40 sentinel-mask, 3 anim-count,
