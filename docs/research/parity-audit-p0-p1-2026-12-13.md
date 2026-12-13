@@ -562,3 +562,207 @@ Corpus: 84 `anim_*.csx`; 28 уровней с `BLK_ADSC`; 85 описаний; 8
   real-data sweep отсутствует; ADSC↔anim/lao mismatch — P1-3.
 - **P0-17:** лексер/грамматика — портовая; key-set и skip неизвестных секций
   подтверждены `Server.dll`.
+
+---
+
+# Задача 4: P1 loader / statics / animations (P1-1…P1-5)
+
+Дата: 2026-12-13. Режим: read-only research; production-код и тесты не менялись;
+данные игры не коммитятся (только counts/имена/пути). Метод: статика `Client.dll`
+(`llvm-objdump`, `llvm-strings`, `llvm-readobj`, byte-search) + `GoldenLand.exe`
+для пути LVL, разбор реальных `.lvl`/`.lao` (собственный байт-парсер ADSC/LAO),
+текущий код порта (`level_loader.cpp`, `level_screen.cpp`, `animation.cpp`) и
+real-тест `test_level_loader.cpp`. Revision `Client.dll`
+`FBF213B4B820E767A529556D0F7E4D29EE2202E7E39C3E49043F49D55DAB5C16`
+(ImageBase `0x12000000`), `GoldenLand.exe` `7854019E…09FF` (ImageBase
+`0x00400000`).
+
+## 0. Ключевой результат
+
+**P1-3 разрешён: оригинал связывает ADSC-описание с анимацией по полю
+`number`, а не по индексу после сортировки.** Рендер анимаций
+(`FUN_1202d984`) индексирует массив анимаций через `[desc+0x114]` (это `number`:
+`imul ecx,[eax+0x114],0x858; add ecx,[edx+0x11c]`), а загрузчик читает
+`anim_<i>.csx`+`lao[i]` для `i = 0..max(number)`; эффективно — **`anim_<number>.csx`
+нарезается по `lao[<number>]` и рисуется в `(desc.x, desc.y)`, по одной копии на
+каждое ADSC-описание**. Порт (`level_loader.cpp:224-268`) сортирует описания по
+`number` и грузит `anim_<sorted_index>`+`lao[i]` с `min(count, lao)` — это
+**противоречит** оригиналу на `l3_2/l4_1/l4_2/l89_1_a` (см. §3). Аналогично для
+статики: оригинал тоже выбирает `static_<number>` (по `number`), поэтому P1-2
+совпадает с портом.
+
+## 1. Дизасм загрузчика: `Client.dll` VA `0x1202aa00…0x1202b240`
+
+Одна функция строит из контейнера уровня массивы масок/alt-масок/статики/анимаций.
+Коллекции берутся из объекта `[0x12110f3c]` (vtable):
+
+- **маски**: `+0x38` count / `+0x20` element, `number` в `+0xc`;
+- **статика (SDSC)**: `+0x40` count / `+0x24` element, `number` в `+0x114`;
+- **анимации (ADSC)**: `+0x3c` count / `+0x28` element, `number` в `+0x114`.
+
+Для массива считается `N = max(number) + 1` (цикл `0x1202aa22`, `0x1202aa95`,
+`0x1202af85`), затем выделяется `N` элементов: статика/маски stride **200**
+(`0x1202aae4…`, `0x1202afe2…`), анимации stride **`0x858`** (`0x1202adbb`).
+Имена файлов строятся `sprintf` с двумя аргументами `(format, pack, index)`:
+
+| Формат | VA (file) | push index | xref |
+|---|---|---|---|
+| `levels\pack\%s\bitmaps\masks\mask_%d` | `0x12124b70` (`0x109b70`) | `ebx` (`0x1202ab75`) | `0x1202ab7d` |
+| `levels\pack\%s\bitmaps\masks\alt\mask_%d` | `0x12124bb4` | `ebx` | `0x1202acf1` |
+| `levels\pack\%s\data\animated\%s.lao` | `0x12124bfc` | — (`pack`×2) | `0x1202ae47` |
+| `levels\pack\%s\bitmaps\animated\anim_%d` | `0x12124c20` | `ebx` (`0x1202aeb6`) | `0x1202aebe` |
+| `levels\pack\%s\bitmaps\static\static_%d` | `0x12124c5c` | `ebx` (`0x1202b070`) | `0x1202b078` |
+| `levels\pack\%s\bitmaps\layer.jpg` | `0x12124c84` | — | `0x1202b3db` |
+| `levels\pack\%s\bitmaps\layer.bmp` | `0x12124ca8` | — (fallback) | `0x1202b41f` |
+
+Важно: `%d` = **счётчик цикла `ebx`** (0…N−1), а не `number[i]`; `N = max(number)+1`.
+Для анимаций LAO читается последовательно (`ReadFile` 4+4 Б на каждой итерации
+`0x1202ae76`, height в `[ebp-0x844]`, delay в `[ebp-0x840]`) и передаётся в ctor
+`0x120215b4` (`this=&anims[i]`). Alt-маска грузится только если у описания
+установлен бит `[desc+0x8] & 1` (`0x1202acb5`). `layer.jpg` — первичный,
+`layer.bmp` — фолбэк при неудаче (`jne 0x1202b48e`).
+
+## 2. Дизасм рендера: `0x1202d53c` (статика), `0x1202d984` (анимации)
+
+**Статика `FUN_1202d53c`** (D-036 RVA `0x2d53c` подтверждён): итерирует описания
+через `vtable+0x40`/`+0x24`, для каждого `eax`:
+
+```
+[0x1202d57f] mov edx,[eax+0x114]        ; number
+[0x1202d616] lea esi,[edx+edx] ...       ; number*200
+[0x1202d638] add ecx,[edi+0x118]         ; &statics[number]
+[0x1202d64c] add edi,[eax+0x10c]         ; x
+[0x1202d62e] add esi,[eax+0x110]         ; y
+```
+
+То есть рисуется `statics[number]` (файл `static_<number>.csx`) в `(x,y)`.
+
+**Анимации `FUN_1202d984`** (D-036 RVA `0x2d984` подтверждён): итерирует описания
+через `vtable+0x3c`/`+0x28`, для каждого `eax`:
+
+```
+[0x1202da47] imul ecx,[eax+0x114],0x858  ; number*0x858
+[0x1202da57] add ecx,[edx+0x11c]         ; &anims[number]
+[0x1202da5f] mov edx,[eax+0x10c]         ; x
+[0x1202da65] mov eax,[eax+0x110]         ; y
+[0x1202da8b] call 0x12021524             ; draw(anims[number], x, y)
+```
+
+Позиция `(desc.x, desc.y)` используется напрямую — вычитания половины размера нет
+→ **anchor = левый верхний угол** (статика и анимации). Значит эффективное правило
+оригинала: **файл = `anim_<number>.csx`, кадр/размер = `lao[number]`, позиция =
+описание с этим `number`; несколько описаний с одним `number` → один и тот же файл
+рисуется несколько раз.**
+
+## 3. P1-3 — разрешение `contradicted` (данные)
+
+`l1_1` (единственный уровень, который пинит тест): ADSC `numbers=[0,1]`, LAO=2,
+`anim_0/anim_1` → sorted-index == number, совпадение **случайное**.
+`test_level_loader.cpp:42-74` проверяет именно `l1_1`.
+
+Реальные проблемные уровни (ADSC из LVL, LAO из `<pack>.lao`, файлы из VFS):
+
+| Level | ADSC `(number,name,x,y)` в файловом порядке | файлы | LAO | Оригинал (`number`) | Порт (sort+index, `min(count,lao)`) |
+|---|---|---|---|---|---|
+| `l3_2` | `1 (432,783)`, `0 (2087,230)`, `0 (579,-272)` | `anim_0,anim_1` | 2 | `anim_1@(432,783)`, `anim_0@(2087,230)`, `anim_0@(579,-272)` | `anim_0@(2087,230)`, `anim_1@(579,-272)` — потерян `(432,783)`, подмена в `(579,-272)` |
+| `l4_1` | `0 L4_1_ANIM_0 (57,305)`, `0 L4_1_ANIM_0_1 (1932,691)` | `anim_0` | 1 | `anim_0` в обеих точках | одна копия `@(57,305)` — вторая потеряна |
+| `l4_2` | `0 (2159,1789)`, `0 (2523,1577)` | `anim_0` | 1 | `anim_0` в обеих точках | одна копия `@(2159,1789)` |
+| `l89_1_a` | `1 …anim_1 (688,1106)`, `2 …anim_2 (982,2148)`, `4 …anim_4 (2200,1866)`, `0 …anim_0 (1388,2395)` | `anim_0..anim_4` | 4 | `anim_1,anim_2,anim_4,anim_0` (max=4→N=5) | `anim_0,anim_1,anim_2,anim_3` — для `number=4` взят `anim_3`, `anim_4` не рисуется |
+
+`name`-поля (`L89_1_A_anim_4`, `L4_1_ANIM_0_1`) подтверждают `number → файл`.
+Примечание `l89_1_a`: `N=max+1=5`, но LAO содержит 4 записи → 5-й `ReadFile`
+(height/delay для `anim_4`) читается за EOF и оставляет прежние значения
+`[ebp-0x844]/[ebp-0x840]` (т.е. от `lao[3]`); точное stale-поведение не пинится,
+но выбор `anim_4` для `number=4` доказан.
+
+**Verdict P1-3 = `contradicted`.** Точное правило оригинала (для backlog):
+1. для каждого ADSC-описания `d`: файл `bitmaps/animated/anim_<d.number>.csx`,
+   нарезка/тайминг по `lao[d.number]` (height/delay), позиция `(d.x, d.y)`;
+2. одна копия на каждое описание; дубли `number` → один файл в разных позициях;
+3. грузить `anim_0..anim_(max(number))` и `lao` по индексу (=номеру); **не**
+   сортировать и **не** ограничивать `min(ADSC_count, LAO_count)`.
+
+## 4. P1-1 — SEF → pack → LVL → `layer.jpg`
+
+- LVL-путь `levels\lvl\%s.lvl` — `GoldenLand.exe` file `0x51b94`; pack берётся из
+  SEF (`pack:`) → `levels\lvl\<pack>.lvl`.
+- Фон — `levels\pack\%s\bitmaps\layer.jpg` `0x12124c84` (`0x1202b3d5`), фолбэк
+  `layer.bmp` `0x12124ca8` (`0x1202b419`).
+- Порт (`level_loader.cpp:34-56,75-142`) повторяет цепочку точно, но **не**
+  пробует `layer.bmp`. На retail 175/175 pack имеют `layer.jpg` → влияния 0.
+- Несовпадение фона и `BLK_MPSZ` — только `warning` (оригинал просто грузит).
+**Статус: verified (цепочка).** Пробел: `layer.bmp`-фолбэк не реализован (minor).
+
+## 5. P1-2 — статика
+
+- Оригинал: `static_<number>.csx` (по `number`), anchor = левый верхний угол,
+  порядок отрисовки = порядок описаний в контейнере (`vtable+0x40`).
+- Порт (`level_loader.cpp:176-203`) грузит `static_<description.number>` — по
+  `number`, **совпадает**; anchor top-left (порт рисует по `object.x/y`).
+- Порядок: порт сортирует по `number`, оригинал — container order; для P1-baseline
+  это расхождение, но финальная композиция — Y-sort (A7/D-036) → порядок
+  **superseded**. Дубли `number` порт грузит повторно (как оригинал).
+- Гэпы/битые `static_<number>`: оригинал оставляет пустой слот, порт — `warning+skip`
+  (error-policy, P1-9).
+**Статус: verified (mapping/anchor)** с оговоркой про порядок (superseded).
+
+## 6. P1-4 — тайминг анимаций
+
+- Формула (кадр): `FUN_12021b60`, `frame_index = ((t - start) / delay) % frame_count`,
+  целочисленно (`div ecx` `0x12021bc0`/`0x12021be5`/`0x12021c04`, `idiv ecx`
+  `0x12021cc6`/`0x12021cda`).
+- Таймер `[0x120f51b0]` — delay-import слот; его значение указывает на ASCII
+  `GetTickCount` (file `0xf6632`) → **единица `delay` = миллисекунды** (единственные
+  импорты времени — `GetTickCount`/`timeGetTime`, оба ms).
+- `start` = `[obj+0x838]`, записывается в `0x12021554` → `0x12021cf0(now)` при
+  загрузке уровня; зацикливание: `0x12021d10(arg=0)` ставит `[+0x83c]=0`,
+  `[+0x844]=1` → простой `% frame_count` (цикл).
+- `delay <= 0 → 1` в ctor `0x1202161d`/`0x12021721` (совпадает с P0-16).
+- Порт `animation.cpp:5-9` — та же формула при `delay>0`; `delay==0` порт возвращает
+  кадр 0, оригинал хранит `1` (retail `delay==0` 0/84). `elapsed` origin: порт —
+  host clock, оригинал — время загрузки уровня (постоянный сдвиг фазы, цикл тот же).
+**Статус: partial.** Формула и unit (ms) — подтверждены; расхождение `delay==0`
+и origin `elapsed` (minor; 0/84 на данных).
+
+## 7. P1-5 — порядок отрисовки
+
+Заменён A7 (D-036, Y-sort статика/LAO/персоны: `FUN_120c8e68`, comparator
+`FUN_1202bbdc`) и A8 (D-037, маски). Baseline `фон → статика → анимации` из P1
+**superseded**. Остаточное: порт-`render` (`level_screen.cpp:574-590`) рисует
+статику → анимации → Y-sort только персон, т.е. единый Y-sort всех объектов
+(D-036) ещё не реализован; это территория A7/D-036, не P1.
+**Статус: superseded (A7/A8).**
+
+## 8. Команды проверки (выполнено)
+
+```powershell
+$tools="I:\goldenland2dec\.local\toolchains"
+$env:PATH="$tools\llvm-mingw-20261006-ucrt-x86_64\bin;$env:PATH"
+$gd="I:\Games\Златогорье-2"
+$od="$tools\llvm-mingw-20261006-ucrt-x86_64\bin\llvm-objdump.exe"
+& $od -d --x86-asm-syntax=intel --no-show-raw-insn --start-address=0x1202aa00 --stop-address=0x1202b500 "$gd\Client.dll"
+& $od -d --x86-asm-syntax=intel --no-show-raw-insn --start-address=0x1202d53c --stop-address=0x1202d700 "$gd\Client.dll"
+& $od -d --x86-asm-syntax=intel --no-show-raw-insn --start-address=0x1202d984 --stop-address=0x1202db60 "$gd\Client.dll"
+& $od -d --x86-asm-syntax=intel --no-show-raw-insn --start-address=0x12021524 --stop-address=0x12021e20 "$gd\Client.dll"
+# ADSC/LAO парсинг реальных файлов (l1_1,l3_2,l4_1,l4_2,l89_1_a) + glpak list
+```
+
+## 9. Files changed / commit / encoding
+
+- Дописан раздел `P1-1…P1-5` в `docs/research/parity-audit-p0-p1-2026-12-13.md`.
+- Обновлены строки P1-1…P1-5 в `docs/research/parity-matrix.md`.
+- Production-код/тесты не менялись; данные не коммитились.
+- Кодировка UTF-8 без BOM, `nul=0`.
+- Commit: `docs: audit P1-1..P1-5 (loader/statics/animations)`.
+
+## 10. Open questions / concerns
+
+- **P1-3 (главное):** порт грузит по sorted-index — ломает `l3_2/l4_1/l4_2/l89_1_a`
+  (потеря/подмена/несколько копий). Нужен backlog-фикс по правилу §3 и all-level
+  real-тест; текущий `test_level_loader.cpp` проверяет только `l1_1` (numbers
+  `[0,1]`), поэтому дефект не ловит.
+- **P1-4:** `delay==0` (порт кадр 0 / оригинал 1) и origin `elapsed` (host vs
+  время загрузки) — на retail 0/84, но при `delay<=0`/длинной сессии фаза разойдётся.
+- **P1-1:** нет `layer.bmp`-фолбэка (retail 175/175 jpg → 0).
+- **l89_1_a:** `N=max(number)+1=5 > LAO(4)` → оригинал читает 5-ю LAO за EOF;
+  точное значение для `anim_4` (stale) не пинится (выбор `anim_4` доказан).
