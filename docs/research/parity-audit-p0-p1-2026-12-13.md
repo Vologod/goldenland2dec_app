@@ -613,6 +613,12 @@ real-тест `test_level_loader.cpp`. Revision `Client.dll`
 статики: оригинал тоже выбирает `static_<number>` (по `number`), поэтому P1-2
 совпадает с портом.
 
+> **Fixed 2026-12-13 (D-140):** `level_loader.cpp` maps each ADSC description to
+> `anim_<number>.csx` + `lao[number]` in file order; duplicate numbers draw the
+> same file at each position; out-of-range `number` uses `lao.back()` (stale,
+> inferred). Tests: `l1_1/l3_2/l4_1/l4_2/l89_1_a`. The `contradicted` analysis
+> below (§3) is the pre-fix state, kept for the record; P1-3 is now `verified`.
+
 ## 1. Дизасм загрузчика: `Client.dll` VA `0x1202aa00…0x1202b240`
 
 Одна функция строит из контейнера уровня массивы масок/alt-масок/статики/анимаций.
@@ -676,7 +682,7 @@ real-тест `test_level_loader.cpp`. Revision `Client.dll`
 описание с этим `number`; несколько описаний с одним `number` → один и тот же файл
 рисуется несколько раз.**
 
-## 3. P1-3 — разрешение `contradicted` (данные)
+## 3. P1-3 — pre-fix `contradicted` analysis (fixed 2026-12-13, D-140)
 
 `l1_1` (единственный уровень, который пинит тест): ADSC `numbers=[0,1]`, LAO=2,
 `anim_0/anim_1` → sorted-index == number, совпадение **случайное**.
@@ -697,7 +703,8 @@ real-тест `test_level_loader.cpp`. Revision `Client.dll`
 `[ebp-0x844]/[ebp-0x840]` (т.е. от `lao[3]`); точное stale-поведение не пинится,
 но выбор `anim_4` для `number=4` доказан.
 
-**Verdict P1-3 = `contradicted`.** Точное правило оригинала (для backlog):
+**Verdict P1-3 = `contradicted` (pre-fix; fixed 2026-12-13, D-140 → `verified`).**
+Точное правило оригинала (реализовано в порте):
 1. для каждого ADSC-описания `d`: файл `bitmaps/animated/anim_<d.number>.csx`,
    нарезка/тайминг по `lao[d.number]` (height/delay), позиция `(d.x, d.y)`;
 2. одна копия на каждое описание; дубли `number` → один файл в разных позициях;
@@ -914,29 +921,34 @@ sentinel `mask_4294967295`/`0xFFFFFFFF`), 3 `animation count mismatch`
 
 ## Счётчики статусов (32 строки)
 
+Live tally (updated 2026-12-13, D-140 — P1-3 moved `contradicted`→`verified`;
+the pre-P1-3 snapshot was 17 verified / 12 partial / 1 unverified /
+1 contradicted / 1 superseded):
+
 | Статус | P0 | P1 | Всего |
 |---|---:|---:|---:|
-| verified | 13 | 4 | **17** |
+| verified | 13 | 5 | **18** |
 | partial | 7 | 5 | **12** |
 | unverified | 0 | 1 | **1** |
 | missing | 0 | 0 | **0** |
-| contradicted | 0 | 1 | **1** |
+| contradicted | 0 | 0 | **0** |
 | superseded | 0 | 1 | **1** |
 | **Итого** | **20** | **12** | **32** |
 
-> **Caveat (tally):** verified 17 includes P1-1 whose `layer.bmp` fallback is
+> **Caveat (tally):** verified 18 includes P1-1 whose `layer.bmp` fallback is
 > unimplemented (functionally partial); the row label stays `verified (chain;
 > layer.bmp fallback missing)`, but the verified count is therefore not a
-> full-parity tally. P0-7 moved contradicted→verified on 2026-12-13 (D-139).
+> full-parity tally. P0-7 moved contradicted→verified on 2026-12-13 (D-139);
+> P1-3 moved contradicted→verified on 2026-12-13 (D-140).
 
 Детализация:
 - **P0 verified (13):** P0-1, -2, -4, -6, -7, -8, -10, -11, -13, -14, -15, -16, -17.
 - **P0 partial (7):** P0-3, -5, -9, -12, -18, -19, -20.
 - **P0 contradicted (0):** P0-7 closed 2026-12-13 (D-139).
-- **P1 verified (4):** P1-1, -2, -6, -10.
+- **P1 verified (5):** P1-1, -2, -3, -6, -10.
 - **P1 partial (5):** P1-4, -8, -9, -11, -12.
 - **P1 unverified (1):** P1-7 (vs original).
-- **P1 contradicted (1):** P1-3.
+- **P1 contradicted (0):** P1-3 closed 2026-12-13 (D-140).
 - **P1 superseded (1):** P1-5 (A7/A8).
 
 ## Список расхождений
@@ -946,10 +958,12 @@ sentinel `mask_4294967295`/`0xFFFFFFFF`), 3 `animation count mismatch`
   Порт до фикса брал `bgr&0xFF` (fallback) и **наибольший** дубликат; теперь —
   ascending first full-u32 match, 0 on miss. Corpus 257/19704 (RGBA 203)
   структурно устранён; запинено `tests/assets/test_csx_real.cpp` (19704/252/5).
-- **P1-3 (contradicted):** ADSC `number` → `anim_<number>.csx` + `lao[number]`,
-  одна копия на описание (`Client.dll` `0x1202da47/57`, loader `0x1202aeb6/adac`);
-  порт — sorted-index + `min(count,lao)`; ломает `l3_2/l4_1/l4_2/l89_1_a`.
-  Backlog **P0**.
+- **P1-3 (closed 2026-12-13, D-140):** ADSC `number` → `anim_<number>.csx` +
+  `lao[number]`, одна копия на описание (`Client.dll` `0x1202da47/57`, loader
+  `0x1202aeb6/adac`). Порт до фикса — sorted-index + `min(count,lao)`, ломал
+  `l3_2/l4_1/l4_2/l89_1_a`; теперь грузит `anim_<number>`+`lao[number]` по
+  `description.number` (cache, дубли в каждой позиции, out-of-range →
+  `lao.back()`, stale inferred). Запинено `l1_1/l3_2/l4_1/l4_2/l89_1_a`.
 - **P0-19 (partial):** порт `ceil` vs оригинал `floor` (`idiv 0x120215f7`);
   retail 0/83 (все `image_height%height==0`).
 - **P0-16 (partial):** unit `delay` не доказан из бинарника; `delay<=0 → 1`
@@ -968,9 +982,8 @@ sentinel `mask_4294967295`/`0xFFFFFFFF`), 3 `animation count mismatch`
 
 ## Заключение
 
-P0 `[x]` остаётся (форматы подтверждены на корпусе; открытое — robustness-политика
-и одно реальное расхождение loader persisted как backlog; P0-7 закрыт 2026-12-13,
-D-139). P1 `[~]`:
-загрузчик/рендер функциональны, но P1-3 (maps) — блокер кампанийного паритета,
-плюс P1-7/P1-8/P1-12 (рендер/камера) и тест-гэпы P1-9/P1-11. Все пункты имеют
+P0 `[x]` остаётся (форматы подтверждены на корпусе; открытое — robustness-политика;
+P0-7 закрыт 2026-12-13, D-139). P1 `[~]`:
+загрузчик/рендер функциональны; P1-3 (ADSC maps) закрыт 2026-12-13 (D-140),
+остаются P1-7/P1-8/P1-12 (рендер/камера) и тест-гэпы P1-9/P1-11. Все пункты имеют
 evidence (файл/SHA/RVA, data 0/N, тест или decision).

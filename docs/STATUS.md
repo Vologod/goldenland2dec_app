@@ -4,19 +4,20 @@
 
 ## Session checkpoint (2026-12-13)
 
-- **P0–P1 parity audit complete (D-138; P0-7 since closed, D-139):** 32 строки
+- **P0–P1 parity audit complete (D-138; P0-7 closed D-139, P1-3 closed D-140):**
+  32 строки
   `parity-matrix` (P0-1…P0-20, P1-1…P1-12) ре-верифицированы против оригинальных
-  бинарников/данных и порта: **17 verified / 12 partial / 1 unverified /
-  1 contradicted / 1 superseded** (0 missing; D-138 snapshot был
-  16/12/1/2/1). Открытые расхождения — в
+  бинарников/данных и порта: **18 verified / 12 partial / 1 unverified /
+  0 contradicted / 1 superseded** (0 missing; D-138 snapshot был 16/12/1/2/1,
+  после P0-7 — 17/12/1/1/1). Открытые расхождения — в
   разделе `## P0–P1 audit backlog (2026-12-13)` ниже; отчёт —
-  `docs/research/parity-audit-p0-p1-2026-12-13.md`. Production-код не
-  менялся.
-- **Tree state:** коммит `docs: close P0-P1 parity audit and backlog` (`6f24faa`)
-  и фикс-раунд (label P1-1 + этот checkpoint) — локальные; `main` опережает
+  `docs/research/parity-audit-p0-p1-2026-12-13.md`.
+  Production-код: P0-7 (D-139) и P1-3 (D-140) фиксы влиты.
+- **Tree state:** коммиты P0–P1 close/фикс-раунд и P1-3 (`fix: map level
+  animations by ADSC number (P1-3)`, `ab98129`) — локальные; `main` опережает
   `origin/main`, push не выполнялся (по указанию).
-- **Дальше:** P0-7 закрыт (D-139, 2026-12-13); приоритетный backlog — P1-3
-  (P0, ADSC↔anim/lao); затем P1-10-repro, P1-12/P1-8/P1-9/P1-11 и P1-7 (P10).
+- **Дальше:** P0-7 и P1-3 закрыты (D-139/D-140, 2026-12-13); приоритетный
+  backlog — P1-10-repro; затем P1-12/P1-8/P1-9/P1-11 и P1-7 (P10).
 
 ## Session checkpoint (2026-12-12, end)
 
@@ -41,16 +42,16 @@
 
 ## P0–P1 audit backlog (2026-12-13)
 
-Аудит 32 строк `parity-matrix` (P0-1…P0-20, P1-1…P1-12) закрыт: **17 verified /
-12 partial / 1 unverified / 1 contradicted / 1 superseded** (0 missing).
+Аудит 32 строк `parity-matrix` (P0-1…P0-20, P1-1…P1-12) закрыт: **18 verified /
+12 partial / 1 unverified / 0 contradicted / 1 superseded** (0 missing).
 Отчёт — `docs/research/parity-audit-p0-p1-2026-12-13.md`; решение D-138
-(P0-7 since closed, D-139; D-138 snapshot был 16/12/1/2/1).
-Production-код не менялся; расхождения ниже. Приоритеты: **P0** — неверное
+(P0-7 since closed, D-139; P1-3 closed, D-140; D-138 snapshot был 16/12/1/2/1).
+Production-код: P0-7/P1-3 фиксы влиты; остальные расхождения ниже. Приоритеты: **P0** — неверное
 поведение; **P1** — паритет кампании; **P2** — robustness/UI; **P3** — docs.
 
 | ID | Приоритет | Подсистема | Evidence | Acceptance | Проверка | Зависимости |
 |---|---|---|---|---|---|---|
-| P1-3 | **P0** | loader ADSC↔anim/lao | audit §4 (`Client.dll` `0x1202da47/57`, loader `0x1202aeb6/adac`); `l3_2/l4_1/l4_2/l89_1_a` | файл `anim_<d.number>.csx` + `lao[d.number]` на каждое ADSC-описание, одна копия, без sort/`min(count,lao)`; зелёный all-level real-тест | `build\bin\gl_assets_real_tests.exe --test-case="*level loader*"` (+ новый all-level) | — |
+| P1-3 | closed 2026-12-13 | loader ADSC↔anim/lao | fixed D-140: `anim_<number>.csx` + `lao[number]` per ADSC description in file order (cache per number); duplicates at each position; out-of-range → `lao.back()` (stale, inferred); removed sort/`min(count,lao)` (`level_loader.cpp:207-269`) | closed — `test_level_loader.cpp` l1_1/l3_2/l4_1/l4_2/l89_1_a; full `ctest` green | — | D-140 |
 | P0-7 | closed 2026-12-13 | CSX transparent | fixed D-139: ascending first full-u32 match, 0 on miss (`csx.cpp:36-42`); pre-fix 257/19704 (RGBA 203) structurally 0 | closed — `tests/assets/test_csx_real.cpp` (19704/252/5) + `test_csx.cpp` (no-match→0, dup→first); full `ctest` green | — | D-139 |
 | P1-10-repro | P1 | test harness (loader/asset sweep) | audit headline 247/247 single-entry SEF + 175/175 pack from uncommitted temp harnesses (`%TEMP%\opencode\p1audit\*`) — not repo-reproducible | закоммитить minimal loader/asset sweep-тест, воспроизводящий 247/247 SEF load и 175/175 pack-sweep (LVL+bg+static+anim, 0 fatal) | `build\bin\gl_assets_real_tests.exe` (новый committed test) | P1-3 |
 | P1-12 | P1 | masks/triggers | audit task5 §P1-12; `alt/mask_*` 157, `trigger_*.csx` 2018 | грузить/рисовать `alt/mask_*` (условие `[desc+0x8]&1`) и `trigger_*.csx` | real-свип `l*` + визуальный гейт (пользователь) | P1-3 |
@@ -96,6 +97,30 @@ Production-код не менялся; расхождения ниже. Прио
   absent-colour files.
 - **Manual visual gate (OPEN, user):** confirm CSX alpha on minimap, panel,
   static and font; agent does not confirm manual pass.
+
+## P1-3 — ADSC animation mapping (completed 2026-12-13)
+
+- **Spec/plan:** `docs/specs/2026-12-13-p1-3-adsc-animation-mapping-design.md`
+  (+ plan в `.superpowers/sdd/2026-12-13-p1-3-adsc/`); **D-140**.
+- **Fix:** `src/game/src/level_loader.cpp:207-269` (animation block) — для
+  каждого ADSC-описания грузит `bitmaps/animated/anim_<description.number>.csx`
+  и режет/таймит по `lao[description.number]`, в файловом порядке, одна запись
+  `LevelAnimation` на описание (cache по номеру; дубли `number` → тот же файл в
+  каждой позиции). Out-of-range `number` (`>= lao.size()`) → `lao.back()`
+  (stale, inferred из `ReadFile` past-EOF). Удалены `stable_sort` по `number`
+  и warning `descriptions.size() != lao.size()`.
+- **Tests (green):** `tests/assets/test_level_loader.cpp` — `l1_1` (по number),
+  `l3_2` (3 anim `[1,0,0]`, позиции), `l4_1`/`l4_2` (дубль `number=0` в двух
+  точках), `l89_1_a` (`[1,2,4,0]`, `anim_4` 1400 px, 50 кадров, `delay_ms=100`
+  из stale `lao[3]`); `--test-case="*level loader*"` **7/7** (151 assertions).
+- **Verification:** full `ctest --test-dir build --output-on-failure` with
+  `GL_GAME_DIR` — **23/23 passed, 1843.11 s** (heavy `gl_assets_real_tests`
+  ~606 s and `glgame_screenshot_tests` ~738 s included).
+- **Residual:** out-of-range `lao.back()` stale поведение — inferred, не
+  статически запинено; на retail только `l89_1_a`. P0-19 (CSX frames ceil vs
+  floor) — отдельная задача, `l89_1_a` делится ровно (41700/834) → влияния нет.
+- **Manual visual gate (OPEN, user):** подтвердить анимации на `l3_2`, `l4_1`,
+  `l4_2`, `l89_1_a`; агент manual pass не подтверждает.
 
 ## P8-B10b — ambient groups (completed 2026-12-12)
 

@@ -82,13 +82,11 @@ ID: `P4a-*`, `P4b-*`, `P4b2-*` — прежние A/B/C из аудита (пе�
 4. **B4 тайминг** — порт 28 ms gate (`trunc(1000/35)`, один тик на
    кадр, без catch-up/clamp), research + implementation `P2-9`/D-068;
    residual U1 (host frame time) и pause/gate port-choice (`P4b-16`).
-5. **C1 ADSC** — `number/name` игнорируются, анимации ломаются на 4 уровнях
-   (`P1-3`).
-6. **PAD crops/anchors** — crops отбрасываются, anchor не сверен с
+5. **PAD crops/anchors** — crops отбрасываются, anchor не сверен с
    `Client.dll` (`P4a-6`, `P4a-12`, `P4a-13`).
-7. **6-осевой `CanInteract`** — AABB вместо формулы (`P4c` — см. `STATUS`).
-8. **331 runtime-клетка** — двери/скрипты не меняют проходимость (`P4b2-5`).
-9. **P5+** — бой, магия, мир, торговля, UI-системы не реализованы.
+6. **6-осевой `CanInteract`** — AABB вместо формулы (`P4c` — см. `STATUS`).
+7. **331 runtime-клетка** — двери/скрипты не меняют проходимость (`P4b2-5`).
+8. **P5+** — бой, магия, мир, торговля, UI-системы не реализованы.
 
 ## P0 — ассеты и форматы
 
@@ -121,7 +119,7 @@ ID: `P4a-*`, `P4b-*`, `P4b2-*` — прежние A/B/C из аудита (пе�
 |---|---|---|---|---|---|---|---|
 | P1-1 | загрузчик | SEF → pack → LVL → `layer.jpg` | `level_loader.cpp:34-56,75-142` | `GoldenLand.exe` `levels\lvl\%s.lvl` @file `0x51b94`; `Client.dll` `levels\pack\%s\bitmaps\layer.jpg` `0x12124c84` @ `0x1202b3d5`, фолбэк `layer.bmp` `0x12124ca8` @ `0x1202b419`; pack из SEF; 175 pack с `layer.jpg` | verified (chain; layer.bmp fallback missing) | порт не пробует `layer.bmp` (retail 175/175 jpg → 0); фон≠`MPSZ` — только warning | audit p0-p1 (task4) |
 | P1-2 | статика | `static_<number>.csx`, anchor left-top, порядок | `level_loader.cpp:176-203`; `level_screen.cpp:313-344,577-590` | `Client.dll` statics render `0x1202d53c`: `number=[desc+0x114]`, битмап `statics[number]` (stride 200) `0x1202d638`, `x=[desc+0x10c]`,`y=[desc+0x110]` без вычитания размеров → top-left; loader `%d`=index, `static_<i>`; дубли → тот же файл в нескольких точках | verified (mapping/anchor) | порядок статики в рендере = container order, порт сортирует по `number` → baseline superseded Y-sort (A7/D-036); гэпы/битые файлы — error-policy (P1-9) | audit p0-p1 (task4) |
-| P1-3 | анимации | ADSC ↔ `anim_<number>` ↔ `lao[number]` | `level_loader.cpp:224-268` | `Client.dll` anim render `0x1202d984`: `imul [desc+0x114],0x858; +[0x11c]` → `anims[number]` (`0x1202da47`); loader грузит `anim_<i>`+`lao[i]`, i=0..max(number) (`N=max+1`), `anim_%d` `0x12124c20`; эффективно `anim_<number>`+`lao[<number>]`, одна копия на ADSC-описание (дубли numbers → один файл в разных точках). Данные: `l1_1`[0,1] ok (тест — случайно); `l3_2`[1,0,0], `l4_1`[0,0], `l4_2`[0,0], `l89_1_a`[1,2,4,0] — порт (sort+index+`min`) даёт неверные файлы/пропуски; `test_level_loader.cpp:42-74` только `l1_1`; `l89_1_a` `number=4 > LAO(4)`: `N=max+1=5`, 5-й `ReadFile` за EOF (stale `[ebp-0x844]/[ebp-0x840]`), выбор `anim_4` доказан | contradicted | файл/LAO по `number`, НЕ sorted-index; без `min(count,lao)`; одна копия на описание; backlog + all-level тест | audit p0-p1 (task4) |
+| P1-3 | анимации | ADSC ↔ `anim_<number>` ↔ `lao[number]` | `level_loader.cpp:207-269` (animation block) | `Client.dll` anim render `0x1202d984`: `imul [desc+0x114],0x858; +[0x11c]` → `anims[number]` (`0x1202da47`); loader грузит `anim_<i>`+`lao[i]`, i=0..max(number) (`N=max+1`), `anim_%d` `0x12124c20`; эффективно `anim_<number>`+`lao[<number>]`, одна копия на ADSC-описание (дубли numbers → один файл в разных точках). **Fixed 2026-12-13 (D-140):** порт грузит `anim_<number>.csx`+`lao[number]` по `description.number` (cache per number, file order), дубли в каждой позиции, out-of-range `number` → `lao.back()` (stale, inferred). Данные: `l1_1`[0,1]; `l3_2`[1,0,0], `l4_1`[0,0], `l4_2`[0,0], `l89_1_a`[1,2,4,0]; `test_level_loader.cpp:38` (l1_1), `:134` (l3_2), `:158` (l4_1), `:178` (l4_2), `:195` (l89_1_a) | verified | residual: out-of-range `lao.back()` stale поведение inferred (retail только `l89_1_a`); P0-19 ceil/floor отдельно | audit p0-p1 (task4); D-140 |
 | P1-4 | анимации | тайминг `(elapsed/delay)%frames`, `delay<=0→1` | `animation.cpp:5-9`; `level_loader.cpp:265` | `Client.dll` `0x12021b60`: `frame=((GetTickCount()-start)/delay)%frame_count` (integer `div`/`idiv`); таймер `[0x120f51b0]`=delay-import `GetTickCount` (@file `0xf6632`) → unit `delay`=**ms**; `start`=`[+0x838]` из `0x12021554`/`0x12021cf0` при загрузке; loop через `0x12021d10(arg=0)`; ctor `0x1202161d`/`0x12021721` `delay<=0→1` (P0-16) | partial | формула+ms совпадают; `delay==0` порт→кадр 0, оригинал→1 (retail 0/84); origin `elapsed` — host clock vs время загрузки (сдвиг фазы) | audit p0-p1 (task4) |
 | P1-5 | порядок | фон → статика → анимации | `level_screen.cpp:574-590` | заменено A7 (D-036): Y-sort статика/LAO/персоны (`FUN_120c8e68`, comparator `0x1202bbdc`) + A8 (D-037) маски; passes `0x1202d53c`/`0x1202d984` | superseded | baseline порт: статика→анимации→Y-sort только персон; единый Y-sort — D-036 | audit p0-p1 (task4); A7/A8 |
 | P1-6 | тайлы | 12×9, чанк 24×18 | `level_screen.cpp:34-35,837-876,1087-1099`; `camera.cpp:9-10` | `Server.dll` `FUN_140222d0` RVA `0x222d0` (`x*12+6`, `y*9+4`) → тайл 12×9; `BLK_MHDR` 4 тайла×6B → чанк 24×18; live mask-grid 115×112 @ 24×18 (`a8-mask-parity.md:76-82`, `FUN_1202BF60` `px/24`,`py/18`) | verified | статика/фон — пиксельные (P1-1/P1-2), сетка к ним неприменима (N/A), не пробел | audit p0-p1 (task5) |
@@ -399,7 +397,11 @@ loot — Phase 1b2b2b; specials реализованы — Phase 1b2b2d/D-060; l
 NPC-loot oracle закрыт (0/N, Phase 1b2b2f/D-064); restock/box — blocked); 3
 vm_internal — внутренние ID VM.
 
-`contradicted`: `P1-3` (ADSC). `P2-9` (60 Гц vs 28 ms gate) остаётся
+`contradicted`: **P1-3 closed 2026-12-13 (D-140) → `verified`** (ADSC `number`
+maps to `anim_<number>.csx`/`lao[number]`; tests `l1_1/l3_2/l4_1/l4_2/l89_1_a`).
+The P0–P1 live tally is now **18 verified / 12 partial / 1 unverified /
+0 contradicted / 1 superseded (32)**; the 174-row numbers above are a
+2026-11-13 snapshot. `P2-9` (60 Гц vs 28 ms gate) остаётся
 `partial`: research и P2-9a/b реализация (D-068) закрыли модель гейта
 (28 ms, один тик на кадр, без catch-up/clamp, один sim step), но U1 (host
 frame time/эффективный период) и pause/gate interaction (port choice)
@@ -422,8 +424,7 @@ frame time/эффективный период) и pause/gate interaction (port 
 2. `P2-15`: save payload/write/load.
 3. `P2-9`/`P4b-16`: 28 ms gate implemented (P2-9a/b/D-068); residual U1
    host frame time и pause/gate port-choice.
-4. `P1-3`: ADSC `number/name`.
-5. `P4a-6`/`P4a-12`/`P4a-13`: PAD crops/anchors/animation phase.
-6. `P4c-4`: 6-осевой `CanInteract`.
-7. `P4b2-5`/`A8-5`: runtime grid/alt masks.
-8. `P5b2`+: новые системы.
+4. `P4a-6`/`P4a-12`/`P4a-13`: PAD crops/anchors/animation phase.
+5. `P4c-4`: 6-осевой `CanInteract`.
+6. `P4b2-5`/`A8-5`: runtime grid/alt masks.
+7. `P5b2`+: новые системы.
