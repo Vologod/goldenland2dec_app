@@ -224,47 +224,52 @@ Result<Level> load_level(GameVfs &vfs, std::string_view level_name) {
         }
 
         if (!lao.empty()) {
-            std::map<std::uint32_t, LevelAnimation> cache;
+            std::map<std::uint32_t, std::size_t> index_by_number;
             std::set<std::uint32_t> failed;
+            level.animations.reserve(lvl->animations.size());
             for (const LvlDescription &description : lvl->animations) {
-                if (failed.count(description.number) != 0) continue;
-                auto found = cache.find(description.number);
-                if (found == cache.end()) {
-                    const std::string path = pack_path(
-                        level.pack,
-                        "bitmaps/animated/anim_" + std::to_string(description.number) + ".csx");
-                    auto data = vfs.read(path);
-                    if (!data) {
-                        warn("level '" + level.name + "': " +
-                             contextual(data.error(), "skipping animation", path).message);
-                        failed.insert(description.number);
-                        continue;
-                    }
-                    auto csx = decode_csx(data.value());
-                    if (!csx) {
-                        warn("level '" + level.name + "': " +
-                             contextual(csx.error(), "skipping animation", path).message);
-                        failed.insert(description.number);
-                        continue;
-                    }
-                    const std::size_t index = std::min<std::size_t>(
-                        description.number, lao.size() - 1);
-                    auto frames = slice_csx_frames(csx.value(), lao[index].height);
-                    if (!frames) {
-                        warn("level '" + level.name + "': " +
-                             contextual(frames.error(), "skipping animation", path).message);
-                        failed.insert(description.number);
-                        continue;
-                    }
-                    LevelAnimation asset;
-                    asset.number = description.number;
-                    asset.delay_ms = lao[index].delay;
-                    asset.frames = std::move(frames.value());
-                    found = cache.emplace(description.number, std::move(asset)).first;
+                auto known = index_by_number.find(description.number);
+                if (known != index_by_number.end()) {
+                    LevelAnimation animation = level.animations[known->second];
+                    animation.x = description.x;
+                    animation.y = description.y;
+                    level.animations.push_back(std::move(animation));
+                    continue;
                 }
-                LevelAnimation animation = found->second;
+                if (failed.count(description.number) != 0) continue;
+                const std::string path = pack_path(
+                    level.pack,
+                    "bitmaps/animated/anim_" + std::to_string(description.number) + ".csx");
+                auto data = vfs.read(path);
+                if (!data) {
+                    warn("level '" + level.name + "': " +
+                         contextual(data.error(), "skipping animation", path).message);
+                    failed.insert(description.number);
+                    continue;
+                }
+                auto csx = decode_csx(data.value());
+                if (!csx) {
+                    warn("level '" + level.name + "': " +
+                         contextual(csx.error(), "skipping animation", path).message);
+                    failed.insert(description.number);
+                    continue;
+                }
+                const std::size_t index =
+                    std::min<std::size_t>(description.number, lao.size() - 1);
+                auto frames = slice_csx_frames(csx.value(), lao[index].height);
+                if (!frames) {
+                    warn("level '" + level.name + "': " +
+                         contextual(frames.error(), "skipping animation", path).message);
+                    failed.insert(description.number);
+                    continue;
+                }
+                LevelAnimation animation;
+                animation.number = description.number;
                 animation.x = description.x;
                 animation.y = description.y;
+                animation.delay_ms = lao[index].delay;
+                animation.frames = std::move(frames.value());
+                index_by_number[description.number] = level.animations.size();
                 level.animations.push_back(std::move(animation));
             }
         }

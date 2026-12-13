@@ -190,6 +190,9 @@ TEST_CASE("level loader: duplicate ADSC number draws one file twice (l4_2)" *
     CHECK(level->animations[0].y == 1789);
     CHECK(level->animations[1].x == 2523);
     CHECK(level->animations[1].y == 1577);
+    const std::uint32_t width = animation_width(vfs.value(), "l4_2", 0);
+    CHECK(level->animations[0].frames.front().width == width);
+    CHECK(level->animations[1].frames.front().width == width);
 }
 
 TEST_CASE("level loader: l89_1_a uses anim_4 with stale LAO" *
