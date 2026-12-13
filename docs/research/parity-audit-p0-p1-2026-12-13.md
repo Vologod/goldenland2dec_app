@@ -11,11 +11,12 @@ production-код не менялся; данные игры не коммитя
 `PointerToRawData == VirtualAddress == 0x1000`, поэтому file-offset = RVA).
 
 > **Reproducibility note.** Counts marked «temp-harness-derived, not
-> repo-reproducible» (P0-7 transparent 257/19704, RGBA 203; P0-8 RLE 0/19447;
-> P0-18 2450; P1-10 SEF 247/247 и packs 175/175; и т.п.) получены
-> некоммиченными временными стендами (`%TEMP%\p0audit\tool.cpp`,
-> `%TEMP%\opencode\p1audit\*`). Закоммитить sweep-тест, пинящий эти числа, —
-> отдельная задача `P0-7-repro` в `STATUS.md`.
+> repo-reproducible» (P0-8 RLE 0/19447; P0-18 2450; P1-10 SEF 247/247 и
+> packs 175/175; и т.п.) получены некоммиченными временными стендами
+> (`%TEMP%\p0audit\tool.cpp`, `%TEMP%\opencode\p1audit\*`).
+> **P0-7 (здесь 257/19704, RGBA 203) закрыт 2026-12-13 (D-139):** правило
+> запинено `tests/assets/test_csx_real.cpp` (19704/252/5). Закоммитить
+> sweep-тест для остальных чисел — задача `P1-10-repro` в `STATUS.md`.
 
 ## 0. Файлы / ревизии
 
@@ -248,7 +249,7 @@ Merged VFS-вид (`glpak list`): `csx=19698`, `bmp=2959`, `sdb=306`,
 
 | ID | Evidence | Статус | Пробел |
 |---|---|---|---|
-| P0-7 CSX заголовок/палитра/transparent | Декодер в `Client.dll`: строка `.csx` @ VA `0x12123be4` (file `0x108be4`, `.data1`; RVA `0x123be4`). Загрузчик VA `0x120061f4` (RVA `0x61f4`): читает `u32 color_count` (`0x120062d9`), `u32 transparent_color` (`0x12006304`), палитру `color_count*4` (`0x1200636d`), `u32 width` (`0x12006433`), `u32 height` (`0x12006470`), `height` `u32` row-offsets (`0x12006548`), `u32 compressed_size` (`0x12006689`), затем RLE. Настройка прозрачности VA `0x12006cb4` (RVA `0x6cb4`). Corpus 0/19704: заголовок (поля/порядок), палитра — **0 расхождений**; эквивалентность «height offsets + размер» vs портовых «height+1 offsets» подтверждена (последний offset порта = поле `compressed_size`). **Transparent-индекс расходится:** оригинал берёт **наименьший** индекс палитры, равный `transparent_color`; если такого нет — **не пишет** поле (свежий объект → 0), а не `transparent_color & 0xFF`. Порт (`csx.cpp:36-42`) берёт `transparent_bgr & 0xFF` и **наибольший** дубликат. Corpus: `transparent_index` отличается в **257/19704** файлах (`transparent_color` отсутствует в палитре — 252; дубликат в палитре — 5), итоговый RGBA отличается в **203/19704** (temp-harness-derived, not repo-reproducible) (у 252 «нет в палитре» порт метит индекс `0xFF`, оригинал — 0; пример: `engineres\gpanel\anim\bar_ap.csx`, `levels\pack\l10_1\bitmaps\static\static_0.csx`, `tc=0x00ff00ff` → `port_ti=255`, `orig_ti=0`). Unit `test_csx.cpp:90-103` пинит именно расходящееся правило. | **contradicted** | Backlog: прозрачность = first palette entry == `transparent_color`, иначе оставить 0 (подтвердить инициализацию `[this+0xc2]`); highest→lowest. Видимый эффект на minimap/static/panel/font. |
+| P0-7 CSX заголовок/палитра/transparent | Декодер в `Client.dll`: строка `.csx` @ VA `0x12123be4` (file `0x108be4`, `.data1`; RVA `0x123be4`). Загрузчик VA `0x120061f4` (RVA `0x61f4`): читает `u32 color_count` (`0x120062d9`), `u32 transparent_color` (`0x12006304`), палитру `color_count*4` (`0x1200636d`), `u32 width` (`0x12006433`), `u32 height` (`0x12006470`), `height` `u32` row-offsets (`0x12006548`), `u32 compressed_size` (`0x12006689`), затем RLE. Настройка прозрачности VA `0x12006cb4` (RVA `0x6cb4`). Corpus 0/19704: заголовок (поля/порядок), палитра — **0 расхождений**; эквивалентность «height offsets + размер» vs портовых «height+1 offsets» подтверждена (последний offset порта = поле `compressed_size`). **Transparent-индекс расходился (pre-fix):** оригинал берёт **наименьший** индекс палитры, равный `transparent_color`; если такого нет — **не пишет** поле (свежий объект → 0), а не `transparent_color & 0xFF`. Порт до фикса (`csx.cpp:36-42`) брал `transparent_bgr & 0xFF` и **наибольший** дубликат (исправлено 2026-12-13, D-139 — см. §3). Corpus: `transparent_index` отличается в **257/19704** файлах (`transparent_color` отсутствует в палитре — 252; дубликат в палитре — 5), итоговый RGBA отличается в **203/19704** (temp-harness-derived, not repo-reproducible) (у 252 «нет в палитре» порт метит индекс `0xFF`, оригинал — 0; пример: `engineres\gpanel\anim\bar_ap.csx`, `levels\pack\l10_1\bitmaps\static\static_0.csx`, `tc=0x00ff00ff` → `port_ti=255`, `orig_ti=0`). Unit `test_csx.cpp:90-103` пинил расходящееся правило (обновлён на 0/first). | **verified** (fixed 2026-12-13, D-139) | Закрыто 2026-12-13 (D-139): ascending first full-u32 match, 0 on miss; запинено `test_csx_real.cpp` (19704/252/5). Residual: original ctor zero-init `[this+0xc2]` unverified; порт явно ставит 0 (совпадает с 252). |
 | P0-8 CSX RLE `0x69..0x6C` | RLE-декодер строки VA `0x1200587c` (RVA `0x587c`): `0x69` → 1 transparent (`[this+0xc2]`); `0x6A c n` → `c`×`n`; `0x6B v` → literal `v`; `0x6C n` → `n` transparent; иначе — literal байт. Декодирует ровно `width` пикселей (`eax = width`, пока не 0), переполнение строки → ошибка. Порядок/семантика операций **совпали**; независимый байт-парсер дал **0 расхождений RLE** на всех 19 447 не-спорных файлах (temp-harness-derived, not repo-reproducible) (257 отличий — только значение transparent-индекса, см. P0-7). Тела строк: decode-loop VA `0x12006960` (`RVA 0x6960`). | **verified** | — |
 | P0-9 CSX лимиты | Загрузчик оригинала не содержит проверок пикселей/размера/палитры: `width*height` идёт прямо в `imul`-аллокацию (`0x120069ae`), `color_count` — прямо в `alloc(cc*4)`. Порт вводит `kMaxPixels=64Mi`, `kMaxDimension=1e6`, `palette ≤256` (`csx.cpp:7-8,17-18,25-29`; D-015). Corpus: `max_color_count=256`, `max_pixels=58 380 000` (1400×41 700) — в пределах. | **partial** | Лимиты — robustness-политика порта, не поведение оригинала; на корпусе не срабатывают. |
 | P0-10 SDB подпись/XOR `0xAA` | Corpus 315/315 `.sdb` (`sdb.cpp:7-26`): **290** с подписью `SDB ` (XOR не нужен), **25** без подписи → XOR `0xAA` **реально задействован**. Порт `Sdb::parse` — **315/315 OK**, всего `39 906` записей, **0** файлов с дубликатом `id`. `glpak decode-sdb` на unsigned-файлах даёт читаемый cp1251-текст: `sdb\items\tech_names.sdb` (1848 записей), `sdb\items\descriptions.sdb` (1848, русский), signed `sdb\hero.sdb` (28, русский). | **verified (corpus)** | — (XOR-ветка доказана 25 реальными файлами; статический загрузчик SDB не трассирован — корпус достаточен). |
@@ -257,6 +258,13 @@ Merged VFS-вид (`glpak list`): `csx=19698`, `bmp=2959`, `sdb=306`,
 | P0-13 BMP/PNG/JPG → RGBA | `image.cpp:13-48` (stb_image). Corpus: **`items.pak` 1938 BMP** и **все 2960 BMP** по 16 архивам декодируются, **0 отказов**, 605 различных размеров. Форматы BMP на корпусе: `BI_RGB` (`biCompression=0`) — **8 bpp paletted 2902**, **24 bpp 57**; RLE/16/32-bpp нет. Для таких файлов stb == GDI/DirectDraw. | **verified** (corpus) | Оригинал использует GDI/DirectDraw; для простых `BI_RGB` 8/24 bpp расхождений нет, но экзотические BMP (RLE) не покрыты. |
 
 ## 3. Детали P0-7 — расхождение прозрачности
+
+> **Fixed 2026-12-13 (D-139):** `transparent_index` = ascending first full-u32
+> palette match, `0` on miss; counts pinned by `tests/assets/test_csx_real.cpp`
+> (`total=19704`, `absent=252`, `duplicates=5`). The pre-fix differential
+> `257/203` is now structurally `0`. Residual: the original ctor zero-init of
+> `[this+0xc2]` is unverified; the port sets `0` explicitly (matches the 252
+> observed files). Description below is the pre-fix state.
 
 `Client.dll` `0x12006cb4`:
 ```
@@ -335,11 +343,14 @@ BMP-форматы (merged, 2959 шт.): `bit=24 comp=0` → 57; `bit=8 comp=0` 
 
 ## 6. Open questions / concerns
 
-- **P0-7 (главное):** порт метит индекс `transparent_bgr & 0xFF` (0xFF для
-  magenta colorkey), оригинал — наименьший совпавший индекс или 0. Реально
-  меняет RGBA у 203/19704 CSX (minimap, static_0, панель, шрифт). Нужен
-  backlog-фикс. Остаточный вопрос: гарантирована ли инициализация
-  `[this+0xc2]` в 0 конструктором объекта (в загрузчике — не пишется).
+- **P0-7 (закрыто 2026-12-13, D-139):** порт до фикса метил индекс `transparent_bgr & 0xFF`
+  (0xFF для magenta colorkey), оригинал — наименьший совпавший индекс или 0.
+  Реально меняло RGBA у 203/19704 CSX (minimap, static_0, панель, шрифт).
+  Фикс: ascending first full-u32 match, 0 on miss; запинено
+  `tests/assets/test_csx_real.cpp` (19704/252/5). Остаточный вопрос:
+  гарантирована ли инициализация `[this+0xc2]` в 0 конструктором объекта
+  (в загрузчике — не пишется); порт явно ставит 0, что совпало с 252
+  наблюдёнными файлами.
 - **P0-11:** статическая таблица условных блоков в `GoldenLand.exe` не
   декодирована полностью; `verified` опирается на corpus 1848/1848 (tail=0) и
   найденный загрузчик `0x41e450`.
@@ -905,23 +916,23 @@ sentinel `mask_4294967295`/`0xFFFFFFFF`), 3 `animation count mismatch`
 
 | Статус | P0 | P1 | Всего |
 |---|---:|---:|---:|
-| verified | 12 | 4 | **16** |
+| verified | 13 | 4 | **17** |
 | partial | 7 | 5 | **12** |
 | unverified | 0 | 1 | **1** |
 | missing | 0 | 0 | **0** |
-| contradicted | 1 | 1 | **2** |
+| contradicted | 0 | 1 | **1** |
 | superseded | 0 | 1 | **1** |
 | **Итого** | **20** | **12** | **32** |
 
-> **Caveat (tally):** verified 16 includes P1-1 whose `layer.bmp` fallback is
+> **Caveat (tally):** verified 17 includes P1-1 whose `layer.bmp` fallback is
 > unimplemented (functionally partial); the row label stays `verified (chain;
 > layer.bmp fallback missing)`, but the verified count is therefore not a
-> full-parity tally.
+> full-parity tally. P0-7 moved contradicted→verified on 2026-12-13 (D-139).
 
 Детализация:
-- **P0 verified (12):** P0-1, -2, -4, -6, -8, -10, -11, -13, -14, -15, -16, -17.
+- **P0 verified (13):** P0-1, -2, -4, -6, -7, -8, -10, -11, -13, -14, -15, -16, -17.
 - **P0 partial (7):** P0-3, -5, -9, -12, -18, -19, -20.
-- **P0 contradicted (1):** P0-7.
+- **P0 contradicted (0):** P0-7 closed 2026-12-13 (D-139).
 - **P1 verified (4):** P1-1, -2, -6, -10.
 - **P1 partial (5):** P1-4, -8, -9, -11, -12.
 - **P1 unverified (1):** P1-7 (vs original).
@@ -930,10 +941,11 @@ sentinel `mask_4294967295`/`0xFFFFFFFF`), 3 `animation count mismatch`
 
 ## Список расхождений
 
-- **P0-7 (contradicted):** CSX transparent-index. Оригинал `0x12006cb4` берёт
-  **наименьший** палитро-индекс `==transparent_color`, иначе оставляет 0; порт
-  берёт `bgr&0xFF` (fallback) и **наибольший** дубликат. Corpus 257/19704
-  (RGBA 203). Backlog **P0**.
+- **P0-7 (closed 2026-12-13, D-139):** CSX transparent-index. Оригинал `0x12006cb4`
+  берёт **наименьший** палитро-индекс `==transparent_color`, иначе оставляет 0.
+  Порт до фикса брал `bgr&0xFF` (fallback) и **наибольший** дубликат; теперь —
+  ascending first full-u32 match, 0 on miss. Corpus 257/19704 (RGBA 203)
+  структурно устранён; запинено `tests/assets/test_csx_real.cpp` (19704/252/5).
 - **P1-3 (contradicted):** ADSC `number` → `anim_<number>.csx` + `lao[number]`,
   одна копия на описание (`Client.dll` `0x1202da47/57`, loader `0x1202aeb6/adac`);
   порт — sorted-index + `min(count,lao)`; ломает `l3_2/l4_1/l4_2/l89_1_a`.
@@ -957,7 +969,8 @@ sentinel `mask_4294967295`/`0xFFFFFFFF`), 3 `animation count mismatch`
 ## Заключение
 
 P0 `[x]` остаётся (форматы подтверждены на корпусе; открытое — robustness-политика
-и два реальных расхождения рендера/loader persisted как backlog). P1 `[~]`:
+и одно реальное расхождение loader persisted как backlog; P0-7 закрыт 2026-12-13,
+D-139). P1 `[~]`:
 загрузчик/рендер функциональны, но P1-3 (maps) — блокер кампанийного паритета,
 плюс P1-7/P1-8/P1-12 (рендер/камера) и тест-гэпы P1-9/P1-11. Все пункты имеют
 evidence (файл/SHA/RVA, data 0/N, тест или decision).

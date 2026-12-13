@@ -14,8 +14,8 @@
 - **Tree state:** коммит `docs: close P0-P1 parity audit and backlog` (`6f24faa`)
   и фикс-раунд (label P1-1 + этот checkpoint) — локальные; `main` опережает
   `origin/main`, push не выполнялся (по указанию).
-- **Дальше:** приоритетный backlog — P1-3 (P0, ADSC↔anim/lao) и P0-7 (P0,
-  CSX transparent); затем P1-12/P1-8/P1-9/P1-11 и P1-7 (P10).
+- **Дальше:** P0-7 закрыт (D-139, 2026-12-13); приоритетный backlog — P1-3
+  (P0, ADSC↔anim/lao); затем P1-10-repro, P1-12/P1-8/P1-9/P1-11 и P1-7 (P10).
 
 ## Session checkpoint (2026-12-12, end)
 
@@ -49,8 +49,8 @@ Production-код не менялся; расхождения ниже. Прио
 | ID | Приоритет | Подсистема | Evidence | Acceptance | Проверка | Зависимости |
 |---|---|---|---|---|---|---|
 | P1-3 | **P0** | loader ADSC↔anim/lao | audit §4 (`Client.dll` `0x1202da47/57`, loader `0x1202aeb6/adac`); `l3_2/l4_1/l4_2/l89_1_a` | файл `anim_<d.number>.csx` + `lao[d.number]` на каждое ADSC-описание, одна копия, без sort/`min(count,lao)`; зелёный all-level real-тест | `build\bin\gl_assets_real_tests.exe --test-case="*level loader*"` (+ новый all-level) | — |
-| P0-7 | **P0** | CSX transparent | audit §3 (`Client.dll` `0x12006cb4`); corpus 257/19704 (RGBA 203) — temp-harness-derived, not repo-reproducible | наименьший палитро-индекс `==transparent_color`; on miss leave `[this+0xc2]` untouched (do not write); verify the ctor zero-initializes it to 0 as a prerequisite (не `bgr&0xFF`, не наибольший); 0 регрессий RGBA | `build\bin\gl_assets_tests.exe --test-case="*csx*"` + corpus sweep | prereq: ctor zero-init `[this+0xc2]` |
-| P0-7-repro | **P0** | test harness (CSX/SEF/LVL) | audit headline counts from uncommitted temp harnesses (`%TEMP%\p0audit\tool.cpp`, `%TEMP%\opencode\p1audit\*`) — not repo-reproducible | закоммитить минимальный CSX-transparent sweep-тест (+ SEF/LVL asset-sweep, если дёшево), воспроизводящий 257/19704 index, 203 RGBA и 247/175 SEF/pack | `build\bin\gl_assets_tests.exe` (новые тесты) | prerequisite к P0-7 fix |
+| P0-7 | closed 2026-12-13 | CSX transparent | fixed D-139: ascending first full-u32 match, 0 on miss (`csx.cpp:36-42`); pre-fix 257/19704 (RGBA 203) structurally 0 | closed — `tests/assets/test_csx_real.cpp` (19704/252/5) + `test_csx.cpp` (no-match→0, dup→first); full `ctest` green | — | D-139 |
+| P1-10-repro | P1 | test harness (loader/asset sweep) | audit headline 247/247 single-entry SEF + 175/175 pack from uncommitted temp harnesses (`%TEMP%\opencode\p1audit\*`) — not repo-reproducible | закоммитить minimal loader/asset sweep-тест, воспроизводящий 247/247 SEF load и 175/175 pack-sweep (LVL+bg+static+anim, 0 fatal) | `build\bin\gl_assets_real_tests.exe` (новый committed test) | P1-3 |
 | P1-12 | P1 | masks/triggers | audit task5 §P1-12; `alt/mask_*` 157, `trigger_*.csx` 2018 | грузить/рисовать `alt/mask_*` (условие `[desc+0x8]&1`) и `trigger_*.csx` | real-свип `l*` + визуальный гейт (пользователь) | P1-3 |
 | P1-2/3 stale-laos | P2 | loader LAO | audit §3 (`l89_1_a` `N=5 > LAO 4`, EOF stale) | воспроизвести stale-поведение (повтор `lao[last]`/0) без падения | real-тест `l89_1_a` после P1-3 | P1-3 |
 | P0-19 | P2 | CSX frames | audit §7 (`0x120215f7` floor vs порт ceil); retail 0/83 | floor + отбрасывание остатка (или обоснованный Decision); real-data sweep 84 | `--test-case="*csx frames*"` + real sweep | P1-3 |
@@ -68,6 +68,32 @@ Production-код не менялся; расхождения ниже. Прио
 | P0-20 | P3 | CS/save cross-ref | audit §8 | аудит в P3a/P4a/P2-15; здесь не требуется | — | P3a/P4a/P2-15 |
 | P0-14-edge | P3 | LVL non-3.1 / strict-12 | audit §2/§10 (`GoldenLand.exe` loader `0x426807…` name-scan/skip; LVER `0x10003`); retail 175/175 3.1 | decide/verify оригинальное поведение: non-3.1 LVER-ветка и strict-12-block vs name-scan/skip (порт отвергает нестандартный `.lvl`) | static reverse + unit/real | — |
 | P0-5 | P3 | VFS casefold | audit §P0-5; D-011; 0/N | задокументировать extension (Unicode-casefold) — parity не требуется | — | D-011 |
+
+## P0-7 — CSX transparency fix (completed 2026-12-13)
+
+- **Spec/plan:** `docs/specs/2026-12-13-p0-7-csx-transparency-design.md`;
+  plan `docs/plans/2026-12-13-p0-7-csx-transparency.md`; **D-139**.
+- **Fix:** `src/assets/src/csx.cpp:36-42` — `transparent_index = 0`, then
+  ascending scan for the first full-u32 palette match `== transparent_color`;
+  on a miss it stays `0`. Removed the `transparent_bgr & 0xFF` fallback and the
+  descending highest-duplicate scan. Matches `Client.dll` `0x12006cb4`
+  (first match; miss does not write → fresh object 0).
+- **Tests (green):**
+  - Unit `tests/assets/test_csx.cpp`: no-match→0, duplicate→first index,
+    transparent-at-index-zero, unique unchanged; `gl_assets_tests` 292/292.
+  - Real `tests/assets/test_csx_real.cpp` (`gl_assets_real_tests`): corpus
+    `csx total=19704 absent=252 duplicates=5`; duplicates checked first-index;
+    4 audit examples (`bar_ap`, `console_fon`, `l10_1/minimap`,
+    `l10_1/static_0`) → `transparent_index == 0`; gate exit 77 without
+    `GL_GAME_DIR`.
+- **Verification:** full `ctest --test-dir build --output-on-failure` with
+  `GL_GAME_DIR` — **23/23 passed, 1777.40 s** (heavy real CSX sweep
+  `gl_assets_real_tests` ~9 min included).
+- **Residual:** the original ctor zero-init of `[this+0xc2]` is not statically
+  verified; the port sets `0` explicitly, which matches all 252 observed
+  absent-colour files.
+- **Manual visual gate (OPEN, user):** confirm CSX alpha on minimap, panel,
+  static and font; agent does not confirm manual pass.
 
 ## P8-B10b — ambient groups (completed 2026-12-12)
 
