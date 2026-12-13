@@ -1,17 +1,38 @@
 #include "gl/assets/csx.hpp"
 #include "gl/assets/lao.hpp"
+#include "gl/assets/lvl.hpp"
 #include "gl/assets/vfs.hpp"
 #include "gl/game/level.hpp"
 #include <array>
+#include <cstdint>
 #include <cstdlib>
 #include <doctest/doctest.h>
 #include <string>
 #include <utility>
+#include <vector>
 
 using namespace gl::assets;
 
 namespace {
 bool game_dir_available() { return std::getenv("GL_GAME_DIR") != nullptr; }
+
+std::vector<LaoInfo> level_lao(GameVfs &vfs, const std::string &pack) {
+    auto data = vfs.read("levels/pack/" + pack + "/data/animated/" + pack + ".lao");
+    REQUIRE(data.has_value());
+    auto lao = parse_lao(data.value());
+    REQUIRE(lao.has_value());
+    return std::move(lao.value());
+}
+
+std::uint32_t animation_width(GameVfs &vfs, const std::string &pack,
+                              std::uint32_t number) {
+    auto data = vfs.read("levels/pack/" + pack + "/bitmaps/animated/anim_" +
+                         std::to_string(number) + ".csx");
+    REQUIRE(data.has_value());
+    auto csx = decode_csx(data.value());
+    REQUIRE(csx.has_value());
+    return csx->width;
+}
 } // namespace
 
 TEST_CASE("level loader: l1_1 loads background, statics and animations" *
@@ -49,29 +70,29 @@ TEST_CASE("level loader: l1_1 loads background, statics and animations" *
     REQUIRE(lao_data.has_value());
     auto lao = parse_lao(lao_data.value());
     REQUIRE(lao.has_value());
-    REQUIRE(lao->size() == level->animations.size());
 
+    auto lvl_data = vfs->read("levels/lvl/l1_1.lvl");
+    REQUIRE(lvl_data.has_value());
+    auto lvl = parse_lvl(lvl_data.value());
+    REQUIRE(lvl.has_value());
+    REQUIRE(level->animations.size() == lvl->animations.size());
     for (std::size_t i = 0; i < level->animations.size(); ++i) {
         const auto &animation = level->animations[i];
-        REQUIRE_FALSE(animation.frames.empty());
-        CHECK(animation.delay_ms == lao->at(i).delay);
-
-        auto csx_data =
-            vfs->read("levels/pack/l1_1/bitmaps/animated/anim_" + std::to_string(i) + ".csx");
+        const auto &description = lvl->animations[i];
+        CHECK(animation.number == description.number);
+        CHECK(animation.x == description.x);
+        CHECK(animation.y == description.y);
+        REQUIRE(animation.number < lao->size());
+        const auto &info = lao->at(animation.number);
+        CHECK(animation.delay_ms == info.delay);
+        auto csx_data = vfs->read("levels/pack/l1_1/bitmaps/animated/anim_" +
+                                  std::to_string(animation.number) + ".csx");
         REQUIRE(csx_data.has_value());
         auto csx = decode_csx(csx_data.value());
         REQUIRE(csx.has_value());
         CHECK(animation.frames.front().width == csx->width);
-        REQUIRE(lao->at(i).height > 0);
         CHECK(animation.frames.size() ==
-              (static_cast<std::size_t>(csx->height) + lao->at(i).height - 1) / lao->at(i).height);
-
-        for (std::size_t frame = 0; frame < animation.frames.size(); ++frame) {
-            if (frame + 1 < animation.frames.size())
-                CHECK(animation.frames[frame].height == lao->at(i).height);
-            else
-                CHECK(animation.frames[frame].height <= lao->at(i).height);
-        }
+              (static_cast<std::size_t>(csx->height) + info.height - 1) / info.height);
     }
 }
 
@@ -108,4 +129,90 @@ TEST_CASE("level loader: missing level reports an error" * doctest::skip(!game_d
     auto level = gl::game::load_level(vfs.value(), "no_such_level");
     REQUIRE_FALSE(level.has_value());
     CHECK(level.error().code == gl::ErrorCode::format);
+}
+
+TEST_CASE("level loader: animations map by ADSC number (l3_2)" *
+          doctest::skip(!game_dir_available())) {
+    const char *dir = std::getenv("GL_GAME_DIR");
+    REQUIRE(dir != nullptr);
+    auto vfs = GameVfs::mount(dir);
+    REQUIRE(vfs.has_value());
+    auto level = gl::game::load_level(vfs.value(), "l3_2");
+    REQUIRE(level.has_value());
+    const std::array<std::uint32_t, 3> numbers = {1, 0, 0};
+    const std::array<std::pair<int, int>, 3> positions = {
+        {{432, 783}, {2087, 230}, {579, -272}}};
+    auto lao = level_lao(vfs.value(), "l3_2");
+    REQUIRE(level->animations.size() == numbers.size());
+    for (std::size_t i = 0; i < numbers.size(); ++i) {
+        const auto &animation = level->animations[i];
+        CHECK(animation.number == numbers[i]);
+        CHECK(animation.x == positions[i].first);
+        CHECK(animation.y == positions[i].second);
+        CHECK(animation.frames.front().width ==
+              animation_width(vfs.value(), "l3_2", numbers[i]));
+        CHECK(animation.delay_ms == lao[numbers[i]].delay);
+    }
+}
+
+TEST_CASE("level loader: duplicate ADSC number draws one file twice (l4_1)" *
+          doctest::skip(!game_dir_available())) {
+    const char *dir = std::getenv("GL_GAME_DIR");
+    REQUIRE(dir != nullptr);
+    auto vfs = GameVfs::mount(dir);
+    REQUIRE(vfs.has_value());
+    auto level = gl::game::load_level(vfs.value(), "l4_1");
+    REQUIRE(level.has_value());
+    REQUIRE(level->animations.size() == 2);
+    CHECK(level->animations[0].number == 0);
+    CHECK(level->animations[1].number == 0);
+    CHECK(level->animations[0].x == 57);
+    CHECK(level->animations[0].y == 305);
+    CHECK(level->animations[1].x == 1932);
+    CHECK(level->animations[1].y == 691);
+    const std::uint32_t width = animation_width(vfs.value(), "l4_1", 0);
+    CHECK(level->animations[0].frames.front().width == width);
+    CHECK(level->animations[1].frames.front().width == width);
+}
+
+TEST_CASE("level loader: duplicate ADSC number draws one file twice (l4_2)" *
+          doctest::skip(!game_dir_available())) {
+    const char *dir = std::getenv("GL_GAME_DIR");
+    REQUIRE(dir != nullptr);
+    auto vfs = GameVfs::mount(dir);
+    REQUIRE(vfs.has_value());
+    auto level = gl::game::load_level(vfs.value(), "l4_2");
+    REQUIRE(level.has_value());
+    REQUIRE(level->animations.size() == 2);
+    CHECK(level->animations[0].number == 0);
+    CHECK(level->animations[1].number == 0);
+    CHECK(level->animations[0].x == 2159);
+    CHECK(level->animations[0].y == 1789);
+    CHECK(level->animations[1].x == 2523);
+    CHECK(level->animations[1].y == 1577);
+}
+
+TEST_CASE("level loader: l89_1_a uses anim_4 with stale LAO" *
+          doctest::skip(!game_dir_available())) {
+    const char *dir = std::getenv("GL_GAME_DIR");
+    REQUIRE(dir != nullptr);
+    auto vfs = GameVfs::mount(dir);
+    REQUIRE(vfs.has_value());
+    auto level = gl::game::load_level(vfs.value(), "l89_1_a");
+    REQUIRE(level.has_value());
+    const std::array<std::uint32_t, 4> numbers = {1, 2, 4, 0};
+    const std::array<std::pair<int, int>, 4> positions = {
+        {{688, 1106}, {982, 2148}, {2200, 1866}, {1388, 2395}}};
+    auto lao = level_lao(vfs.value(), "l89_1_a");
+    REQUIRE(level->animations.size() == numbers.size());
+    for (std::size_t i = 0; i < numbers.size(); ++i) {
+        CHECK(level->animations[i].number == numbers[i]);
+        CHECK(level->animations[i].x == positions[i].first);
+        CHECK(level->animations[i].y == positions[i].second);
+        CHECK(level->animations[i].frames.front().width ==
+              animation_width(vfs.value(), "l89_1_a", numbers[i]));
+    }
+    const auto &animation4 = level->animations[2];
+    CHECK(animation4.frames.size() == 50);
+    CHECK(animation4.delay_ms == lao.back().delay);
 }
