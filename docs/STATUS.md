@@ -4,10 +4,11 @@
 
 ## Session checkpoint (2026-12-13)
 
-- **P0–P1 parity audit complete (D-138):** 32 строки `parity-matrix`
-  (P0-1…P0-20, P1-1…P1-12) ре-верифицированы против оригинальных
-  бинарников/данных и порта: **16 verified / 12 partial / 1 unverified /
-  2 contradicted / 1 superseded** (0 missing). Открытые расхождения — в
+- **P0–P1 parity audit complete (D-138; P0-7 since closed, D-139):** 32 строки
+  `parity-matrix` (P0-1…P0-20, P1-1…P1-12) ре-верифицированы против оригинальных
+  бинарников/данных и порта: **17 verified / 12 partial / 1 unverified /
+  1 contradicted / 1 superseded** (0 missing; D-138 snapshot был
+  16/12/1/2/1). Открытые расхождения — в
   разделе `## P0–P1 audit backlog (2026-12-13)` ниже; отчёт —
   `docs/research/parity-audit-p0-p1-2026-12-13.md`. Production-код не
   менялся.
@@ -40,9 +41,10 @@
 
 ## P0–P1 audit backlog (2026-12-13)
 
-Аудит 32 строк `parity-matrix` (P0-1…P0-20, P1-1…P1-12) закрыт: **16 verified /
-12 partial / 1 unverified / 2 contradicted / 1 superseded** (0 missing).
-Отчёт — `docs/research/parity-audit-p0-p1-2026-12-13.md`; решение D-138.
+Аудит 32 строк `parity-matrix` (P0-1…P0-20, P1-1…P1-12) закрыт: **17 verified /
+12 partial / 1 unverified / 1 contradicted / 1 superseded** (0 missing).
+Отчёт — `docs/research/parity-audit-p0-p1-2026-12-13.md`; решение D-138
+(P0-7 since closed, D-139; D-138 snapshot был 16/12/1/2/1).
 Production-код не менялся; расхождения ниже. Приоритеты: **P0** — неверное
 поведение; **P1** — паритет кампании; **P2** — robustness/UI; **P3** — docs.
 

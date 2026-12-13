@@ -257,7 +257,7 @@ Merged VFS-вид (`glpak list`): `csx=19698`, `bmp=2959`, `sdb=306`,
 | P0-12 ITM неизвестный тип/хвост | Corpus: `unknown_type=0/1848`, `tail_nonzero=0/1848` — оба края **не задействованы** реальными данными. Оригинальный загрузчик найден (`0x41e450`), но fallthrough для типов >28 и политика хвостовых байт не трассированы. Порт: неизвестный тип проходит без блоков (`itm.cpp:26-27`), любой хвост — ошибка (`itm.cpp:87`); D-012 «пересмотреть». | **partial** | На реальных данных не проверяемо; статический разбор unknown/tail не завершён; нужен backlog, если поведение понадобится. |
 | P0-13 BMP/PNG/JPG → RGBA | `image.cpp:13-48` (stb_image). Corpus: **`items.pak` 1938 BMP** и **все 2960 BMP** по 16 архивам декодируются, **0 отказов**, 605 различных размеров. Форматы BMP на корпусе: `BI_RGB` (`biCompression=0`) — **8 bpp paletted 2902**, **24 bpp 57**; RLE/16/32-bpp нет. Для таких файлов stb == GDI/DirectDraw. | **verified** (corpus) | Оригинал использует GDI/DirectDraw; для простых `BI_RGB` 8/24 bpp расхождений нет, но экзотические BMP (RLE) не покрыты. |
 
-## 3. Детали P0-7 — расхождение прозрачности
+## 3. P0-7 — transparent index: pre-fix discrepancy, fixed (D-139)
 
 > **Fixed 2026-12-13 (D-139):** `transparent_index` = ascending first full-u32
 > palette match, `0` on miss; counts pinned by `tests/assets/test_csx_real.cpp`
