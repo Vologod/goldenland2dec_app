@@ -787,10 +787,10 @@ $od="$tools\llvm-mingw-20261006-ucrt-x86_64\bin\llvm-objdump.exe"
 | P1-6 тайлы 12×9 / чанк 24×18 | Тайл→мир: `Server.dll` `FUN_140222d0` RVA `0x222d0`: `lea edi,[eax+eax]; add edi,edi; add edi,edi; lea edi,[edi+4*eax+0x6]` = `x*12+6`; `lea ecx,[edx+8*edx+0x4]` = `y*9+4` → тайл **12×9**. Чанк = 2×2 тайла; `BLK_MHDR` `size = 8 + chunkW*chunkH*24` (4 тайла × 6 B) → чанк **24×18**. Live mask-grid `renderer+0x8344` = **115×112** клеток по **24×18 px** (`ReadProcessMemory`, `a8-mask-parity.md:76-80`); `FUN_1202BF60`: `cell_x=px/24`, `cell_y=py/18` (`a8-mask-parity.md:131-132`). Порт: `level_screen.cpp:34-35` (`kTileWidth=12`,`kTileHeight=9` для walk-overlay `:1087-1099`), `:837-876` (mask-клетки 24×18), `camera.cpp:9-10` (`kCellW=24`,`kCellH=18`). | **verified** | Статика/фон **не** используют сетку: статика — пиксельные `(x,y)` из `BLK_SDSC` (P1-2, `FUN_1202d53c`), фон — `layer.jpg` 1:1 (P1-1). Т.е. «12×9 для статики/фона» неприменимо (N/A), а не пробел; сетка подтверждена независимо (`Server.dll` + live) — не только Person. |
 | P1-7 камера clamp/pan/zoom | Порт: `camera.cpp:30-83` — clamp `[0, world−view]`, центрирование если мир меньше экрана; pan `600/zoom` px/с; zoom `0.25…4.0`, шаг `1.1` к курсору; `tools/glview/main.cpp:402-488` (WASD/drag/wheel), `:535-539` (`--camera-x/--camera-y`). Это **viewer**-камера (свободная панорама/зум). Оригинал — игровая камера следует за героем (3rd-person iso; PROJECT `P10` «Камера и параллакс»); в этом срезе статически/live не извлечена. | **unverified vs original** | Точное различие: порт хранит абсолютный top-left `camera.x/y` + пользовательский zoom/pan; оригинал центрирует камеру на герое без пользовательской панорамы/зума в геймплее. Не claim parity; backlog **P10**. |
 | P1-8 текстуры nearest/RGBA32/blend | Порт: `sdl_context.cpp:24` `SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY,"0")` = nearest; `texture.cpp:57-66` `SDL_PIXELFORMAT_RGBA32` + `SDL_BLENDMODE_BLEND`; CSX alpha **0/255** (`csx.cpp:85-99`: transparent index → `{0,0,0,0}`, иначе alpha 255). Оригинал: `Client.dll` импортирует только `DDRAW.dll` (`DirectDrawCreateEx`) + `GDI32.dll` (`TextOutA`/`SetTextColor`/`SetPixel`/`LineTo`/`CreateFontA`/`SetMapMode`/…); `GoldenLand.exe`/`Server.dll` — без ddraw/gdi32/d3d; **D3D нет**. Т.е. путь = DirectDraw-Blt + GDI-текст/вектор. | **partial** | DirectDraw Blt флаги (nearest/colorkey) и GDI-текст статически не изолированы. Для CSX alpha 0/255 `BLEND` эквивалентен colorkey; фон `layer.jpg` — RGB. Backlog: подтвердить Blt-фильтрацию/colorkey и замену GDI-текста (P3-15 TTF). |
-| P1-9 ошибки fatal vs warning+skip | `level_loader.cpp`: **fatal** — SEF read/parse (`:75-81`), пустой pack (`:84-85`), LVL read/parse (`:87-93`), background read/decode (`:131-140`), persons (`:271-274`). **warning+skip** — door без LVL cell group (`:98-108`), mask read/decode (`:152-174`), static read/decode (`:176-203`), LAO read/parse (`:205-222`), anim read/decode/slice (`:224-268`), ADSC↔LAO count mismatch (`:231-235`), MPSZ↔background mismatch (`:144-150`). Реальный прогон 247 SEF: **39** skip-mask-missing, **3** anim-count-mismatch (`l3_2` 3/2, `l4_1` 2/1, `l4_2` 2/1), **1** person-no-route; 0 MPSZ/bg, 0 door, 0 static. | **partial** | Не тестированы/отсутствуют в корпусе: missing LAO, битый static CSX, MPSZ≠background, door без cell-group — нет fault-injection тестов; ADSC/LAO mismatch задействован (3 уровня), но unit-тестом не пинится. Поведение оригинала на этих ошибках не конвертировано. Backlog: fault-injection тесты + сверка с name-scan/skip оригинала (P0-14). |
-| P1-10 real-data sweep | Временный harness `%TEMP%\opencode\p1audit\tool.cpp` (GameVfs + `gl::game::load_level`, линк с `build\src\game\libgl_game.a`,`libgl_script.a`,`libgl_assets.a`,`libminiz.a`). Перебор всех `levels/single/*/*.sef` через `GameVfs::list()`: **SEF total=261, parse_fail=0**, single-entry **247**, **ok=247, fail=0**, distinct packs **152**. Дополнительный `packsweep.cpp` по всем **175** `levels/lvl/*.lvl`: parse LVL + `layer.jpg` decode + статика + маски + LAO/anim + slice → **total=175, bg_ok=175, fatal=0, warn=37** (34 mask-missing + 3 anim-count). 23 LVL-pack **без SEF**: `l10_4 l16 l29_2 l44_1 l77 l85 tl10 tl13 tl15 tl22 tl23 tl28 tl3 tl36 tl37 tl38 tl39 tl41 tl42 tl43 tl44_1 tl44_2 tl9`. Существующий real-тест: LVL `175/175` parse (P0-14). | **verified** | **0/247** SEF-загрузок fail; **0/175** pack fatal; 0/175 MPSZ≠bg, 0/175 static fail, 0/175 anim missing. 23 LVL не имеют SEF → недостижимы нормальным level-entry (данные, не дефект загрузчика); 3 anim-count mismatch = P1-3. |
+| P1-9 ошибки fatal vs warning+skip | `level_loader.cpp`: **fatal** — SEF read/parse (`:75-81`), пустой pack (`:84-85`), LVL read/parse (`:87-93`), background read/decode (`:131-140`), persons (`:271-274`). **warning+skip** — door без LVL cell group (`:98-108`), mask read/decode (`:152-174`), static read/decode (`:176-203`), LAO read/parse (`:205-222`), anim read/decode/slice (`:224-268`), ADSC↔LAO count mismatch (`:231-235`), MPSZ↔background mismatch (`:144-150`). Реальный прогон 247 SEF: **40** skip-mask-missing (все 40 — sentinel `mask_4294967295`/`0xFFFFFFFF`, т.е. `BLK_MDSC.number == -1`), **3** anim-count-mismatch (`l3_2` 3/2, `l4_1` 2/1, `l4_2` 2/1), **1** person-no-route; 0 MPSZ/bg, 0 door, 0 static. | **partial** | Не тестированы/отсутствуют в корпусе: missing LAO, битый static CSX, MPSZ≠background, door без cell-group — нет fault-injection тестов; ADSC/LAO mismatch задействован (3 уровня), но unit-тестом не пинится. Поведение оригинала на этих ошибках не конвертировано. Backlog: fault-injection тесты + сверка с name-scan/skip оригинала (P0-14). |
+| P1-10 real-data sweep | Временный harness `%TEMP%\opencode\p1audit\tool.cpp` (GameVfs + `gl::game::load_level`, линк с `build\src\game\libgl_game.a`,`libgl_script.a`,`libgl_assets.a`,`libminiz.a`). Перебор всех `levels/single/*/*.sef` через `GameVfs::list()`: **SEF total=261, parse_fail=0**, single-entry **247**, **ok=247, fail=0**, distinct packs **152**. Дополнительный `packsweep.cpp` по всем **175** `levels/lvl/*.lvl`: parse LVL + `layer.jpg` decode + статика + маски + LAO/anim + slice → **total=175, bg_ok=175, fatal=0, warn=37** (34 mask-missing — все sentinel `mask_4294967295` — + 3 anim-count). 23 LVL-pack **без SEF**: `l10_4 l16 l29_2 l44_1 l77 l85 tl10 tl13 tl15 tl22 tl23 tl28 tl3 tl36 tl37 tl38 tl39 tl41 tl42 tl43 tl44_1 tl44_2 tl9`. Существующий real-тест: LVL `175/175` parse (P0-14). | **verified** | **0/247** SEF-загрузок fail; **0/175** pack fatal; 0/175 MPSZ≠bg, 0/175 static fail, 0/175 anim missing. 23 LVL не имеют SEF → недостижимы нормальным level-entry (данные, не дефект загрузчика); 3 anim-count mismatch = P1-3. |
 | P1-11 скриншот детерминизм/harness | `build\bin\glview_screenshot_tests.exe` (GL_GAME_DIR): **11/11** cases, **3 686 530** assertions, 0 failed. Пинится: PNG существует; размер **1280×720**; число цветов ≥2; относительные пороги `differing_pixels` (`>1000`,`>10000`,`>100`,`>0`); один точный sim-лог `glview sim: frames=625 ticks=312 simulation_ms=9984`; повторные рендеры для детерминизма; hero-wear diff `>500` + `anim_diff>0`. | **partial** | Нет SHA-256/golden-PNG и точных counts/цветов; пороги могут маскировать регрессию; скриншоты во временном каталоге и удаляются. Backlog: закоммитить golden-хэш/счётчики (вопрос: производный от игровых данных артефакт не коммитить как данные). |
-| P1-12 маски/триггеры | `level_loader.cpp:152-174` грузит `bitmaps/masks/mask_<lvl.masks[i].number>.csx` (missing → warn+skip; 39 на 247 SEF, 34 на 175 pack); `mask_cells` строится из LVL chunk-слов (`:110-127`); рендер foreground — `select_row_mask_ids` (`mask_selection.cpp`) + `draw_rect_masks` (`level_screen.cpp:837-…`) по A8/D-037. **Не грузятся**: `bitmaps/masks/alt/mask_*.csx` (157 файлов; строка `Client.dll` `levels\pack\%s\bitmaps\masks\alt\mask_%d`) и `bitmaps/triggers/trigger_*.csx`. Триггеры: `BLK_TDSC` → `level.triggers` (`level_loader.cpp:95`); `TriggerRuntime` — только name→enabled для скриптов, спайты не грузятся/рисуются. Оригинал (host `GoldenLand.exe`) содержит путь `levels\pack\%s\bitmaps\triggers\trigger_%d` @ file `0x51a80`, VA `0x484a80`, RVA `0x84a80`; в корпусе **2020** `trigger_*.csx`. | **partial (masks superseded A8/D-037)** | Маски (foreground) — superseded A8/D-037 (загружаются и рисуются); `alt`-маски (условие `[desc+0x8]&1`, Задача 4 §1) и trigger-CSX (2020) не грузятся/не рисуются — backlog (trigger sprite load/render; alt-mask load). |
+| P1-12 маски/триггеры | `level_loader.cpp:152-174` грузит `bitmaps/masks/mask_<lvl.masks[i].number>.csx` (missing → warn+skip; 40 на 247 SEF — все sentinel `mask_4294967295`, 34 на 175 pack); `mask_cells` строится из LVL chunk-слов (`:110-127`); рендер foreground — `select_row_mask_ids` (`mask_selection.cpp`) + `draw_rect_masks` (`level_screen.cpp:837-…`) по A8/D-037. **Не грузятся**: `bitmaps/masks/alt/mask_*.csx` (157 файлов; строка `Client.dll` `levels\pack\%s\bitmaps\masks\alt\mask_%d`) и `bitmaps/triggers/trigger_*.csx`. Триггеры: `BLK_TDSC` → `level.triggers` (`level_loader.cpp:95`); `TriggerRuntime` — только name→enabled для скриптов, спайты не грузятся/рисуются. Оригинал (host `GoldenLand.exe`) содержит путь `levels\pack\%s\bitmaps\triggers\trigger_%d` @ file `0x51a80`, VA `0x484a80`, RVA `0x84a80`; в корпусе **2018** `trigger_*.csx` (`levels/pack/*/bitmaps/triggers/`; 2020 — если считать все пути со словом «trigger», включая `engineres/interface/trigger_glow_map.bmp` и `scripts/.../triggers/*.inv`). | **partial (masks superseded A8/D-037)** | Маски (foreground) — superseded A8/D-037 (загружаются и рисуются); `alt`-маски (условие `[desc+0x8]&1`, Задача 4 §1) и trigger-CSX (2018) не грузятся/не рисуются — backlog (trigger sprite load/render; alt-mask load). |
 
 ## Детали P1-10 — метод sweep (временный harness, вне репозитория)
 
@@ -799,6 +799,7 @@ $od="$tools\llvm-mingw-20261006-ucrt-x86_64\bin\llvm-objdump.exe"
 
 ```powershell
 $tools="I:\goldenland2dec\.local\toolchains"; $env:PATH="$tools\llvm-mingw-20261006-ucrt-x86_64\bin;$env:PATH"
+# tool.cpp (LevelLoader sweep, GameVfs + gl::game::load_level)
 clang++ --target=x86_64-w64-mingw32 -std=c++20 -O2 -DMINIZ_STATIC_DEFINE `
   -I I:\goldenland2dec\src\game\include -I I:\goldenland2dec\src\assets\include `
   -I I:\goldenland2dec\third_party\miniz -I I:\goldenland2dec\build\third_party\miniz `
@@ -806,10 +807,30 @@ clang++ --target=x86_64-w64-mingw32 -std=c++20 -O2 -DMINIZ_STATIC_DEFINE `
   I:\goldenland2dec\build\src\game\libgl_game.a I:\goldenland2dec\build\src\script\libgl_script.a `
   I:\goldenland2dec\build\libgl_assets.a I:\goldenland2dec\build\third_party\miniz\libminiz.a `
   -o "$env:TEMP\opencode\p1audit\tool.exe"
+# packsweep.cpp (pack-asset sweep) — та же строка тулчейна/линковки
+clang++ --target=x86_64-w64-mingw32 -std=c++20 -O2 -DMINIZ_STATIC_DEFINE `
+  -I I:\goldenland2dec\src\game\include -I I:\goldenland2dec\src\assets\include `
+  -I I:\goldenland2dec\third_party\miniz -I I:\goldenland2dec\build\third_party\miniz `
+  -I I:\goldenland2dec\src\script\include "$env:TEMP\opencode\p1audit\packsweep.cpp" `
+  I:\goldenland2dec\build\src\game\libgl_game.a I:\goldenland2dec\build\src\script\libgl_script.a `
+  I:\goldenland2dec\build\libgl_assets.a I:\goldenland2dec\build\third_party\miniz\libminiz.a `
+  -o "$env:TEMP\opencode\p1audit\packsweep.exe"
 $env:PATH="I:\goldenland2dec\build\bin;$env:PATH"
 & "$env:TEMP\opencode\p1audit\tool.exe" "I:\Games\Златогорье-2"    # 247/247 ok
 & "$env:TEMP\opencode\p1audit\packsweep.exe" "I:\Games\Златогорье-2" # 175/175, fatal=0
+# raw stderr (PS 5.1 wraps native stderr records with `&`): use Start-Process
+Start-Process -FilePath "$env:TEMP\opencode\p1audit\tool.exe" `
+  -ArgumentList "I:\Games\Златогорье-2" -NoNewWindow -Wait `
+  -RedirectStandardOutput "$env:TEMP\opencode\p1audit\sweep.out" `
+  -RedirectStandardError  "$env:TEMP\opencode\p1audit\sweep.err"
 ```
+
+`packsweep` **обходит** `load_level`: он напрямую разбирает LVL, декодирует
+`layer.jpg`/static/mask/anim и режет кадры по LAO, **без** `build_walk_grid` и
+без SEF/door/person-загрузки. Поэтому «0/175 pack fatal» — это **asset-level**
+проверка, а не полный loader; полный loader-путь покрыт только 247 SEF (152
+pack). 14 SEF вне `levels/single`: `levels/multiplayer/*/*.sef` (261 − 247 = 14) —
+они `parse_sef`-проверены (parse_fail=0), но не прогонялись через `load_level`.
 
 Вывод:
 
@@ -820,8 +841,9 @@ LVL packs not referenced by any SEF: l10_4 l16 l29_2 l44_1 l77 l85 tl10 tl13 tl1
 PACKS total=175 bg_ok=175 fatal=0 warn=37
 ```
 
-Warnings load-sweep (43): 39 `skipping mask ... file not found`, 3 `animation
-count mismatch` (`l3_2/l4_1/l4_2`), 1 `person ... no usable route`.
+Warnings load-sweep (**44**): **40** `skipping mask ... file not found` (все 40 —
+sentinel `mask_4294967295`/`0xFFFFFFFF`), 3 `animation count mismatch`
+(`l3_2/l4_1/l4_2`), 1 `person ... no usable route`.
 
 ## P1-8/P1-12 — импорты/строки (статика)
 
@@ -857,5 +879,5 @@ count mismatch` (`l3_2/l4_1/l4_2`), 1 `person ... no usable route`.
   с anim-count mismatch = P1-3. Sweep — 0/247 SEF, 0/175 pack.
 - **P1-11:** нет SHA-256/golden-counts; только относительные diff-пороги + один
   точный sim-лог.
-- **P1-12:** `alt`-маски (157) и trigger-CSX (2020) не грузятся/не рисуются;
+- **P1-12:** `alt`-маски (157) и trigger-CSX (2018) не грузятся/не рисуются;
   маски подтверждены A8/D-037.
