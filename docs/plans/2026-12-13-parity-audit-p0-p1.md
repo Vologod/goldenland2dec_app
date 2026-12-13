@@ -14,7 +14,7 @@
 - Production-код не меняется; расхождения — в STATUS backlog (P0/P1/P2/P3) с acceptance/проверкой/зависимостями.
 - Данные игры не коммитить; в отчёте — только counts/hash/пути. Docs UTF-8 без BOM (`nul=0`), markdown через `write`/`edit`.
 - Static-инструменты: `$od=...\llvm-objdump.exe`; `$st=...\llvm-strings.exe`; `$rb=...\llvm-readobj.exe`. Декомпил — только с дизасм-проверкой.
-- Mapping file-offset→VA (32-bit PE): найти секцию, где `PointerToRawData ≤ off < PointerToRawData+RawDataSize`; `RVA = VirtualAddress + (off - PointerToRawData)`; `VA = ImageBase + RVA`. ImageBase: `Client.dll 0x12000000`, `Server.dll 0x10000000`, `GoldenLand.exe 0x00400000`, `dare.dll 0x10000000`.
+- Mapping file-offset→VA (32-bit PE): найти секцию, где `PointerToRawData ≤ off < PointerToRawData+RawDataSize`; `RVA = VirtualAddress + (off - PointerToRawData)`; `VA = ImageBase + RVA`. ImageBase: `Client.dll 0x12000000`, `Server.dll 0x14000000`, `GoldenLand.exe 0x00400000`, `dare.dll 0x10000000`.
 - Focused real-тесты как evidence; полный `ctest` не обязателен (код не меняется), но тесты, на которые ссылается evidence, должны быть реально прогнаны.
 - Коммит после каждой задачи. Не пушить без указания. Manual visual gates — пользователь.
 
