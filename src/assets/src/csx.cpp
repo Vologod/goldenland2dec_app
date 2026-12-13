@@ -33,9 +33,9 @@ Result<CsxImage> decode_csx(std::span<const std::uint8_t> data) {
         const auto rows = r.remaining();
         // Trailing bytes beyond offsets[height] are tolerated; row offsets bound the RLE data.
 
-        image.transparent_index = transparent_bgr & 0xFF;
-        for (int i = static_cast<int>(color_count) - 1; i >= 0; --i) {
-            if (image.palette_bgr[static_cast<std::size_t>(i)] == transparent_bgr) {
+        image.transparent_index = 0;
+        for (std::size_t i = 0; i < image.palette_bgr.size(); ++i) {
+            if (image.palette_bgr[i] == transparent_bgr) {
                 image.transparent_index = static_cast<std::uint32_t>(i);
                 break;
             }

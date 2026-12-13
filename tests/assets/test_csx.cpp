@@ -94,8 +94,8 @@ TEST_CASE("CSX: fallback transparent index outside the palette is accepted") {
     Bytes data = make_csx_with_transparent(rows, offsets, 1, 1, palette, 0x123456);
     auto img = decode_csx(data);
     REQUIRE(img.has_value());
-    CHECK(img->transparent_index == 0x56);
-    CHECK(img->indices == Bytes{0x56});
+    CHECK(img->transparent_index == 0);
+    CHECK(img->indices == Bytes{0});
     CHECK(img->rgba[0].r == 0x00);
     CHECK(img->rgba[0].g == 0x00);
     CHECK(img->rgba[0].b == 0x00);
@@ -112,14 +112,25 @@ TEST_CASE("CSX: non-transparent colors outside the palette are rejected") {
     CHECK(img.error().code == gl::ErrorCode::format);
 }
 
-TEST_CASE("CSX: duplicate palette entries resolve to the highest index") {
+TEST_CASE("CSX: duplicate palette entries resolve to the first index") {
     std::vector<std::uint32_t> palette = {0x000000, 0x112233, 0x112233};
     Bytes rows = {0x69};
     std::vector<std::uint32_t> offsets = {0, 1};
     Bytes data = make_csx_with_transparent(rows, offsets, 1, 1, palette, 0x112233);
     auto img = decode_csx(data);
     REQUIRE(img.has_value());
-    CHECK(img->transparent_index == 2);
+    CHECK(img->transparent_index == 1);
+    CHECK(img->rgba[0].a == 0x00);
+}
+
+TEST_CASE("CSX: transparent index resolves to the first match at index zero") {
+    std::vector<std::uint32_t> palette = {0x112233, 0x112233, 0x000000};
+    Bytes rows = {0x6C, 0x01};
+    std::vector<std::uint32_t> offsets = {0, 2};
+    Bytes data = make_csx_with_transparent(rows, offsets, 1, 1, palette, 0x112233);
+    auto img = decode_csx(data);
+    REQUIRE(img.has_value());
+    CHECK(img->transparent_index == 0);
     CHECK(img->rgba[0].a == 0x00);
 }
 
