@@ -112,10 +112,12 @@ Production-код: P0-7/P1-3 фиксы влиты; остальные расх�
 - **Tests (green):** `tests/assets/test_level_loader.cpp` — `l1_1` (по number),
   `l3_2` (3 anim `[1,0,0]`, позиции), `l4_1`/`l4_2` (дубль `number=0` в двух
   точках), `l89_1_a` (`[1,2,4,0]`, `anim_4` 1400 px, 50 кадров, `delay_ms=100`
-  из stale `lao[3]`); `--test-case="*level loader*"` **7/7** (151 assertions).
+  из stale `lao[3]`); `--test-case="*level loader*"` **7/7** (155 assertions).
 - **Verification:** full `ctest --test-dir build --output-on-failure` with
-  `GL_GAME_DIR` — **23/23 passed, 1843.11 s** (heavy `gl_assets_real_tests`
-  ~606 s and `glgame_screenshot_tests` ~738 s included).
+  `GL_GAME_DIR` на финальном дереве — **23/23 passed, 1887.48 s** (после
+  memory-фикса: уникальные frames перемещаются, копируются только дубли;
+  до фикса 1843.11 s). Heavy `gl_assets_real_tests` и
+  `glgame_screenshot_tests` включены.
 - **Residual:** out-of-range `lao.back()` stale поведение — inferred, не
   статически запинено; на retail только `l89_1_a`. P0-19 (CSX frames ceil vs
   floor) — отдельная задача, `l89_1_a` делится ровно (41700/834) → влияния нет.
