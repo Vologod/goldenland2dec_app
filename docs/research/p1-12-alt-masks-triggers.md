@@ -282,7 +282,10 @@ tile-координат на `/2`.
   19/11/1/0/1).
 - **Residual:** save-restored door state (P2, если ещё не восстановлен — alt
   после загрузки save отражает spawn-состояние); trigger-спрайты → P4
-  EF_TRIGGER; manual visual gate OPEN (пользователь).
+  EF_TRIGGER; manual visual gate OPEN (пользователь). Approximation: порт
+  ставит alt на уровне **chunk** (door tile `cell/2` → вся mask-ячейка),
+  оригинал — per-subcell; эквивалентно для текущего cell-level mask draw/A8,
+  over-mark только если cell-group двери покрывает часть chunk.
 
 ## 8. Команды проверки (выполнено)
 
