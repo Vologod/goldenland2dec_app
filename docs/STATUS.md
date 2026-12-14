@@ -5,19 +5,21 @@
 ## Session checkpoint (2026-12-14)
 
 - **P0–P1 parity audit complete (D-138; P0-7 closed D-139, P1-3 closed D-140,
-  P0-19/P0-16 closed D-141):** 32 строки
+  P0-19/P0-16 closed D-141; P1-12 closed D-143):** 32 строки
   `parity-matrix` (P0-1…P0-20, P1-1…P1-12) ре-верифицированы против оригинальных
-  бинарников/данных и порта: **19 verified / 11 partial / 1 unverified /
+  бинарников/данных и порта: **20 verified / 10 partial / 1 unverified /
   0 contradicted / 1 superseded** (32; snapshots 16/12/1/2/1 → 17/12/1/1/1 →
-  18/12/1/0/1 → D-141 19/11/1/0/1). Открытые расхождения — в
+  18/12/1/0/1 → D-141 19/11/1/0/1 → D-143 20/10/1/0/1). Открытые расхождения — в
   разделе `## P0–P1 audit backlog (2026-12-13)` ниже; отчёт —
   `docs/research/parity-audit-p0-p1-2026-12-13.md`.
-  Production-код: P0-7 (D-139), P1-3 (D-140), P0-19/P0-16 (D-141) фиксы влиты.
-- **Tree state:** коммиты P0–P1 close/фикс-раунд, P1-3 и P0-19/P0-16 — локальные;
-  `main` опережает `origin/main`, push не выполнялся (по указанию).
-- **Дальше:** P0-7, P1-3, P0-19/P0-16 закрыты (D-139/D-140/D-141); P1-12
-  research закрыт (Outcome A, D-142); приоритетный backlog — P1-10-repro;
-  затем **P1-12a** (alt-mask render), P1-8/P1-9/P1-11 и P1-7 (P10).
+  Production-код: P0-7 (D-139), P1-3 (D-140), P0-19/P0-16 (D-141),
+  P1-12a alt-mask render (D-143) фиксы влиты.
+- **Tree state:** коммиты P0–P1 close/фикс-раунд, P1-3, P0-19/P0-16 и P1-12a —
+  локальные; `main` опережает `origin/main`, push не выполнялся (по указанию).
+- **Дальше:** P0-7, P1-3, P0-19/P0-16, P1-12 закрыты
+  (D-139/D-140/D-141/D-143); приоритетный backlog — P1-10-repro;
+  затем P1-8/P1-9/P1-11 и P1-7 (P10). Manual visual gate P1-12a — за
+  пользователем.
 
 ## Session checkpoint (2026-12-12, end)
 
@@ -42,12 +44,13 @@
 
 ## P0–P1 audit backlog (2026-12-13)
 
-Аудит 32 строк `parity-matrix` (P0-1…P0-20, P1-1…P1-12) закрыт: **19 verified /
-11 partial / 1 unverified / 0 contradicted / 1 superseded** (32).
+Аудит 32 строк `parity-matrix` (P0-1…P0-20, P1-1…P1-12) закрыт: **20 verified /
+10 partial / 1 unverified / 0 contradicted / 1 superseded** (32).
 Отчёт — `docs/research/parity-audit-p0-p1-2026-12-13.md`; решение D-138
-(P0-7 closed D-139; P1-3 closed D-140; P0-19/P0-16 closed D-141; snapshots
-16/12/1/2/1 → 17/12/1/1/1 → 18/12/1/0/1 → 19/11/1/0/1).
-Production-код: P0-7/P1-3/P0-19/P0-16 фиксы влиты; остальные расхождения ниже. Приоритеты: **P0** — неверное
+(P0-7 closed D-139; P1-3 closed D-140; P0-19/P0-16 closed D-141; P1-12 closed
+D-143; snapshots 16/12/1/2/1 → 17/12/1/1/1 → 18/12/1/0/1 → 19/11/1/0/1 →
+20/10/1/0/1).
+Production-код: P0-7/P1-3/P0-19/P0-16/P1-12a фиксы влиты; остальные расхождения ниже. Приоритеты: **P0** — неверное
 поведение; **P1** — паритет кампании; **P2** — robustness/UI; **P3** — docs.
 
 | ID | Приоритет | Подсистема | Evidence | Acceptance | Проверка | Зависимости |
@@ -55,8 +58,8 @@ Production-код: P0-7/P1-3/P0-19/P0-16 фиксы влиты; остальны
 | P1-3 | closed 2026-12-13 | loader ADSC↔anim/lao | fixed D-140: `anim_<number>.csx` + `lao[number]` per ADSC description in file order (cache per number); duplicates at each position; out-of-range → `lao.back()` (stale, inferred); removed sort/`min(count,lao)` (`level_loader.cpp:207-269`) | closed — `test_level_loader.cpp` l1_1/l3_2/l4_1/l4_2/l89_1_a; full `ctest` green | — | D-140 |
 | P0-7 | closed 2026-12-13 | CSX transparent | fixed D-139: ascending first full-u32 match, 0 on miss (`csx.cpp:36-42`); pre-fix 257/19704 (RGBA 203) structurally 0 | closed — `tests/assets/test_csx_real.cpp` (19704/252/5) + `test_csx.cpp` (no-match→0, dup→first); full `ctest` green | — | D-139 |
 | P1-10-repro | P1 | test harness (loader/asset sweep) | audit headline 247/247 single-entry SEF + 175/175 pack from uncommitted temp harnesses (`%TEMP%\opencode\p1audit\*`) — not repo-reproducible | закоммитить minimal loader/asset sweep-тест, воспроизводящий 247/247 SEF load и 175/175 pack-sweep (LVL+bg+static+anim, 0 fatal) | `build\bin\gl_assets_real_tests.exe` (новый committed test) | P1-3 |
-| P1-12 | partial | masks/triggers research | audit task5 §P1-12; **research 2026-12-14 Outcome A** (`docs/research/p1-12-alt-masks-triggers.md`; D-142): alt-маски — в игровом рендере через runtime-бит `0x40000000` (close→alt `[+0x114]`, open→primary `[+0x110]`); данные 175/175 LVL, 5036 masks, 110 `flags&1`, 34 sentinel, 157 alt-файлов, 110/110 exists; `trigger_*.csx` host-only | remaining: реализация alt — см. P1-12a; trigger-спрайты — P4 | research doc | D-142 |
-| P1-12a | P1 | alt-mask render | research `p1-12-alt-masks-triggers.md` §6–§7; `LvlMask` теряет `flags`; alt не грузится/не рисуется; init-бит оригинала `0x12039164` | парсить `LvlMask.flags` (BLK_MDSC entry flags); грузить `alt/mask_<number>.csx` при `flags&1`; рисовать alt при runtime-бите «дверь закрыта», иначе primary; **начальное/spawn и save-restored состояние двери** (оригинал ставит бит при init `0x12039164`; TDD: closed-at-spawn → alt, open → primary); **не перетирать биты `relief|sound<<16`** (оригинал использует bit30 cell-flags — хранить отдельно) | real-data тест (flags-sweep: 175/175, 110 `flags&1`, 110/110 alt) + TDD spawn-door-state + визуальный гейт (пользователь) | P1-12; A8/D-037; P6a11 door-state |
+| P1-12 | closed 2026-12-14 (D-143) | masks/triggers | audit task5 §P1-12; **research 2026-12-14 Outcome A** (`docs/research/p1-12-alt-masks-triggers.md`; D-142): alt-маски — в игровом рендере через runtime-бит `0x40000000` (close→alt `[+0x114]`, open→primary `[+0x110]`); данные 175/175 LVL, 5036 masks, 110 `flags&1`, 34 sentinel, 157 alt-файлов, 110/110 exists; `trigger_*.csx` host-only. **Implemented D-143 (P1-12a):** closed→alt/open→primary | closed — alt-mask render implemented (P1-12a, D-143); trigger-спрайты — P4 residual | research doc; ctest 23/23 | D-142/D-143 |
+| P1-12a | closed 2026-12-14 (D-143) | alt-mask render | fixed D-143: `LvlMask.flags`/`LevelMask.flags/alt_image` (`lvl.cpp`/`level_loader.cpp`, alt load on `flags&1`); `MaskCellGrid.alt`+`rebuild_door_masks` (`door_runtime.cpp`, tile→chunk `/2`, closed→alt); `CellMaskSelection.alt` (`mask_selection.cpp`); alt foreground/draw (`level_screen.cpp`); separate `alt` array, bit `0x40000000` not written into `relief|sound<<16` | closed — `gl_assets` 295/295, `gl_game` 571/571, real `l6_2_2` flagged=7 alt + closed-door cells, `glview_screenshot` 11/11; full `ctest` 23/23 (2382.06 s); manual visual gate OPEN (user) | P1-12; A8/D-037; P6a11 door-state |
 | P4 EF_TRIGGER triggers | P4 | trigger sprite render | research `p1-12-alt-masks-triggers.md` §5: `trigger_*.csx` (2018) грузятся только `GoldenLand.exe 0x425fac`; в `Client.dll` пути/читателя нет; `r_triggers_show`/`d_triggers` инертны | при P4/editor: host-side trigger sprite load/render (`trigger_%d`), если понадобится; **не P1** Client-render | static reverse + P4 scope | P4; D-036 |
 | P1-2/3 stale-laos | P2 | loader LAO | audit §3 (`l89_1_a` `N=5 > LAO 4`, EOF stale) | воспроизвести stale-поведение (повтор `lao[last]`/0) без падения | real-тест `l89_1_a` после P1-3 | P1-3 |
 | P0-19 | closed 2026-12-14 (D-141) | CSX frames | fixed D-141: floor `height/frame_height`, remainder dropped, no short last frame (`csx_frames.cpp:24-42`); retail 0/83 | closed — `test_csx_frames.cpp` (2×6/4→1, 2×5/2→2); `l89_1_a` anim_4 41700/834=50 unchanged; full `ctest` 23/23 | `--test-case="*csx frames*"` | D-141 |
@@ -100,10 +103,46 @@ Production-код: P0-7/P1-3/P0-19/P0-16 фиксы влиты; остальны
   `trigger_*.csx` в геймплее не доказан (для Client нерелевантно); `flags==0x3`
   bit1 семантика не исследована; MDSC→container mapping inferred из Client
   loader; alt при missing-файле не наблюдался (retail 110/110 есть).
-- **Tally:** P1-12 остаётся `partial` → live P0–P1 tally без изменений:
-  **19 verified / 11 partial / 1 unverified / 0 contradicted / 1 superseded (32)**
-  (снимки D-138 16/12/1/2/1 → D-139 17/12/1/1/1 → D-140 18/12/1/0/1 →
-  D-141 19/11/1/0/1).
+- **Tally (research-time snapshot, 2026-12-14 D-142):** P1-12 оставался
+  `partial` → live P0–P1 tally без изменений: **19 verified / 11 partial /
+  1 unverified / 0 contradicted / 1 superseded (32)** (снимки D-138
+  16/12/1/2/1 → D-139 17/12/1/1/1 → D-140 18/12/1/0/1 → D-141 19/11/1/0/1).
+  Позже P1-12 закрыт D-143 (P1-12a) → **20 verified / 10 partial** (см.
+  `## P1-12a — alt mask render`).
+
+## P1-12a — alt mask render (completed 2026-12-14)
+
+- **Spec/plan:** `docs/specs/2026-12-14-p1-12a-alt-mask-render-design.md`
+  (approved 2026-12-14); **D-143**. Research —
+  `docs/research/p1-12-alt-masks-triggers.md`.
+- **Rule:** closed door → alt mask, open door → primary (matches original
+  `FUN_1202f17c` runtime bit `0x40000000`); door tile cells mapped to mask
+  chunk grid by `/2`.
+- **Fix:**
+  - `src/assets/src/lvl.cpp` — `LvlMask.flags = padding` (BLK_MDSC entry first
+    u32 parsed, not discarded).
+  - `src/game/src/level_loader.cpp` — `LevelMask.flags`/`alt_image`; when
+    `flags&1` load `bitmaps/masks/alt/mask_<number>.csx` (missing/parse →
+    warn+skip, primary stays); after grid+doors build call
+    `rebuild_door_masks` for spawn state.
+  - `src/game/src/door_runtime.cpp` — `rebuild_door_masks(doors, grid)`:
+    closed (`state==0`) door cells set `grid.alt` at tile→chunk `/2`.
+  - `src/game/src/mask_selection.cpp` — `CellMaskSelection.alt[4]` per subcell.
+  - `src/app/src/level_screen.cpp` — compose alt foreground texture; draw alt
+    texture when cell alt and alt exists, else primary; `set_door_state`
+    rebuilds alt grid. Alt stored in a separate array (does not touch
+    `relief|sound<<16`).
+- **Tests (green):** `gl_assets` **295/295**, `gl_game` **571/571**, real
+  `l6_2_2` flagged=7 alt + closed-door cells, `glview_screenshot` **11/11**.
+- **Verification:** full `ctest --test-dir build --output-on-failure` with
+  `GL_GAME_DIR` — **23/23 passed, 0 failed, 2382.06 s** (2026-12-14).
+- **Parity:** matrix P1-12 → `verified`, A8-5 closed (D-143). Live P0–P1 tally
+  **20 verified / 10 partial / 1 unverified / 0 contradicted / 1 superseded
+  (32)** (D-143 snapshot; previous D-141 19/11/1/0/1).
+- **Residual:** save-restored door state (P2, if not yet restored — alt would
+  reflect spawn state after load); trigger sprites (`trigger_*.csx`) → P4
+  EF_TRIGGER; **manual visual gate OPEN** (user: closed-door alt vs primary on a
+  level with `flags&1`).
 
 ## P0-19/P0-16 — animation edges (completed 2026-12-14)
 
@@ -130,8 +169,9 @@ Production-код: P0-7/P1-3/P0-19/P0-16 фиксы влиты; остальны
 - **Parity:** retail 0/83 non-divisible heights and 0/84 zero delays → no current
   data changes; `l89_1_a` `anim_4` (41700/834=50) unchanged. `Client.dll` evidence
   `0x120215f7` (floor) and `0x12021721`/`0x1202182a` (`delay<=0→1`).
-- **Tally:** P0-19/P0-16 → `verified`; live P0–P1 tally **19 verified / 11 partial
-  / 1 unverified / 0 contradicted / 1 superseded (32)**. Note: P0-16 was already
+- **Tally (D-141-time snapshot):** P0-19/P0-16 → `verified`; live P0–P1 tally
+  **19 verified / 11 partial / 1 unverified / 0 contradicted / 1 superseded (32)**.
+  Note: P0-16 was already
   `verified (parse)` pre-fix, so the count rose 18→19 by P0-19; the plan's
   projected 20/10 assumed P0-16 was still `partial`. P1-4 stays `partial` — its
   `elapsed` origin runs from app start (not level load).

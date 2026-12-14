@@ -54,7 +54,7 @@
 | P9 | Android | APK, упаковка ассетов, тач-управление, жизненный цикл | P1–P8 | `[ ]` |
 | P10 | Паритет и полировка | прохождение кампании, баланс, багфиксы | всё | `[ ]` |
 
-**P0–P1 parity audit (2026-12-13, D-138; P0-7 closed D-139, P1-3 closed D-140, P0-19/P0-16 closed D-141) — completed:** re-verification of all 32 `parity-matrix` rows (P0-1…P0-20 assets/formats, P1-1…P1-12 level/render) against the original binaries/data and the current port: **19 verified / 11 partial / 1 unverified / 0 contradicted / 1 superseded** (32; snapshots 16/12/1/2/1 → 17/12/1/1/1 → 18/12/1/0/1 → D-141 19/11/1/0/1). P0 stays `[x]` (formats confirmed on the full corpus; open items are port robustness policy); P1 stays `[~]` (loader/render functional). Contradictions closed: **P0-7** CSX transparent-index (original first-match ascending, port previously `bgr&0xFF` highest-dup) closed 2026-12-13 by D-139; **P1-3** ADSC `number` → `anim_<number>`/`lao[number]` mapping (port previously sorted-index + `min(count,lao)`; broke `l3_2/l4_1/l4_2/l89_1_a`) closed 2026-12-13 by D-140 (tests `l1_1/l3_2/l4_1/l4_2/l89_1_a`); **P0-19/P0-16** animation edges (floor CSX frame slicing, `delay==0→1`) closed 2026-12-14 by D-141 (tests `test_csx_frames.cpp`/`test_animation.cpp`; full `ctest` 23/23, 1687.64 s). Evidence — `docs/research/parity-audit-p0-p1-2026-12-13.md`.
+**P0–P1 parity audit (2026-12-13, D-138; P0-7 closed D-139, P1-3 closed D-140, P0-19/P0-16 closed D-141, P1-12 closed D-143) — completed:** re-verification of all 32 `parity-matrix` rows (P0-1…P0-20 assets/formats, P1-1…P1-12 level/render) against the original binaries/data and the current port: **20 verified / 10 partial / 1 unverified / 0 contradicted / 1 superseded** (32; snapshots 16/12/1/2/1 → 17/12/1/1/1 → 18/12/1/0/1 → D-141 19/11/1/0/1 → D-143 20/10/1/0/1). P0 stays `[x]` (formats confirmed on the full corpus; open items are port robustness policy); P1 stays `[~]` (loader/render functional). Contradictions closed: **P0-7** CSX transparent-index (original first-match ascending, port previously `bgr&0xFF` highest-dup) closed 2026-12-13 by D-139; **P1-3** ADSC `number` → `anim_<number>`/`lao[number]` mapping (port previously sorted-index + `min(count,lao)`; broke `l3_2/l4_1/l4_2/l89_1_a`) closed 2026-12-13 by D-140 (tests `l1_1/l3_2/l4_1/l4_2/l89_1_a`); **P0-19/P0-16** animation edges (floor CSX frame slicing, `delay==0→1`) closed 2026-12-14 by D-141 (tests `test_csx_frames.cpp`/`test_animation.cpp`; full `ctest` 23/23, 1687.64 s). Evidence — `docs/research/parity-audit-p0-p1-2026-12-13.md`.
 
 **P1-12 (alt masks/triggers) research — completed 2026-12-14 (D-142):** Outcome A
 (verified): alt-маски используются в штатном игровом рендере через runtime-бит
@@ -63,8 +63,13 @@ subcell `0x40000000` (дверь закрыта → alt-массив `[+0x114]`,
 (stride `0xC8`); данные 175/175 LVL, 5036 masks, 110 `flags&1`, 34 sentinel,
 157 alt-файлов, 110/110 flagged имеют alt. `trigger_*.csx` грузятся только
 `GoldenLand.exe` (`0x425fac`), Client пути/читателя нет → P4/editor residual, не P1.
-Production-код не менялся; P1-12 остаётся `partial`, backlog **P1-12a alt-mask
-render** (P1). Evidence — `docs/research/p1-12-alt-masks-triggers.md`.
+**P1-12a alt-mask render implemented 2026-12-14 (D-143):** closed→alt/open→
+primary, tile→chunk `/2` (`lvl.cpp`/`level_loader.cpp`/`door_runtime.cpp`/
+`mask_selection.cpp`/`level_screen.cpp`; tests `gl_assets` 295/295, `gl_game`
+571/571, real `l6_2_2`, `glview_screenshot` 11/11; full `ctest` 23/23,
+2382.06 s). P1-12 → `verified`. Residual: save-restored door state (P2),
+trigger sprites (P4), manual visual gate OPEN (user). Evidence —
+`docs/research/p1-12-alt-masks-triggers.md`.
 
 **P4d (hero equipment/render) — accepted:** HAD/IAD/SEQ-парсеры, engine-композитор (`FUN_0042279C`), `HeroVisual`, hero-рендер в `LevelScreen`/`glview`/`glgame`; golden slot0 idle совпал, shadow draw-origin по live. Экипировка из save — P5a. Детали — `docs/research/p4d-hero-wear.md`, `STATUS.md`.
 

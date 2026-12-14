@@ -128,7 +128,7 @@ ID: `P4a-*`, `P4b-*`, `P4b2-*` — прежние A/B/C из аудита (пе�
 | P1-9 | ошибки | fatal vs warning+skip | `level_loader.cpp:75-142,144-174,176-268,271-274` | fatal: SEF/LVL/background read+parse, пустой pack, persons; warn+skip: door/mask/static/LAO/anim, ADSC↔LAO count, MPSZ≠bg; load-sweep: 40 mask-missing (all sentinel `mask_4294967295`), 3 anim-count (`l3_2/l4_1/l4_2`), 1 person-no-route | partial | нет fault-injection: missing LAO, bad static CSX, MPSZ≠bg, door-miss; ADSC/LAO mismatch не запинен; поведение оригинала не конвертировано | audit p0-p1 (task5) |
 | P1-10 | real-data | загрузка всех уровней | временный harness (`GameVfs`+`load_level`) + `test_real_levels.cpp:60-98` | SEF 261/261 parse, **247/247** single-entry load ok, 152 packs; pack-sweep (asset-level, bypass `load_level`/walk-grid) **175/175** LVL+bg+static+anim, **0 fatal**; 23 LVL без SEF; `test_real_levels` 175/175 | verified | 0/247 SEF, 0/175 pack fatal; 23 LVL недостижимы (нет SEF); 3 anim-count = P1-3 | audit p0-p1 (task5) |
 | P1-11 | скриншот | детерминизм/harness | `glview/main.cpp:335-400`; `test_glview_screenshot.cpp` | `glview_screenshot_tests` 11/11, 3 686 530 assertions; пинятся 1280×720, цвета ≥2, relative diff-пороги (`>1000/10000/100/0`), один точный `frames=625 ticks=312 simulation_ms=9984` | partial | нет SHA-256/golden-counts; diff-пороги могут маскировать регрессию | audit p0-p1 (task5) |
-| P1-12 | маски | загрузка mask/trigger CSX | `level_loader.cpp:110-174`; `mask_selection.cpp`; `trigger_runtime.cpp` | `mask_<number>.csx` грузится + A8/D-037 foreground (40 missing warn+skip, all sentinel `mask_4294967295`); `alt/mask_*` (157) и `trigger_*.csx` (2018) не грузятся; `BLK_TDSC`→`level.triggers` только enable-флаги; host `GoldenLand.exe` `…\triggers\trigger_%d` RVA `0x84a80`. **Research P1-12 (2026-12-14, Outcome A verified):** alt-маски используются в штатном игровом рендере через runtime-бит subcell `0x40000000` (close→alt `[+0x114]`, open→primary `[+0x110]`, `FUN_1202f17c`); alt-CSX грузится при `BLK_MDSC flags&1` (stride `0xC8`); данные 175/175 LVL, 5036 masks, 110 `flags&1`, 34 sentinel, 157 alt-файлов, 110/110 flagged имеют alt; `trigger_*.csx` — host-only (`GoldenLand.exe 0x425fac`), Client пути/читателя нет → P4/editor residual | partial (masks superseded A8/D-037; alt gameplay not implemented — Outcome A) | маски superseded; alt-маски в игровом рендере (alt=closed/primary=open, бит `0x40000000`) → **P1-12a** (load+render+door-state); trigger-спрайты host-only → **P4 EF_TRIGGER** residual, не P1 | audit p0-p1 (task5); A8/D-037; p1-12-alt-masks-triggers.md; D-142 |
+| P1-12 | маски | загрузка mask/trigger CSX | `level_loader.cpp:110-174`; `mask_selection.cpp`; `trigger_runtime.cpp` | `mask_<number>.csx` грузится + A8/D-037 foreground (40 missing warn+skip, all sentinel `mask_4294967295`); `alt/mask_*` (157) не грузились до P1-12a; `trigger_*.csx` (2018) не грузятся; `BLK_TDSC`→`level.triggers` только enable-флаги; host `GoldenLand.exe` `…\triggers\trigger_%d` RVA `0x84a80`. **Research P1-12 (2026-12-14, Outcome A verified):** alt-маски используются в штатном игровом рендере через runtime-бит subcell `0x40000000` (close→alt `[+0x114]`, open→primary `[+0x110]`, `FUN_1202f17c`); alt-CSX грузится при `BLK_MDSC flags&1` (stride `0xC8`); данные 175/175 LVL, 5036 masks, 110 `flags&1`, 34 sentinel, 157 alt-файлов, 110/110 flagged имеют alt; `trigger_*.csx` — host-only (`GoldenLand.exe 0x425fac`), Client пути/читателя нет → P4/editor residual | verified | masks superseded A8/D-037; alt-masks implemented (alt=closed/primary=open): `lvl.cpp` (`LvlMask.flags`), `level_loader.cpp` (`LevelMask.flags/alt_image`, alt load on `flags&1`), `door_runtime.cpp` (`rebuild_door_masks`, tile→chunk `/2`, closed→alt), `mask_selection.cpp` (`CellMaskSelection.alt`), `level_screen.cpp` (alt foreground + draw); tests `gl_assets` 295/295, `gl_game` 571/571, real `l6_2_2` flagged=7 alt + closed-door cells, `glview_screenshot` 11/11; trigger-спрайты host-only → **P4 EF_TRIGGER** residual, не P1 | audit p0-p1 (task5); A8/D-037; p1-12-alt-masks-triggers.md; D-142/D-143 |
 
 ## P2 — ядро, конфиг, консоль, tick, save
 
@@ -313,7 +313,7 @@ ID: `P4a-*`, `P4b-*`, `P4b2-*` — прежние A/B/C из аудита (пе�
 | A8-2 | masks | grid из LVL (`flags/mask`) | `Level::MaskCellGrid` | `GoldenLand.exe FUN_00426490` | verified | — | STATUS A8; D-044 |
 | A8-3 | masks | строка `person_y/18` + mask id | `draw_rect_masks` | hook `FUN_1202BC54` | verified | — | STATUS A8; a8-mask-parity |
 | A8-4 | masks | multi-cell occupancy | одна клетка | — | missing | большие спрайты | STATUS A8 |
-| A8-5 | masks | runtime/alt masks | не моделируются | `FUN_1202f17c` alt-выбор по runtime-биту `0x40000000` (`[+0x114]` alt / `[+0x110]` primary); `FUN_1202b4b0` ставит бит при close, снимает при open; loader `[+0x114]` при `BLK_MDSC flags&1` (stride `0xC8`) | missing | alt-маски выбираются runtime door-state (closed=alt/open=primary); не реализовано → P1-12a | STATUS A8; p1-12-alt-masks-triggers.md; D-142 |
+| A8-5 | masks | runtime/alt masks | `LvlMask.flags`/`LevelMask.alt_image` (`lvl.cpp`/`level_loader.cpp`); `MaskCellGrid.alt`+`rebuild_door_masks` (`door_runtime.cpp`); `CellMaskSelection.alt` (`mask_selection.cpp`); alt texture/draw (`level_screen.cpp`) | `FUN_1202f17c` alt-выбор по runtime-биту `0x40000000` (`[+0x114]` alt / `[+0x110]` primary); `FUN_1202b4b0` ставит бит при close, снимает при open; loader `[+0x114]` при `BLK_MDSC flags&1` (stride `0xC8`) | verified | closed 2026-12-14 (D-143): alt=closed/primary=open, tile→chunk `/2`; real `l6_2_2` flagged=7 + closed-door cells; save-restored door state P2 residual | STATUS A8; p1-12-alt-masks-triggers.md; D-142/D-143 |
 | A8-6 | masks | маски только персонажи | `LevelScreen` | manual gate | verified | статики не маскируются | STATUS A8 |
 
 ## P5a — save → outfit (принят 2026-11-04)
@@ -406,10 +406,13 @@ tally is now **19 verified / 11 partial / 1 unverified / 0 contradicted /
 → D-141 19/11/1/0/1; P0-16 was already `verified (parse)` pre-fix, so its
 closure tightens the label without a +1; plan's projected 20/10 counted it as a
 partial→verified move, which it was not); the 174-row numbers above are a
-2026-11-13 snapshot. **P1-12 remains `partial`** after the 2026-12-14
-alt-mask/trigger research (D-142; Outcome A verified, alt gameplay not
-implemented → backlog `P1-12a`), so the live P0–P1 tally is unchanged:
-**19 verified / 11 partial / 1 unverified / 0 contradicted / 1 superseded (32)**.
+2026-11-13 snapshot. **P1-12 closed 2026-12-14 (D-143) → `verified`** after the
+D-142 research and P1-12a alt-mask render implementation (closed→alt/open→
+primary; tests `gl_assets` 295/295, `gl_game` 571/571, real `l6_2_2`,
+`glview_screenshot` 11/11). The live P0–P1 tally is now **20 verified / 10
+partial / 1 unverified / 0 contradicted / 1 superseded (32)** (D-138
+16/12/1/2/1 → D-139 17/12/1/1/1 → D-140 18/12/1/0/1 → D-141 19/11/1/0/1 →
+D-143 20/10/1/0/1; snapshots are historical).
 `P2-9` (60 Гц vs 28 ms gate) остаётся
 `partial`: research и P2-9a/b реализация (D-068) закрыли модель гейта
 (28 ms, один тик на кадр, без catch-up/clamp, один sim step), но U1 (host
@@ -435,5 +438,5 @@ frame time/эффективный период) и pause/gate interaction (port 
    host frame time и pause/gate port-choice.
 4. `P4a-6`/`P4a-12`/`P4a-13`: PAD crops/anchors/animation phase.
 5. `P4c-4`: 6-осевой `CanInteract`.
-6. `P4b2-5`/`A8-5`: runtime grid/alt masks.
+6. `P4b2-5`: runtime walk-grid mutations (`A8-5` runtime/alt masks closed 2026-12-14, D-143).
 7. `P5b2`+: новые системы.

@@ -226,8 +226,9 @@ Host game-vs-editor consumer статически не доказан (см. Con
 **A. Alt-маски используются в игровом рендере** (не только debug) — **Outcome A
 подтверждён (закрытие 2026-12-14)**. Alt = дверь **закрыта** (runtime-бит
 `0x40000000` выставлен → массив `[+0x114]`), primary = **открыта** (бит снят →
-`[+0x110]`). P1-12 остаётся `partial`: реализация alt-рендера в порту ещё не
-сделана → заведена backlog-задача **`P1-12a alt-mask render`**. Trigger-спрайты —
+`[+0x110]`). На момент research P1-12 оставался `partial`: реализация
+alt-рендера в порту ещё не сделана → заведена backlog-задача **`P1-12a alt-mask
+render`**, позже реализована (см. «Implemented 2026-12-14 (D-143)»). Trigger-спрайты —
 не P1 (host/editor/P4 residual).
 
 ### Точный scope будущей задачи (если A)
@@ -253,6 +254,35 @@ Host game-vs-editor consumer статически не доказан (см. Con
 
 Зависимость/пересечение: door-state runtime (`door_runtime`, P6a11) —
 нужен сигнал open/close к маскам; A8 mask grid (`0x40000000` — новый бит).
+
+### Implemented 2026-12-14 (D-143)
+
+Alt-mask render реализован в порту. Правило совпадает с оригиналом: **дверь
+закрыта → alt-маска, дверь открыта → primary** (`FUN_1202f17c` runtime-бит
+`0x40000000`). Клетки cell-group двери отображаются в mask-chunk-grid делением
+tile-координат на `/2`.
+
+- **Load:** `LvlMask.flags` (`lvl.cpp`), `LevelMask.flags`/`alt_image`
+  (`level_loader.cpp`); при `BLK_MDSC flags&1` грузится
+  `bitmaps/masks/alt/mask_<number>.csx` (missing/parse-error → warn+skip,
+  primary остаётся).
+- **Runtime:** `MaskCellGrid.alt` пересобирается `rebuild_door_masks(doors,
+  grid)` (`door_runtime.cpp`): для каждой закрытой двери (`state==0`) клетки
+  cell-group `tile/2` → alt=1; вызов при загрузке (spawn) и в
+  `LevelScreen::set_door_state`.
+- **Selection/draw:** `CellMaskSelection.alt[4]` (`mask_selection.cpp`);
+  `level_screen.cpp` собирает alt foreground-текстуру и рисует её, если клетка
+  alt и alt есть, иначе primary. Alt хранится отдельным массивом, бит
+  `0x40000000` не пишется в `relief|sound<<16`.
+- **Tests:** `gl_assets` 295/295, `gl_game` 571/571, real `l6_2_2`
+  flagged=7 alt + closed-door cells, `glview_screenshot` 11/11; full `ctest`
+  23/23 (2382.06 s, 2026-12-14).
+- **Статус:** P1-12 → `verified`; live P0–P1 tally **20 verified / 10 partial /
+  1 unverified / 0 contradicted / 1 superseded (32)** (D-143; было D-141
+  19/11/1/0/1).
+- **Residual:** save-restored door state (P2, если ещё не восстановлен — alt
+  после загрузки save отражает spawn-состояние); trigger-спрайты → P4
+  EF_TRIGGER; manual visual gate OPEN (пользователь).
 
 ## 8. Команды проверки (выполнено)
 
