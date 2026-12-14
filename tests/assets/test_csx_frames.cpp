@@ -47,20 +47,30 @@ TEST_CASE("CSX frames: slices a 2x6 strip into 2x2 frames") {
     CHECK(frames[2].rgba[3].r == 51);
 }
 
-TEST_CASE("CSX frames: last frame may be shorter") {
+TEST_CASE("CSX frames: drops the remainder rows (floor)") {
     const CsxImage image = make_strip();
     auto result = slice_csx_frames(image, 4);
     REQUIRE(result.has_value());
     const auto& frames = result.value();
-    REQUIRE(frames.size() == 2);
+    REQUIRE(frames.size() == 1);
     CHECK(frames[0].height == 4);
     CHECK(frames[0].rgba.size() == 8);
     CHECK(frames[0].rgba[7].r == 31);
-    CHECK(frames[1].width == 2);
-    CHECK(frames[1].height == 2);
-    REQUIRE(frames[1].rgba.size() == 4);
-    CHECK(frames[1].rgba[0].r == 40);
-    CHECK(frames[1].rgba[3].r == 51);
+}
+
+TEST_CASE("CSX frames: floor slicing with a non-divisible strip") {
+    CsxImage image;
+    image.width = 2;
+    image.height = 5;
+    for (std::uint32_t row = 0; row < image.height; ++row)
+        for (std::uint32_t column = 0; column < image.width; ++column)
+            image.rgba.push_back(Rgba{static_cast<std::uint8_t>(row),
+                                      static_cast<std::uint8_t>(column), 0, 255});
+    auto result = slice_csx_frames(image, 2);
+    REQUIRE(result.has_value());
+    REQUIRE(result->size() == 2);
+    CHECK(result->at(0).height == 2);
+    CHECK(result->at(1).height == 2);
 }
 
 TEST_CASE("CSX frames: rejects invalid frame heights") {
