@@ -15,8 +15,9 @@
   Production-код: P0-7 (D-139), P1-3 (D-140), P0-19/P0-16 (D-141) фиксы влиты.
 - **Tree state:** коммиты P0–P1 close/фикс-раунд, P1-3 и P0-19/P0-16 — локальные;
   `main` опережает `origin/main`, push не выполнялся (по указанию).
-- **Дальше:** P0-7, P1-3, P0-19/P0-16 закрыты (D-139/D-140/D-141); приоритетный
-  backlog — P1-10-repro; затем P1-12/P1-8/P1-9/P1-11 и P1-7 (P10).
+- **Дальше:** P0-7, P1-3, P0-19/P0-16 закрыты (D-139/D-140/D-141); P1-12
+  research закрыт (Outcome A, D-142); приоритетный backlog — P1-10-repro;
+  затем **P1-12a** (alt-mask render), P1-8/P1-9/P1-11 и P1-7 (P10).
 
 ## Session checkpoint (2026-12-12, end)
 
@@ -54,7 +55,9 @@ Production-код: P0-7/P1-3/P0-19/P0-16 фиксы влиты; остальны
 | P1-3 | closed 2026-12-13 | loader ADSC↔anim/lao | fixed D-140: `anim_<number>.csx` + `lao[number]` per ADSC description in file order (cache per number); duplicates at each position; out-of-range → `lao.back()` (stale, inferred); removed sort/`min(count,lao)` (`level_loader.cpp:207-269`) | closed — `test_level_loader.cpp` l1_1/l3_2/l4_1/l4_2/l89_1_a; full `ctest` green | — | D-140 |
 | P0-7 | closed 2026-12-13 | CSX transparent | fixed D-139: ascending first full-u32 match, 0 on miss (`csx.cpp:36-42`); pre-fix 257/19704 (RGBA 203) structurally 0 | closed — `tests/assets/test_csx_real.cpp` (19704/252/5) + `test_csx.cpp` (no-match→0, dup→first); full `ctest` green | — | D-139 |
 | P1-10-repro | P1 | test harness (loader/asset sweep) | audit headline 247/247 single-entry SEF + 175/175 pack from uncommitted temp harnesses (`%TEMP%\opencode\p1audit\*`) — not repo-reproducible | закоммитить minimal loader/asset sweep-тест, воспроизводящий 247/247 SEF load и 175/175 pack-sweep (LVL+bg+static+anim, 0 fatal) | `build\bin\gl_assets_real_tests.exe` (новый committed test) | P1-3 |
-| P1-12 | P1 | masks/triggers | audit task5 §P1-12; `alt/mask_*` 157, `trigger_*.csx` 2018 | грузить/рисовать `alt/mask_*` (условие `[desc+0x8]&1`) и `trigger_*.csx` | real-свип `l*` + визуальный гейт (пользователь) | P1-3 |
+| P1-12 | partial | masks/triggers research | audit task5 §P1-12; **research 2026-12-14 Outcome A** (`docs/research/p1-12-alt-masks-triggers.md`; D-142): alt-маски — в игровом рендере через runtime-бит `0x40000000` (close→alt `[+0x114]`, open→primary `[+0x110]`); данные 175/175 LVL, 5036 masks, 110 `flags&1`, 34 sentinel, 157 alt-файлов, 110/110 exists; `trigger_*.csx` host-only | remaining: реализация alt — см. P1-12a; trigger-спрайты — P4 | research doc | D-142 |
+| P1-12a | P1 | alt-mask render | research `p1-12-alt-masks-triggers.md` §6–§7; `LvlMask` теряет `flags`; alt не грузится/не рисуется | парсить `LvlMask.flags` (BLK_MDSC entry flags); грузить `alt/mask_<number>.csx` при `flags&1`; рисовать alt при runtime-бите «дверь закрыта», иначе primary | real-data тест (flags-sweep: 175/175, 110 `flags&1`, 110/110 alt) + визуальный гейт (пользователь) | P1-12; A8/D-037; P6a11 door-state |
+| P4 EF_TRIGGER triggers | P4 | trigger sprite render | research `p1-12-alt-masks-triggers.md` §5: `trigger_*.csx` (2018) грузятся только `GoldenLand.exe 0x425fac`; в `Client.dll` пути/читателя нет; `r_triggers_show`/`d_triggers` инертны | при P4/editor: host-side trigger sprite load/render (`trigger_%d`), если понадобится; **не P1** Client-render | static reverse + P4 scope | P4; D-036 |
 | P1-2/3 stale-laos | P2 | loader LAO | audit §3 (`l89_1_a` `N=5 > LAO 4`, EOF stale) | воспроизвести stale-поведение (повтор `lao[last]`/0) без падения | real-тест `l89_1_a` после P1-3 | P1-3 |
 | P0-19 | closed 2026-12-14 (D-141) | CSX frames | fixed D-141: floor `height/frame_height`, remainder dropped, no short last frame (`csx_frames.cpp:24-42`); retail 0/83 | closed — `test_csx_frames.cpp` (2×6/4→1, 2×5/2→2); `l89_1_a` anim_4 41700/834=50 unchanged; full `ctest` 23/23 | `--test-case="*csx frames*"` | D-141 |
 | P0-16 delay<=0 | closed 2026-12-14 (D-141) | LAO/animation | fixed D-141: `delay_ms==0 → 1` in `animation_frame_index` (`animation.cpp:5-10`; `Client` `0x12021721`/`0x1202182a`); retail 0/84 | closed — `test_animation.cpp` (`(0,0,4)=0,(1,0,4)=1,(4,0,4)=0,(501,0,4)=1`); full `ctest` 23/23 | `--test-case="*animation*"` | D-141 |
@@ -71,6 +74,35 @@ Production-код: P0-7/P1-3/P0-19/P0-16 фиксы влиты; остальны
 | P0-20 | P3 | CS/save cross-ref | audit §8 | аудит в P3a/P4a/P2-15; здесь не требуется | — | P3a/P4a/P2-15 |
 | P0-14-edge | P3 | LVL non-3.1 / strict-12 | audit §2/§10 (`GoldenLand.exe` loader `0x426807…` name-scan/skip; LVER `0x10003`); retail 175/175 3.1 | decide/verify оригинальное поведение: non-3.1 LVER-ветка и strict-12-block vs name-scan/skip (порт отвергает нестандартный `.lvl`) | static reverse + unit/real | — |
 | P0-5 | P3 | VFS casefold | audit §P0-5; D-011; 0/N | задокументировать extension (Unicode-casefold) — parity не требуется | — | D-011 |
+
+## P1-12 — alt masks/triggers research (completed 2026-12-14)
+
+- **Spec/plan:** `docs/specs/2026-12-14-p1-12-alt-masks-triggers-research-design.md`,
+  `docs/plans/2026-12-14-p1-12-alt-masks-triggers-research.md`; **D-142**.
+  Research/evidence — `docs/research/p1-12-alt-masks-triggers.md`.
+- **Outcome:** **A** (verified). Alt-маски используются в штатном игровом рендере
+  через runtime-бит subcell `0x40000000`: дверь **закрыта** → alt-массив
+  `[+0x114]` (`FUN_1202f17c`), **открыта** → primary `[+0x110]`; бит
+  ставит/снимает `FUN_1202b4b0` из `FUN_12038d38` при open/close. Alt-CSX
+  грузится при `BLK_MDSC flags&1` в `[0x121103e0]+0x114` (stride `0xC8`,
+  loader `FUN_1202a9d4`).
+- **Data (175/175 LVL):** 5036 mask-entries; 110 `flags&1` (109×`0x1`+1×`0x3`),
+  42 уровня; 34 sentinel `0xFFFFFFFF`; 157 alt-файлов; 110/110 flagged имеют
+  alt-файл (0 missing).
+- **Triggers:** `trigger_*.csx` грузятся только `GoldenLand.exe` (`0x425fac`);
+  в `Client.dll` пути/читателя нет, `r_triggers_show`/`d_triggers` инертны
+  (только запись при регистрации) → host/editor/P4 residual, **не P1**.
+- **Production code:** не менялся; alt-рендер в порту отсутствует → backlog
+  **P1-12a** (P1); trigger-спрайты → **P4 EF_TRIGGER**.
+- **Residual:** RTTI-имя «дверного» класса не извлечено (дверная природа
+  подтверждена строками `.ssh` и вызовом `FUN_12038d38`); host render
+  `trigger_*.csx` в геймплее не доказан (для Client нерелевантно); `flags==0x3`
+  bit1 семантика не исследована; MDSC→container mapping inferred из Client
+  loader; alt при missing-файле не наблюдался (retail 110/110 есть).
+- **Tally:** P1-12 остаётся `partial` → live P0–P1 tally без изменений:
+  **19 verified / 11 partial / 1 unverified / 0 contradicted / 1 superseded (32)**
+  (снимки D-138 16/12/1/2/1 → D-139 17/12/1/1/1 → D-140 18/12/1/0/1 →
+  D-141 19/11/1/0/1).
 
 ## P0-19/P0-16 — animation edges (completed 2026-12-14)
 
