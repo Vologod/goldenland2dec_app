@@ -481,7 +481,7 @@ Corpus: 84 записи, height 22..1488, delay **50..100**, 0 нулевых/о
 Единица `delay` в бинарнике явно не названа (ms — по `animation_frame_index`
 порта, который делит `elapsed_ms`); в data `delay==0` не встречается (0/84).
 
-**Статус: verified (parse).** Fixed 2026-12-13 (D-141): `animation_frame_index`
+**Статус: verified (parse).** Fixed 2026-12-13, closed 2026-12-14 (D-141): `animation_frame_index`
 трактует `delay_ms==0` как 1 ms (`Client` `0x12021721`/`0x1202182a`); unit
 `test_animation.cpp` (`(0,0,4)==0`, `(1,0,4)==1`, `(4,0,4)==0`, `(501,0,4)==1`).
 Retail 0/84 нулевых delay → данных не меняет. Pre-fix: порт рисовал кадр 0
@@ -551,7 +551,7 @@ non-empty ADSC; 28 уровней с `BLK_ADSC`; 85 описаний; 82/82
 `l9_2/anim_0.csx` (ADSC count==0) и `l89_1_a/anim_4.csx` (LAO 4 записи,
 `number=4`).
 
-**Статус: verified.** Fixed 2026-12-13 (D-141): `slice_csx_frames` режет по
+**Статус: verified.** Fixed 2026-12-13, closed 2026-12-14 (D-141): `slice_csx_frames` режет по
 floor `height/frame_height`, полные кадры, остаток отбрасывается, короткого
 последнего кадра нет; unit `test_csx_frames.cpp` (2×6/4→1 кадр; 2×5/2→2 кадра).
 Retail 0/83 неделимых высот → данных не меняет; `l89_1_a` `anim_4`
@@ -585,12 +585,12 @@ unit); mapping — P1-3. Residual: `frame_height > image.height` остаётс�
   12 блоков и валидирует их. Files с иным набором/порядком блоков порт отвергнет,
   оригинал — нет. Non-3.1 LVER-ветка оригинала (`_NOT_DEFINED_`) не
   моделируется; retail 175/175 — 3.1.
-- **P0-16 (fixed 2026-12-13, D-141):** `delay_ms==0 → 1` реализован в
+- **P0-16 (fixed 2026-12-13, closed 2026-12-14, D-141):** `delay_ms==0 → 1` реализован в
   `animation_frame_index`; unit `test_animation.cpp`; retail `delay==0` 0/84.
   Unit `delay` (ms) выводится из `animation_frame_index`, прямо в бинарнике не
   назван.
 - **P0-18:** тест не пинит 2450; формат из редактора, не из `Client.dll`.
-- **P0-19 (fixed 2026-12-13, D-141):** floor-нарезка, остаток отброшен, короткого
+- **P0-19 (fixed 2026-12-13, closed 2026-12-14, D-141):** floor-нарезка, остаток отброшен, короткого
   кадра нет; unit `test_csx_frames.cpp`; retail 0/83 неделимых высот;
   `l89_1_a` `anim_4` (41700/834=50) без изменений. Residual: `frame_height >
   image.height` — порт-защита. ADSC↔anim/lao mismatch — P1-3.
@@ -986,12 +986,12 @@ P0-16 was still `partial` (it was not — see caveat below).
   `l3_2/l4_1/l4_2/l89_1_a`; теперь грузит `anim_<number>`+`lao[number]` по
   `description.number` (cache, дубли в каждой позиции, out-of-range →
   `lao.back()`, stale inferred). Запинено `l1_1/l3_2/l4_1/l4_2/l89_1_a`.
-- **P0-19 (closed 2026-12-13, D-141):** floor-нарезка (`idiv 0x120215f7`),
+- **P0-19 (closed 2026-12-14, D-141):** floor-нарезка (`idiv 0x120215f7`),
   остаток отброшен, короткого последнего кадра нет; unit `test_csx_frames.cpp`
   (2×6/4→1; 2×5/2→2). Retail 0/83 неделимых высот → данных не меняет;
   `l89_1_a` `anim_4` (41700/834=50) без изменений. Pre-fix: порт ceil + short
   last frame. Residual: `frame_height > image.height` — порт-защита.
-- **P0-16 (closed 2026-12-13, D-141):** `delay_ms==0 → 1` в
+- **P0-16 (closed 2026-12-14, D-141):** `delay_ms==0 → 1` в
   `animation_frame_index` (`0x12021721`/`0x1202182a`); unit `test_animation.cpp`
   (`(0,0,4)==0`, `(1,0,4)==1`, `(4,0,4)==0`, `(501,0,4)==1`). Retail 0/84
   нулевых delay. Pre-fix: порт рисовал кадр 0.
@@ -1013,7 +1013,7 @@ P0-16 was still `partial` (it was not — see caveat below).
 ## Заключение
 
 P0 `[x]` остаётся (форматы подтверждены на корпусе; открытое — robustness-политика;
-P0-7 закрыт 2026-12-13, D-139; P0-19/P0-16 закрыты 2026-12-13, D-141). P1 `[~]`:
+P0-7 закрыт 2026-12-13, D-139; P0-19/P0-16 закрыты 2026-12-14, D-141). P1 `[~]`:
 загрузчик/рендер функциональны; P1-3 (ADSC maps) закрыт 2026-12-13 (D-140),
 остаются P1-7/P1-8/P1-12 (рендер/камера), P1-4 (origin сдвиг фазы) и тест-гэпы
 P1-9/P1-11. Все пункты имеют evidence (файл/SHA/RVA, data 0/N, тест или decision).

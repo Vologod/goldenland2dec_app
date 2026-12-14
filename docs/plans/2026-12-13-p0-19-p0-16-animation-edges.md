@@ -139,8 +139,8 @@ git commit -m "fix: floor CSX frame slicing and zero-delay animation (P0-19/P0-1
 
 - [ ] **Step 1: Research notes**
 
-P0-19: `Fixed 2026-12-13 (D-141): floor slice (height/frame_height), remainder dropped, no short frame; tests test_csx_frames.cpp. Retail 0/83 non-divisible → no data change; l89_1_a 41700/834=50 unchanged.`
-P0-16: `Fixed 2026-12-13 (D-141): delay_ms==0 → 1 ms in animation_frame_index (Client 0x12021721/0x1202182a); tests test_animation.cpp. Retail 0/84 zero delays.`
+P0-19: `Fixed 2026-12-13, closed 2026-12-14 (D-141): floor slice (height/frame_height), remainder dropped, no short frame; tests test_csx_frames.cpp. Retail 0/83 non-divisible → no data change; l89_1_a 41700/834=50 unchanged.`
+P0-16: `Fixed 2026-12-13, closed 2026-12-14 (D-141): delay_ms==0 → 1 ms in animation_frame_index (Client 0x12021721/0x1202182a); tests test_animation.cpp. Retail 0/84 zero delays.`
 
 - [ ] **Step 2: Matrix**
 
@@ -150,8 +150,8 @@ P0-16 → `verified` (`delay<=0→1`; impl `animation.cpp`, test
 
 - [ ] **Step 3: STATUS/PROJECT/D-141**
 
-- STATUS: закрыть P0-19/P0-16 строки (closed 2026-12-13, D-141); добавить
-  секцию `## P0-19/P0-16 — animation edges (completed 2026-12-13)` с
+- STATUS: закрыть P0-19/P0-16 строки (closed 2026-12-14, D-141); добавить
+  секцию `## P0-19/P0-16 — animation edges (completed 2026-12-14)` с
   fix/тестами/ctest/residual (frame_height>height clamp — port guard;
   retail 0/83,0/84).
 - Tally: было `18 verified / 12 partial / 1 unverified / 0 contradicted /
@@ -163,7 +163,7 @@ P0-16 → `verified` (`delay<=0→1`; impl `animation.cpp`, test
 - D-141:
 
 ```markdown
-| D-141 | 2026-12-13 | P0-19/P0-16 animation edges: CSX frame slicing uses the Client's floor division (`image_height / frame_height`, remainder dropped, no short last frame; `0x120215f7`), and `animation_frame_index` treats `delay_ms==0` as 1 ms (`0x12021721`/`0x1202182a`). Retail has 0/83 non-divisible heights and 0/84 zero delays, so no current data changes; `l89_1_a` anim_4 (41700/834=50) unchanged. | Binary evidence; tests test_csx_frames/test_animation. Residual: `frame_height > image.height` remains a port guard (original clamps). |
+| D-141 | 2026-12-14 | P0-19/P0-16 animation edges: CSX frame slicing uses the Client's floor division (`image_height / frame_height`, remainder dropped, no short last frame; `0x120215f7`), and `animation_frame_index` treats `delay_ms==0` as 1 ms (`0x12021721`/`0x1202182a`). Retail has 0/83 non-divisible heights and 0/84 zero delays, so no current data changes; `l89_1_a` anim_4 (41700/834=50) unchanged. | Binary evidence; tests test_csx_frames/test_animation. Residual: `frame_height > image.height` remains a port guard (original clamps). |
 ```
 
 - [ ] **Step 4: Полный ctest**
