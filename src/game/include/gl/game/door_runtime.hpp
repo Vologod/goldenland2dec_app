@@ -12,6 +12,7 @@ std::optional<LevelDoor> resolve_level_door(const gl::assets::SefDoor &door,
                                             std::span<const gl::assets::LvlDoor> lvl_doors,
                                             std::span<const gl::assets::LvlCellGroup> cell_groups);
 void apply_door_state(const LevelDoor &door, WalkGrid &grid);
+void rebuild_door_masks(std::span<const LevelDoor> doors, MaskCellGrid &grid);
 
 class DoorRuntime {
   public:

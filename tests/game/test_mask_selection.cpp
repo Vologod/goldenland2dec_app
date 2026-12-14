@@ -41,6 +41,17 @@ TEST_CASE("select_cell_mask applies an interior masked subcell") {
     }
 }
 
+TEST_CASE("select_cell_mask reports alt for door-closed cells") {
+    auto grid = make_grid(3, 3, 3, 7);
+    grid.alt.assign(9, 0);
+    grid.alt[1 * 3 + 1] = 1;
+    auto selection = select_cell_mask(grid, 1, 1);
+    for (std::size_t s = 0; s < 4; ++s) {
+        CHECK(selection.applies[s] == 1);
+        CHECK(selection.alt[s] == 1);
+    }
+}
+
 TEST_CASE("select_row_mask_ids collects ids across the person row") {
     auto grid = make_grid(3, 2, 3, 7);
     const std::vector<std::uint16_t> ids = select_row_mask_ids(grid, 0, 2, 0);

@@ -236,6 +236,8 @@ TEST_CASE("LVL: parses all 12 blocks") {
     CHECK(lvl.masks[1].number == 42);
     CHECK(lvl.masks[1].x == 300);
     CHECK(lvl.masks[1].y == 400);
+    CHECK(lvl.masks[0].flags == 0);
+    CHECK(lvl.masks[1].flags == 99);
 
     REQUIRE(lvl.statics.size() == 2);
     CHECK(lvl.statics[0].param1 == 1);

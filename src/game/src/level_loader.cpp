@@ -130,6 +130,8 @@ Result<Level> load_level(GameVfs &vfs, std::string_view level_name) {
         level.mask_numbers.reserve(lvl->masks.size());
         for (const LvlMask& mask : lvl->masks) level.mask_numbers.push_back(mask.number);
 
+        rebuild_door_masks(level.doors, level.mask_cells);
+
         const std::string background_file = pack_path(level.pack, "bitmaps/layer.jpg");
         auto background_data = vfs.read(background_file);
         if (!background_data)
@@ -171,7 +173,26 @@ Result<Level> load_level(GameVfs &vfs, std::string_view level_name) {
             object.number = mask.number;
             object.x = static_cast<std::int32_t>(mask.x);
             object.y = static_cast<std::int32_t>(mask.y);
+            object.flags = mask.flags;
             object.image = to_image(csx.value());
+            if ((mask.flags & 1u) != 0) {
+                const std::string alt_path = pack_path(
+                    level.pack,
+                    "bitmaps/masks/alt/mask_" + std::to_string(mask.number) + ".csx");
+                auto alt_data = vfs.read(alt_path);
+                if (!alt_data) {
+                    warn("level '" + level.name + "': " +
+                         contextual(alt_data.error(), "skipping alt mask", alt_path).message);
+                } else {
+                    auto alt_csx = decode_csx(alt_data.value());
+                    if (!alt_csx) {
+                        warn("level '" + level.name + "': " +
+                             contextual(alt_csx.error(), "skipping alt mask", alt_path).message);
+                    } else {
+                        object.alt_image = to_image(alt_csx.value());
+                    }
+                }
+            }
             level.masks.push_back(std::move(object));
         }
 

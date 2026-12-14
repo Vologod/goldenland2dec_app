@@ -38,6 +38,20 @@ void apply_door_state(const LevelDoor &door, WalkGrid &grid) {
         grid.set_walkable(cell.first, cell.second, open);
 }
 
+void rebuild_door_masks(std::span<const LevelDoor> doors, MaskCellGrid &grid) {
+    if (grid.width <= 0 || grid.height <= 0) return;
+    grid.alt.assign(static_cast<std::size_t>(grid.width) * grid.height, 0);
+    for (const LevelDoor &door : doors) {
+        if (door.state != 0) continue;
+        for (const auto &cell : door.cells) {
+            const int x = cell.first / 2;
+            const int y = cell.second / 2;
+            if (x < 0 || y < 0 || x >= grid.width || y >= grid.height) continue;
+            grid.alt[static_cast<std::size_t>(y) * grid.width + x] = 1;
+        }
+    }
+}
+
 void DoorRuntime::reset(std::span<const LevelDoor> doors) {
     doors_.assign(doors.begin(), doors.end());
 }

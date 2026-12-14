@@ -24,6 +24,7 @@ struct LvlDescription {
     std::string name;
 };
 struct LvlMask {
+    std::uint32_t flags = 0;
     std::uint32_t number = 0, x = 0, y = 0;
 };
 struct LvlCellGroup {

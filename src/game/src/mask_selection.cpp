@@ -45,6 +45,7 @@ CellMaskSelection select_cell_mask(const MaskCellGrid &grid, int cell_x, int cel
         if (right && down) {
             result.applies[sub] = 1;
             result.mask_index[sub] = id;
+            result.alt[sub] = grid.alt_at(cell_x, cell_y) ? 1 : 0;
         }
     }
     return result;

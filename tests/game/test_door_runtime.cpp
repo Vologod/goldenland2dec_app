@@ -59,6 +59,25 @@ TEST_CASE("door runtime blocks closed and clears open") {
     CHECK(runtime.size() == 0);
 }
 
+TEST_CASE("door mask alt grid follows closed state") {
+    gl::game::MaskCellGrid grid;
+    grid.width = 4;
+    grid.height = 2;
+    grid.cells.resize(8);
+    LevelDoor door;
+    door.state = 0;
+    door.cells = {{2, 2}, {4, 2}};
+    const std::vector<LevelDoor> closed{door};
+    gl::game::rebuild_door_masks(closed, grid);
+    CHECK(grid.alt_at(1, 1));
+    CHECK(grid.alt_at(2, 1));
+    CHECK_FALSE(grid.alt_at(0, 0));
+    door.state = 1;
+    const std::vector<LevelDoor> open{door};
+    gl::game::rebuild_door_masks(open, grid);
+    CHECK_FALSE(grid.alt_at(1, 1));
+}
+
 TEST_CASE("level door resolution requires an exact lvl record and cell group") {
     gl::assets::SefDoor sef;
     sef.name = "door_a";

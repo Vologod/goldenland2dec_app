@@ -59,7 +59,7 @@ Result<std::vector<LvlMask>> parse_masks(std::span<const std::uint8_t> payload) 
         if (!reader.read_u32le(padding) || !reader.read_u32le(mask.number) ||
             !reader.read_u32le(mask.x) || !reader.read_u32le(mask.y))
             return format_error("truncated BLK_MDSC entry at offset " + std::to_string(offset));
-        (void)padding;
+        mask.flags = padding;
         masks.push_back(mask);
     }
     return masks;

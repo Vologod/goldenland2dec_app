@@ -120,6 +120,34 @@ TEST_CASE("level loader: statics are loaded in number order" *
     }
 }
 
+TEST_CASE("level loader: flagged masks load alt images (l6_2_2)" *
+          doctest::skip(!game_dir_available())) {
+    const char *dir = std::getenv("GL_GAME_DIR");
+    REQUIRE(dir != nullptr);
+    auto vfs = GameVfs::mount(dir);
+    REQUIRE(vfs.has_value());
+    auto data = vfs->read("levels/lvl/l6_2_2.lvl");
+    REQUIRE(data.has_value());
+    auto lvl = parse_lvl(data.value());
+    REQUIRE(lvl.has_value());
+    auto level = gl::game::load_level(vfs.value(), "l6_2_2");
+    REQUIRE(level.has_value());
+    REQUIRE(level->masks.size() == lvl->masks.size());
+    std::size_t flagged = 0;
+    for (std::size_t i = 0; i < lvl->masks.size(); ++i) {
+        if ((lvl->masks[i].flags & 1u) == 0) continue;
+        ++flagged;
+        CHECK(level->masks[i].alt_image.width > 0);
+        CHECK(level->masks[i].alt_image.height > 0);
+    }
+    CHECK(flagged > 0);
+    for (const auto &door : level->doors) {
+        if (door.state != 0) continue;
+        for (const auto &cell : door.cells)
+            CHECK(level->mask_cells.alt_at(cell.first / 2, cell.second / 2));
+    }
+}
+
 TEST_CASE("level loader: missing level reports an error" * doctest::skip(!game_dir_available())) {
     const char *dir = std::getenv("GL_GAME_DIR");
     REQUIRE(dir != nullptr);

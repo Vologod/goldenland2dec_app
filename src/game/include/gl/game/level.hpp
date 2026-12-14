@@ -29,7 +29,9 @@ struct LevelAnimation {
 struct LevelMask {
     std::uint32_t number = 0;
     std::int32_t x = 0, y = 0;
+    std::uint32_t flags = 0;
     gl::assets::Image image;
+    gl::assets::Image alt_image;
 };
 
 struct LevelDoor {
@@ -47,10 +49,17 @@ struct MaskCellGrid {
     int width = 0;
     int height = 0;
     std::vector<std::array<MaskSubcell, 4>> cells;
+    std::vector<std::uint8_t> alt;
 
     const std::array<MaskSubcell, 4>* at(int x, int y) const {
         if (x < 0 || y < 0 || x >= width || y >= height) return nullptr;
         return &cells[static_cast<std::size_t>(y) * width + x];
+    }
+
+    bool alt_at(int x, int y) const {
+        if (x < 0 || y < 0 || x >= width || y >= height) return false;
+        const std::size_t index = static_cast<std::size_t>(y) * width + x;
+        return index < alt.size() && alt[index] != 0;
     }
 };
 
