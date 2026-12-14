@@ -149,21 +149,23 @@ Production-код: P0-7/P1-3/P0-19/P0-16/P1-12a фиксы влиты; оста�
 ## P1-12b — mask overlay index fix (completed 2026-12-14)
 
 - **Bug (user-reported):** on `l6_2_2` the open `door_to_holl` was drawn wrong /
-  only in parts. Root cause: masks can share a `number` (retail duplicates 72×2,
-  68×2, 5×5, 29×2) with different `(x,y)`; `draw_rect_masks` looked up the overlay
-  **by `number`** and took the first match, so `door_to_holl` (mask index 67,
-  number 72, x=1098,y=1170) received another door's overlay (index 60, number 72,
-  x=1912,y=800). Pre-existing A8/D-037 bug surfaced on doors.
+  only in parts. Root cause: masks can share a `number` (`l6_2_2` data inspection,
+  not all test-pinned — the test pins only number 72 ×2 — shows 72×2, 68×2, 5×5,
+  29×2 with different `(x,y)`); `draw_rect_masks` looked up the overlay **by
+  `number`** and took the first match, so `door_to_holl` (number 72; spec analysis
+  puts it at index 67 vs another number-72 door at index 60) received the other
+  door's overlay. Pre-existing A8/D-037 bug surfaced on doors.
 - **Fix:** `LevelMask.index` (source loop index in `lvl->masks`) and
   `MaskOverlay.index`; loader sets `object.index = i`; `draw_rect_masks` selects
   the overlay by `candidate.index == index` (cell mask id `(*cell)[sub].mask`),
   not by `number`. Alt texture stays per-`LevelMask` entry. Unique-number levels
   unchanged (index↔number 1:1). Files: `level.hpp`, `level_loader.cpp`,
   `level_screen.hpp`, `level_screen.cpp`, `test_level_loader.cpp`.
-- **Tests (green):** real `l6_2_2` — number 72 has two distinct indices (60/67)
-  with different `(x,y)`, and every non-empty `mask_cells` subcell id maps to an
-  existing `level.masks[].index`; `*level loader*` 9/9; `glview_screenshot_tests`
-  11/11.
+- **Tests (green):** real `l6_2_2` — `level.masks[i].index == i`, number 72 has
+  two distinct source indices, and every non-empty `mask_cells` subcell id maps to
+  `level.masks[id].index == id` (the test does not pin literal indices or
+  coordinates; those are spec data-inspection analysis); `*level loader*` 9/9;
+  `glview_screenshot_tests` 11/11.
 - **Verification:** full `ctest --test-dir build --output-on-failure` with
   `GL_GAME_DIR` — **23/23 passed, 0 failed, 1770.42 s** (2026-12-14).
 - **Parity:** matrix P1-12 remains `verified` (D-144 sub-note); live P0–P1 tally
