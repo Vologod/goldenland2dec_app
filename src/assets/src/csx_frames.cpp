@@ -1,8 +1,8 @@
 #include "gl/assets/csx_frames.hpp"
-#include <algorithm>
 #include <cstddef>
 #include <new>
 #include <string>
+#include <utility>
 
 namespace gl::assets {
 namespace {

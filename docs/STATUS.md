@@ -1,22 +1,21 @@
 # STATUS
 
-Обновлено: 2026-12-13
+Обновлено: 2026-12-14
 
-## Session checkpoint (2026-12-13)
+## Session checkpoint (2026-12-14)
 
-- **P0–P1 parity audit complete (D-138; P0-7 closed D-139, P1-3 closed D-140):**
-  32 строки
+- **P0–P1 parity audit complete (D-138; P0-7 closed D-139, P1-3 closed D-140,
+  P0-19/P0-16 closed D-141):** 32 строки
   `parity-matrix` (P0-1…P0-20, P1-1…P1-12) ре-верифицированы против оригинальных
-  бинарников/данных и порта: **18 verified / 12 partial / 1 unverified /
-  0 contradicted / 1 superseded** (0 missing; D-138 snapshot был 16/12/1/2/1,
-  после P0-7 — 17/12/1/1/1). Открытые расхождения — в
+  бинарников/данных и порта: **19 verified / 11 partial / 1 unverified /
+  0 contradicted / 1 superseded** (32; snapshots 16/12/1/2/1 → 17/12/1/1/1 →
+  18/12/1/0/1 → D-141 19/11/1/0/1). Открытые расхождения — в
   разделе `## P0–P1 audit backlog (2026-12-13)` ниже; отчёт —
   `docs/research/parity-audit-p0-p1-2026-12-13.md`.
-  Production-код: P0-7 (D-139) и P1-3 (D-140) фиксы влиты.
-- **Tree state:** коммиты P0–P1 close/фикс-раунд и P1-3 (`fix: map level
-  animations by ADSC number (P1-3)`, `ab98129`) — локальные; `main` опережает
-  `origin/main`, push не выполнялся (по указанию).
-- **Дальше:** P0-7 и P1-3 закрыты (D-139/D-140, 2026-12-13); приоритетный
+  Production-код: P0-7 (D-139), P1-3 (D-140), P0-19/P0-16 (D-141) фиксы влиты.
+- **Tree state:** коммиты P0–P1 close/фикс-раунд, P1-3 и P0-19/P0-16 — локальные;
+  `main` опережает `origin/main`, push не выполнялся (по указанию).
+- **Дальше:** P0-7, P1-3, P0-19/P0-16 закрыты (D-139/D-140/D-141); приоритетный
   backlog — P1-10-repro; затем P1-12/P1-8/P1-9/P1-11 и P1-7 (P10).
 
 ## Session checkpoint (2026-12-12, end)
@@ -42,11 +41,12 @@
 
 ## P0–P1 audit backlog (2026-12-13)
 
-Аудит 32 строк `parity-matrix` (P0-1…P0-20, P1-1…P1-12) закрыт: **18 verified /
-12 partial / 1 unverified / 0 contradicted / 1 superseded** (0 missing).
+Аудит 32 строк `parity-matrix` (P0-1…P0-20, P1-1…P1-12) закрыт: **19 verified /
+11 partial / 1 unverified / 0 contradicted / 1 superseded** (32).
 Отчёт — `docs/research/parity-audit-p0-p1-2026-12-13.md`; решение D-138
-(P0-7 since closed, D-139; P1-3 closed, D-140; D-138 snapshot был 16/12/1/2/1).
-Production-код: P0-7/P1-3 фиксы влиты; остальные расхождения ниже. Приоритеты: **P0** — неверное
+(P0-7 closed D-139; P1-3 closed D-140; P0-19/P0-16 closed D-141; snapshots
+16/12/1/2/1 → 17/12/1/1/1 → 18/12/1/0/1 → 19/11/1/0/1).
+Production-код: P0-7/P1-3/P0-19/P0-16 фиксы влиты; остальные расхождения ниже. Приоритеты: **P0** — неверное
 поведение; **P1** — паритет кампании; **P2** — robustness/UI; **P3** — docs.
 
 | ID | Приоритет | Подсистема | Evidence | Acceptance | Проверка | Зависимости |
@@ -56,8 +56,8 @@ Production-код: P0-7/P1-3 фиксы влиты; остальные расх�
 | P1-10-repro | P1 | test harness (loader/asset sweep) | audit headline 247/247 single-entry SEF + 175/175 pack from uncommitted temp harnesses (`%TEMP%\opencode\p1audit\*`) — not repo-reproducible | закоммитить minimal loader/asset sweep-тест, воспроизводящий 247/247 SEF load и 175/175 pack-sweep (LVL+bg+static+anim, 0 fatal) | `build\bin\gl_assets_real_tests.exe` (новый committed test) | P1-3 |
 | P1-12 | P1 | masks/triggers | audit task5 §P1-12; `alt/mask_*` 157, `trigger_*.csx` 2018 | грузить/рисовать `alt/mask_*` (условие `[desc+0x8]&1`) и `trigger_*.csx` | real-свип `l*` + визуальный гейт (пользователь) | P1-3 |
 | P1-2/3 stale-laos | P2 | loader LAO | audit §3 (`l89_1_a` `N=5 > LAO 4`, EOF stale) | воспроизвести stale-поведение (повтор `lao[last]`/0) без падения | real-тест `l89_1_a` после P1-3 | P1-3 |
-| P0-19 | P2 | CSX frames | audit §7 (`0x120215f7` floor vs порт ceil); retail 0/83 | floor + отбрасывание остатка (или обоснованный Decision); real-data sweep 84 | `--test-case="*csx frames*"` + real sweep | P1-3 |
-| P0-16 delay<=0 | P2 | LAO/animation | audit §4 (`0x12021721`/`0x1202182a` `delay<=0→1`); порт кадр 0 | `delay<=0 → 1` в порту; unit на 0/отрицательный | `--test-case="*lao*,*animation*"` | P1-4 |
+| P0-19 | closed 2026-12-13 (D-141) | CSX frames | fixed D-141: floor `height/frame_height`, remainder dropped, no short last frame (`csx_frames.cpp:24-42`); retail 0/83 | closed — `test_csx_frames.cpp` (2×6/4→1, 2×5/2→2); `l89_1_a` anim_4 41700/834=50 unchanged; full `ctest` 23/23 | `--test-case="*csx frames*"` | D-141 |
+| P0-16 delay<=0 | closed 2026-12-13 (D-141) | LAO/animation | fixed D-141: `delay_ms==0 → 1` in `animation_frame_index` (`animation.cpp:5-10`; `Client` `0x12021721`/`0x1202182a`); retail 0/84 | closed — `test_animation.cpp` (`(0,0,4)=0,(1,0,4)=1,(4,0,4)=0,(501,0,4)=1`); full `ctest` 23/23 | `--test-case="*animation*"` | D-141 |
 | P1-1 layer.bmp fallback | P2 | loader background | audit §4 (`Client.dll` `0x12124ca8`/`0x1202b419`) | при неудаче `layer.jpg` пробовать `layer.bmp` | real-тест без/с битым `layer.jpg` | — |
 | P1-8 | P2 | render textures | audit task5 §P1-8; imports DDRAW+GDI32 | изолировать Blt-фильтрацию/colorkey; подтвердить замену GDI-текста | code review + visual gate | P3-15 (TTF) |
 | P1-9 fault-injection | P2 | loader errors | audit task5 §P1-9; 44 warning на корпусе | fault-injection тесты (missing LAO, bad static CSX, MPSZ≠bg, door-miss); пинить 3 anim-count | `--test-case="*level loader*"` + новые | P1-3 |
@@ -67,10 +67,45 @@ Production-код: P0-7/P1-3 фиксы влиты; остальные расх�
 | P0-9 | P2 | CSX limits | audit §P0-9; D-015 | подтвердить/задокументировать лимиты (порт-политика) | `--test-case="*csx*"` | — |
 | P0-12 | P2 | ITM unknown/tail | audit §P0-12; 0/1848 | трассировать fallthrough>28 и политику хвоста в оригинале | static reverse + unit | D-012 |
 | P0-18 | P2 | PAD | audit §P0-18; 2450 anim, assert `>0` | пинить 2450; разобрать `Client.dll` PAD (не только editor) | `--test-case="*pad*"` | P4a-6 |
-| P1-4 | P2 | animation timing | audit §6; retail 0/84 | `delay==0→1` и origin `elapsed`=load-time (или Decision о сдвиге фазы) | `--test-case="*animation*"` | P0-16 |
+| P1-4 | P2 | animation timing | audit §6; retail 0/84; `delay==0→1` fixed D-141 | residual: origin `elapsed`=load-time (порт `simulation_clock_ms_` от app-start, не сбрасывается на load; сдвиг фазы) — Decision о сдвиге фазы или фикс | `--test-case="*animation*"` | P0-16 (closed D-141) |
 | P0-20 | P3 | CS/save cross-ref | audit §8 | аудит в P3a/P4a/P2-15; здесь не требуется | — | P3a/P4a/P2-15 |
 | P0-14-edge | P3 | LVL non-3.1 / strict-12 | audit §2/§10 (`GoldenLand.exe` loader `0x426807…` name-scan/skip; LVER `0x10003`); retail 175/175 3.1 | decide/verify оригинальное поведение: non-3.1 LVER-ветка и strict-12-block vs name-scan/skip (порт отвергает нестандартный `.lvl`) | static reverse + unit/real | — |
 | P0-5 | P3 | VFS casefold | audit §P0-5; D-011; 0/N | задокументировать extension (Unicode-casefold) — parity не требуется | — | D-011 |
+
+## P0-19/P0-16 — animation edges (completed 2026-12-14)
+
+- **Spec/plan:** `docs/specs/2026-12-13-p0-19-p0-16-animation-edges-design.md`,
+  `docs/plans/2026-12-13-p0-19-p0-16-animation-edges.md`; **D-141**.
+- **Fix:**
+  - `src/assets/src/csx_frames.cpp:24-42` — `slice_csx_frames` uses floor
+    `frame_count = image.height / frame_height`; full frames, remainder rows
+    dropped, no short last frame (matches `Client.dll` `idiv` `0x120215f7`).
+    Guards `frame_height==0`/`>height` and `frame_count==0` retained.
+  - `src/render/src/animation.cpp:5-10` — `animation_frame_index` treats
+    `delay_ms==0` as 1 ms (`0x12021721`/`0x1202182a`); `frame_count==0 → 0`.
+  - Removed the now-unused `#include <algorithm>` in `csx_frames.cpp`
+    (added `<utility>` for `std::move`).
+- **Tests (green):**
+  - `tests/assets/test_csx_frames.cpp`: 2×6/4→1 frame (remainder 2 rows dropped),
+    2×5/2→2 frames; invalid/empty guards unchanged; `gl_assets_tests`
+    **295/295** with `GL_GAME_DIR` (293/293 without).
+  - `tests/render/test_animation.cpp`: `delay==0 → 1 ms`
+    (`(0,0,4)==0`, `(1,0,4)==1`, `(4,0,4)==0`, `(501,0,4)==1`),
+    `frame_count==0 → 0`; `camera_tests` **18/18**.
+- **Verification:** full `ctest --test-dir build --output-on-failure` with
+  `GL_GAME_DIR` — **23/23 passed, 0 failed, 1687.64 s** (2026-12-14, final tree).
+- **Parity:** retail 0/83 non-divisible heights and 0/84 zero delays → no current
+  data changes; `l89_1_a` `anim_4` (41700/834=50) unchanged. `Client.dll` evidence
+  `0x120215f7` (floor) and `0x12021721`/`0x1202182a` (`delay<=0→1`).
+- **Tally:** P0-19/P0-16 → `verified`; live P0–P1 tally **19 verified / 11 partial
+  / 1 unverified / 0 contradicted / 1 superseded (32)**. Note: P0-16 was already
+  `verified (parse)` pre-fix, so the count rose 18→19 by P0-19; the plan's
+  projected 20/10 assumed P0-16 was still `partial`. P1-4 stays `partial` — its
+  `elapsed` origin runs from app start (not level load).
+- **Residual:** `frame_height > image.height` remains a port guard (original
+  clamps); no committed real-data CSX frame sweep (synthetic unit only; ADSC↔LAO
+  mapping covered by P1-3). P0-16's `delay` unit (ms) inferred from
+  `animation_frame_index`, not named in the binary.
 
 ## P0-7 — CSX transparency fix (completed 2026-12-13)
 

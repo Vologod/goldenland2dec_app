@@ -481,9 +481,12 @@ Corpus: 84 записи, height 22..1488, delay **50..100**, 0 нулевых/о
 Единица `delay` в бинарнике явно не названа (ms — по `animation_frame_index`
 порта, который делит `elapsed_ms`); в data `delay==0` не встречается (0/84).
 
-**Статус: verified (parse).** Пробелы: unit `delay` не доказан из бинарника;
-`delay==0` порт рисует кадр 0 (`render/animation.cpp:7`), оригинал ставит 1
-(0/84 на данных).
+**Статус: verified (parse).** Fixed 2026-12-13 (D-141): `animation_frame_index`
+трактует `delay_ms==0` как 1 ms (`Client` `0x12021721`/`0x1202182a`); unit
+`test_animation.cpp` (`(0,0,4)==0`, `(1,0,4)==1`, `(4,0,4)==0`, `(501,0,4)==1`).
+Retail 0/84 нулевых delay → данных не меняет. Pre-fix: порт рисовал кадр 0
+(`render/animation.cpp:7`), оригинал ставит 1. Unit `delay` (ms) не назван в
+бинарнике напрямую, но выводится из `animation_frame_index`.
 
 ## 5. P0-17 — SEF: pack/persons/cell_groups
 
@@ -548,9 +551,14 @@ non-empty ADSC; 28 уровней с `BLK_ADSC`; 85 описаний; 82/82
 `l9_2/anim_0.csx` (ADSC count==0) и `l89_1_a/anim_4.csx` (LAO 4 записи,
 `number=4`).
 
-**Статус: partial.** Порт (ceil) отличается от оригинала (floor) только на
-не-кратных images; retail 0/83. Real-data sweep в тестах отсутствует (только
-синтетический unit); mapping — P1-3.
+**Статус: verified.** Fixed 2026-12-13 (D-141): `slice_csx_frames` режет по
+floor `height/frame_height`, полные кадры, остаток отбрасывается, короткого
+последнего кадра нет; unit `test_csx_frames.cpp` (2×6/4→1 кадр; 2×5/2→2 кадра).
+Retail 0/83 неделимых высот → данных не меняет; `l89_1_a` `anim_4`
+41700/834=50 кадров без изменений. Pre-fix: порт использовал ceil и короткий
+последний кадр. Real-data sweep в тестах отсутствует (только синтетический
+unit); mapping — P1-3. Residual: `frame_height > image.height` остаётся
+порт-защитой (оригинал клампит).
 
 ## 8. P0-20 — CS / person_script / save (cross-reference)
 
@@ -577,11 +585,15 @@ non-empty ADSC; 28 уровней с `BLK_ADSC`; 85 описаний; 82/82
   12 блоков и валидирует их. Files с иным набором/порядком блоков порт отвергнет,
   оригинал — нет. Non-3.1 LVER-ветка оригинала (`_NOT_DEFINED_`) не
   моделируется; retail 175/175 — 3.1.
-- **P0-16:** unit `delay` не доказан из бинарника; `delay==0` расходится
-  (порт кадр 0 / оригинал 1), на data 0/84.
+- **P0-16 (fixed 2026-12-13, D-141):** `delay_ms==0 → 1` реализован в
+  `animation_frame_index`; unit `test_animation.cpp`; retail `delay==0` 0/84.
+  Unit `delay` (ms) выводится из `animation_frame_index`, прямо в бинарнике не
+  назван.
 - **P0-18:** тест не пинит 2450; формат из редактора, не из `Client.dll`.
-- **P0-19:** ceil vs floor — расхождение на не-кратных images (retail 0/83);
-  real-data sweep отсутствует; ADSC↔anim/lao mismatch — P1-3.
+- **P0-19 (fixed 2026-12-13, D-141):** floor-нарезка, остаток отброшен, короткого
+  кадра нет; unit `test_csx_frames.cpp`; retail 0/83 неделимых высот;
+  `l89_1_a` `anim_4` (41700/834=50) без изменений. Residual: `frame_height >
+  image.height` — порт-защита. ADSC↔anim/lao mismatch — P1-3.
 - **P0-17:** лексер/грамматика — портовая; key-set и skip неизвестных секций
   подтверждены `Server.dll`.
 
@@ -747,11 +759,12 @@ real-тест `test_level_loader.cpp`. Revision `Client.dll`
   загрузке уровня; зацикливание: `0x12021d10(arg=0)` ставит `[+0x83c]=0`,
   `[+0x844]=1` → простой `% frame_count` (цикл).
 - `delay <= 0 → 1` в ctor `0x1202161d`/`0x12021721` (совпадает с P0-16).
-- Порт `animation.cpp:5-9` — та же формула при `delay>0`; `delay==0` порт возвращает
-  кадр 0, оригинал хранит `1` (retail `delay==0` 0/84). `elapsed` origin: порт —
-  host clock, оригинал — время загрузки уровня (постоянный сдвиг фазы, цикл тот же).
-**Статус: partial.** Формула и unit (ms) — подтверждены; расхождение `delay==0`
-и origin `elapsed` (minor; 0/84 на данных).
+- Порт `animation.cpp:5-10` — та же формула; `delay==0 → 1` (fixed D-141,
+  совпадает с P0-16); retail `delay==0` 0/84. `elapsed` origin: порт —
+  `simulation_clock_ms_` от старта приложения (не сбрасывается на загрузке
+  уровня), оригинал — время загрузки уровня (постоянный сдвиг фазы, цикл тот же).
+**Статус: partial.** Формула, unit (ms) и `delay==0 → 1` — подтверждены (D-141);
+остаётся origin `elapsed` (сдвиг фазы; на данных не влияет).
 
 ## 7. P1-5 — порядок отрисовки
 
@@ -921,29 +934,38 @@ sentinel `mask_4294967295`/`0xFFFFFFFF`), 3 `animation count mismatch`
 
 ## Счётчики статусов (32 строки)
 
-Live tally (updated 2026-12-13, D-140 — P1-3 moved `contradicted`→`verified`;
-the pre-P1-3 snapshot was 17 verified / 12 partial / 1 unverified /
-1 contradicted / 1 superseded):
+Live tally (updated 2026-12-14, D-141): **19 verified / 11 partial / 1 unverified /
+0 contradicted / 1 superseded (32)**.
+
+Snapshots: D-138 16/12/1/2/1 → D-139 (P0-7) 17/12/1/1/1 → D-140 (P1-3) 18/12/1/0/1
+→ D-141 (2026-12-14) **19/11/1/0/1**. D-141 moved **P0-19** `partial`→`verified`.
+**P0-16** was already `verified (parse)` pre-fix, so its closure tightens the row
+label to `verified` without changing the count; the plan's projected 20/10 assumed
+P0-16 was still `partial` (it was not — see caveat below).
 
 | Статус | P0 | P1 | Всего |
 |---|---:|---:|---:|
-| verified | 13 | 5 | **18** |
-| partial | 7 | 5 | **12** |
+| verified | 14 | 5 | **19** |
+| partial | 6 | 5 | **11** |
 | unverified | 0 | 1 | **1** |
 | missing | 0 | 0 | **0** |
 | contradicted | 0 | 0 | **0** |
 | superseded | 0 | 1 | **1** |
 | **Итого** | **20** | **12** | **32** |
 
-> **Caveat (tally):** verified 18 includes P1-1 whose `layer.bmp` fallback is
-> unimplemented (functionally partial); the row label stays `verified (chain;
-> layer.bmp fallback missing)`, but the verified count is therefore not a
-> full-parity tally. P0-7 moved contradicted→verified on 2026-12-13 (D-139);
-> P1-3 moved contradicted→verified on 2026-12-13 (D-140).
+> **Caveat (tally):** (1) verified 19 includes P1-1 whose `layer.bmp` fallback is
+> unimplemented (functionally partial), so it is not a full-parity tally.
+> (2) P0-16 was pre-fix `verified (parse)` (parse confirmed, `delay==0` behaviour
+> divergent); D-141 removes the divergence and the label becomes `verified`, but
+> since it was not in the partial bucket the total rises only by P0-19 (18→19).
+> (3) P1-4 stays `partial`: its `delay==0` half is fixed by D-141, but the
+> `elapsed` origin (port `simulation_clock_ms_` runs from app start and is not
+> reset per level) still phase-shifts vs the original's load-time `start`, so it
+> is not closed here.
 
 Детализация:
-- **P0 verified (13):** P0-1, -2, -4, -6, -7, -8, -10, -11, -13, -14, -15, -16, -17.
-- **P0 partial (7):** P0-3, -5, -9, -12, -18, -19, -20.
+- **P0 verified (14):** P0-1, -2, -4, -6, -7, -8, -10, -11, -13, -14, -15, -16, -17, -19.
+- **P0 partial (6):** P0-3, -5, -9, -12, -18, -20.
 - **P0 contradicted (0):** P0-7 closed 2026-12-13 (D-139).
 - **P1 verified (5):** P1-1, -2, -3, -6, -10.
 - **P1 partial (5):** P1-4, -8, -9, -11, -12.
@@ -964,10 +986,18 @@ the pre-P1-3 snapshot was 17 verified / 12 partial / 1 unverified /
   `l3_2/l4_1/l4_2/l89_1_a`; теперь грузит `anim_<number>`+`lao[number]` по
   `description.number` (cache, дубли в каждой позиции, out-of-range →
   `lao.back()`, stale inferred). Запинено `l1_1/l3_2/l4_1/l4_2/l89_1_a`.
-- **P0-19 (partial):** порт `ceil` vs оригинал `floor` (`idiv 0x120215f7`);
-  retail 0/83 (все `image_height%height==0`).
-- **P0-16 (partial):** unit `delay` не доказан из бинарника; `delay<=0 → 1`
-  извлечён (`0x12021721`/`0x1202182a`), порт рисует кадр 0; retail 0/84.
+- **P0-19 (closed 2026-12-13, D-141):** floor-нарезка (`idiv 0x120215f7`),
+  остаток отброшен, короткого последнего кадра нет; unit `test_csx_frames.cpp`
+  (2×6/4→1; 2×5/2→2). Retail 0/83 неделимых высот → данных не меняет;
+  `l89_1_a` `anim_4` (41700/834=50) без изменений. Pre-fix: порт ceil + short
+  last frame. Residual: `frame_height > image.height` — порт-защита.
+- **P0-16 (closed 2026-12-13, D-141):** `delay_ms==0 → 1` в
+  `animation_frame_index` (`0x12021721`/`0x1202182a`); unit `test_animation.cpp`
+  (`(0,0,4)==0`, `(1,0,4)==1`, `(4,0,4)==0`, `(501,0,4)==1`). Retail 0/84
+  нулевых delay. Pre-fix: порт рисовал кадр 0.
+- **P1-4 (partial, not closed):** `delay==0` половина закрыта D-141; `elapsed`
+  origin — порт `simulation_clock_ms_` от старта приложения (не сбрасывается на
+  загрузке уровня) → постоянный сдвиг фазы vs load-time `start` оригинала.
 - **P1-1 (verified; layer.bmp fallback missing):** `layer.bmp` fallback
   (`0x12124ca8`/`0x1202b419`) не реализован; retail 175/175 `layer.jpg` → 0.
 - **P1-8 (partial):** DirectDraw-Blt фильтрация/colorkey и GDI-текст статически
@@ -983,7 +1013,7 @@ the pre-P1-3 snapshot was 17 verified / 12 partial / 1 unverified /
 ## Заключение
 
 P0 `[x]` остаётся (форматы подтверждены на корпусе; открытое — robustness-политика;
-P0-7 закрыт 2026-12-13, D-139). P1 `[~]`:
+P0-7 закрыт 2026-12-13, D-139; P0-19/P0-16 закрыты 2026-12-13, D-141). P1 `[~]`:
 загрузчик/рендер функциональны; P1-3 (ADSC maps) закрыт 2026-12-13 (D-140),
-остаются P1-7/P1-8/P1-12 (рендер/камера) и тест-гэпы P1-9/P1-11. Все пункты имеют
-evidence (файл/SHA/RVA, data 0/N, тест или decision).
+остаются P1-7/P1-8/P1-12 (рендер/камера), P1-4 (origin сдвиг фазы) и тест-гэпы
+P1-9/P1-11. Все пункты имеют evidence (файл/SHA/RVA, data 0/N, тест или decision).
