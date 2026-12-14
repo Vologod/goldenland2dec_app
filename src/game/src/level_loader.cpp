@@ -154,7 +154,8 @@ Result<Level> load_level(GameVfs &vfs, std::string_view level_name) {
         }
 
         level.masks.reserve(lvl->masks.size());
-        for (const LvlMask &mask : lvl->masks) {
+        for (std::size_t mask_index = 0; mask_index < lvl->masks.size(); ++mask_index) {
+            const LvlMask &mask = lvl->masks[mask_index];
             const std::string path = pack_path(
                 level.pack, "bitmaps/masks/mask_" + std::to_string(mask.number) + ".csx");
             auto data = vfs.read(path);
@@ -170,6 +171,7 @@ Result<Level> load_level(GameVfs &vfs, std::string_view level_name) {
                 continue;
             }
             LevelMask object;
+            object.index = static_cast<std::uint32_t>(mask_index);
             object.number = mask.number;
             object.x = static_cast<std::int32_t>(mask.x);
             object.y = static_cast<std::int32_t>(mask.y);

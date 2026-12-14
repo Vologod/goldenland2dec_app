@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <doctest/doctest.h>
+#include <map>
 #include <string>
 #include <utility>
 #include <vector>
@@ -145,6 +146,32 @@ TEST_CASE("level loader: flagged masks load alt images (l6_2_2)" *
         if (door.state != 0) continue;
         for (const auto &cell : door.cells)
             CHECK(level->mask_cells.alt_at(cell.first / 2, cell.second / 2));
+    }
+}
+
+TEST_CASE("level loader: duplicate mask numbers keep distinct source indices" *
+          doctest::skip(!game_dir_available())) {
+    const char *dir = std::getenv("GL_GAME_DIR");
+    REQUIRE(dir != nullptr);
+    auto vfs = GameVfs::mount(dir);
+    REQUIRE(vfs.has_value());
+    auto level = gl::game::load_level(vfs.value(), "l6_2_2");
+    REQUIRE(level.has_value());
+    std::map<std::uint32_t, std::vector<std::size_t>> by_number;
+    for (std::size_t i = 0; i < level->masks.size(); ++i) {
+        CHECK(level->masks[i].index == i);
+        by_number[level->masks[i].number].push_back(level->masks[i].index);
+    }
+    REQUIRE(by_number.count(72) == 1);
+    REQUIRE(by_number[72].size() == 2);
+    CHECK(by_number[72][0] != by_number[72][1]);
+    for (const auto& cell : level->mask_cells.cells) {
+        for (std::size_t sub = 0; sub < 4; ++sub) {
+            const std::uint16_t id = cell[sub].mask;
+            if (id == 0xFFFF) continue;
+            REQUIRE(id < level->masks.size());
+            CHECK(level->masks[id].index == id);
+        }
     }
 }
 

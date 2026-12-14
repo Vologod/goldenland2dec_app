@@ -358,7 +358,8 @@ Result<LevelScreen> LevelScreen::load(SDL_Renderer* renderer, gl::assets::GameVf
                         std::to_string(mask.number) + ": " + created.error().message);
             continue;
         }
-        MaskOverlay overlay{std::move(created.value()), {}, mask.x, mask.y, mask.number};
+        MaskOverlay overlay{std::move(created.value()), {}, mask.x, mask.y, mask.number,
+                            mask.index};
         if (mask.alt_image.width > 0 && mask.alt_image.height > 0) {
             gl::assets::Image alt = compose_mask_foreground(screen.level_.background,
                                                             mask.alt_image, mask.x, mask.y);
@@ -874,10 +875,9 @@ void LevelScreen::draw_rect_masks(SDL_Renderer* renderer, float person_y,
                     if ((*cell)[prev].mask == index)
                         duplicate = true;
                 if (duplicate) continue;
-                const std::uint32_t number = level_.mask_numbers[index];
                 const MaskOverlay* mask = nullptr;
                 for (const MaskOverlay& candidate : masks_) {
-                    if (candidate.number == number) {
+                    if (candidate.index == index) {
                         mask = &candidate;
                         break;
                     }
