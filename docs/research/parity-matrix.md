@@ -400,8 +400,8 @@ vm_internal — внутренние ID VM.
 `contradicted`: **P1-3 closed 2026-12-13 (D-140) → `verified`** (ADSC `number`
 maps to `anim_<number>.csx`/`lao[number]`; tests `l1_1/l3_2/l4_1/l4_2/l89_1_a`).
 **P0-19/P0-16 closed 2026-12-14 (D-141) → `verified`** (floor frame slicing +
-`delay==0→1`; tests `test_csx_frames.cpp`/`test_animation.cpp`). The P0–P1 live
-tally is now **19 verified / 11 partial / 1 unverified / 0 contradicted /
+`delay==0→1`; tests `test_csx_frames.cpp`/`test_animation.cpp`). After D-141 the
+P0–P1 live tally was **19 verified / 11 partial / 1 unverified / 0 contradicted /
 1 superseded (32)** (D-138 16/12/1/2/1 → D-139 17/12/1/1/1 → D-140 18/12/1/0/1
 → D-141 19/11/1/0/1; P0-16 was already `verified (parse)` pre-fix, so its
 closure tightens the label without a +1; plan's projected 20/10 counted it as a

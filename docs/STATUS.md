@@ -84,7 +84,7 @@ Production-код: P0-7/P1-3/P0-19/P0-16/P1-12a фиксы влиты; оста�
   `docs/plans/2026-12-14-p1-12-alt-masks-triggers-research.md`; **D-142**.
   Research/evidence — `docs/research/p1-12-alt-masks-triggers.md`.
 - **Outcome:** **A** — research evidence verified; **alt render NOT implemented**
-  (P1-12 remains `partial`). Alt-маски используются в штатном игровом рендере
+  (at research time; P1-12 remained `partial`, superseded by D-143). Alt-маски используются в штатном игровом рендере
   через runtime-бит subcell `0x40000000`: дверь **закрыта** → alt-массив
   `[+0x114]` (`FUN_1202f17c`), **открыта** → primary `[+0x110]`; бит
   ставит/снимает `FUN_1202b4b0` из `FUN_12038d38` при open/close. Alt-CSX
