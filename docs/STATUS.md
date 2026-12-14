@@ -13,12 +13,14 @@
   разделе `## P0–P1 audit backlog (2026-12-13)` ниже; отчёт —
   `docs/research/parity-audit-p0-p1-2026-12-13.md`.
   Production-код: P0-7 (D-139), P1-3 (D-140), P0-19/P0-16 (D-141),
-  P1-12a alt-mask render (D-143) фиксы влиты.
-- **Tree state:** коммиты P0–P1 close/фикс-раунд, P1-3, P0-19/P0-16 и P1-12a —
-  локальные; `main` опережает `origin/main`, push не выполнялся (по указанию).
-- **Дальше:** P0-7, P1-3, P0-19/P0-16, P1-12 закрыты
-  (D-139/D-140/D-141/D-143); приоритетный backlog — P1-10-repro;
-  затем P1-8/P1-9/P1-11 и P1-7 (P10). Manual visual gate P1-12a — за
+  P1-12a alt-mask render (D-143), P1-12b mask overlay index fix (D-144) фиксы
+  влиты.
+- **Tree state:** коммиты P0–P1 close/фикс-раунд, P1-3, P0-19/P0-16, P1-12a и
+  P1-12b — локальные; `main` опережает `origin/main`, push не выполнялся (по
+  указанию).
+- **Дальше:** P0-7, P1-3, P0-19/P0-16, P1-12 (P1-12a/P1-12b) закрыты
+  (D-139/D-140/D-141/D-143/D-144); приоритетный backlog — P1-10-repro;
+  затем P1-8/P1-9/P1-11 и P1-7 (P10). Manual visual gates P1-12a/P1-12b — за
   пользователем.
 
 ## Session checkpoint (2026-12-12, end)
@@ -143,6 +145,32 @@ Production-код: P0-7/P1-3/P0-19/P0-16/P1-12a фиксы влиты; оста�
   reflect spawn state after load); trigger sprites (`trigger_*.csx`) → P4
   EF_TRIGGER; **manual visual gate OPEN** (user: closed-door alt vs primary on a
   level with `flags&1`).
+
+## P1-12b — mask overlay index fix (completed 2026-12-14)
+
+- **Bug (user-reported):** on `l6_2_2` the open `door_to_holl` was drawn wrong /
+  only in parts. Root cause: masks can share a `number` (retail duplicates 72×2,
+  68×2, 5×5, 29×2) with different `(x,y)`; `draw_rect_masks` looked up the overlay
+  **by `number`** and took the first match, so `door_to_holl` (mask index 67,
+  number 72, x=1098,y=1170) received another door's overlay (index 60, number 72,
+  x=1912,y=800). Pre-existing A8/D-037 bug surfaced on doors.
+- **Fix:** `LevelMask.index` (source loop index in `lvl->masks`) and
+  `MaskOverlay.index`; loader sets `object.index = i`; `draw_rect_masks` selects
+  the overlay by `candidate.index == index` (cell mask id `(*cell)[sub].mask`),
+  not by `number`. Alt texture stays per-`LevelMask` entry. Unique-number levels
+  unchanged (index↔number 1:1). Files: `level.hpp`, `level_loader.cpp`,
+  `level_screen.hpp`, `level_screen.cpp`, `test_level_loader.cpp`.
+- **Tests (green):** real `l6_2_2` — number 72 has two distinct indices (60/67)
+  with different `(x,y)`, and every non-empty `mask_cells` subcell id maps to an
+  existing `level.masks[].index`; `*level loader*` 9/9; `glview_screenshot_tests`
+  11/11.
+- **Verification:** full `ctest --test-dir build --output-on-failure` with
+  `GL_GAME_DIR` — **23/23 passed, 0 failed, 1770.42 s** (2026-12-14).
+- **Parity:** matrix P1-12 remains `verified` (D-144 sub-note); live P0–P1 tally
+  unchanged **20 verified / 10 partial / 1 unverified / 0 contradicted /
+  1 superseded (32)**.
+- **Residual:** manual visual gate OPEN (user): on `l6_2_2` the open
+  `door_to_holl` must be drawn at its own point; closed doors still alt.
 
 ## P0-19/P0-16 — animation edges (completed 2026-12-14)
 
