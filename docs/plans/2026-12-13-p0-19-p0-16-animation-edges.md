@@ -155,8 +155,10 @@ P0-16 → `verified` (`delay<=0→1`; impl `animation.cpp`, test
   fix/тестами/ctest/residual (frame_height>height clamp — port guard;
   retail 0/83,0/84).
 - Tally: было `18 verified / 12 partial / 1 unverified / 0 contradicted /
-  1 superseded`; после двух verified → **20 verified / 10 partial /
-  1 unverified / 0 contradicted / 1 superseded**. Обновить STATUS/PROJECT/
+  1 superseded`; после двух verified → **19 verified / 11 partial /
+  1 unverified / 0 contradicted / 1 superseded** (superseded by D-141: 19/11;
+  P0-16 уже был verified до фикса, инкремент только от P0-19; исходная оценка
+  20/10 ошибочна). Обновить STATUS/PROJECT/
   DECISIONS/research сводку; старые — как snapshots.
 - D-141:
 

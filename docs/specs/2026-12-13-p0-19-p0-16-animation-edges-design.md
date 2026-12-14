@@ -105,7 +105,8 @@ std::size_t animation_frame_index(std::uint64_t elapsed_ms, std::uint32_t delay_
 - Unit-тесты зелёные; `l89_1_a` `anim_4` 50 кадров (41700/834) остаётся.
 - Full `ctest` с `GL_GAME_DIR` зелёный.
 - Matrix P0-19/P0-16 verified; STATUS closed; D-141; tally
-  `20 verified / 10 partial / 1 unverified / 0 contradicted / 1 superseded`.
+  `19 verified / 11 partial / 1 unverified / 0 contradicted / 1 superseded`
+  (P0-16 уже был verified до фикса, поэтому инкремент только от P0-19).
 - Docs UTF-8.
 
 ## 7. Риски
