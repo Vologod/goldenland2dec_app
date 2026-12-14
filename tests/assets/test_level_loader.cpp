@@ -140,7 +140,7 @@ TEST_CASE("level loader: flagged masks load alt images (l6_2_2)" *
         CHECK(level->masks[i].alt_image.width > 0);
         CHECK(level->masks[i].alt_image.height > 0);
     }
-    CHECK(flagged > 0);
+    CHECK(flagged == 7);
     for (const auto &door : level->doors) {
         if (door.state != 0) continue;
         for (const auto &cell : door.cells)

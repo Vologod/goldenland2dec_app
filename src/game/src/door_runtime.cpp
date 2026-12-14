@@ -44,9 +44,10 @@ void rebuild_door_masks(std::span<const LevelDoor> doors, MaskCellGrid &grid) {
     for (const LevelDoor &door : doors) {
         if (door.state != 0) continue;
         for (const auto &cell : door.cells) {
+            if (cell.first < 0 || cell.second < 0) continue;
             const int x = cell.first / 2;
             const int y = cell.second / 2;
-            if (x < 0 || y < 0 || x >= grid.width || y >= grid.height) continue;
+            if (x >= grid.width || y >= grid.height) continue;
             grid.alt[static_cast<std::size_t>(y) * grid.width + x] = 1;
         }
     }
