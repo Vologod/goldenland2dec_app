@@ -15,13 +15,18 @@
   Production-код: P0-7 (D-139), P1-3 (D-140), P0-19/P0-16 (D-141),
   P1-12a alt-mask render (D-143), P1-12b mask overlay index fix (D-144) фиксы
   влиты.
-- **Tree state:** коммиты P0–P1 close/фикс-раунд, P1-3, P0-19/P0-16, P1-12a и
-  P1-12b — локальные; `main` опережает `origin/main`, push не выполнялся (по
-  указанию).
-- **Дальше:** P0-7, P1-3, P0-19/P0-16, P1-12 (P1-12a/P1-12b) закрыты
-  (D-139/D-140/D-141/D-143/D-144); приоритетный backlog — P1-10-repro;
-  затем P1-8/P1-9/P1-11 и P1-7 (P10). Manual visual gates P1-12a/P1-12b — за
-  пользователем.
+- **Tree state:** P0–P1 close/фикс-раунды, P1-3, P0-19/P0-16, P1-12a,
+  P1-12b и hardening запушены в `origin/main` (`a36eaa7..fae7fcb`); этот
+  checkpoint-коммит — локальный (push отдельно).
+- **Открытый bug (user, 2026-12-14):** на `l6_2_2` открытая дверь визуально
+  остаётся закрытой после входа. Диагностика:
+  `docs/research/doors-visual-open-close.md` — арт двери это statics
+  (`static_1..6`) и `layer.jpg`; alt-маски (P1-12a/b) — только окклюзия;
+  порт не переключает визуал двери по open/close. Задача **P1-12c**
+  (research door visual: EF_DOOR/static sprite swap, scripts/native).
+- **Дальше:** P1-12c (research → implement door visual open/close, user
+  bug); затем backlog: P1-10-repro, P1-8/P1-9/P1-11 и P1-7 (P10).
+  Manual visual gates P1-12a/P1-12b/P1-12c — за пользователем.
 
 ## Session checkpoint (2026-12-12, end)
 
@@ -62,6 +67,7 @@ Production-код: P0-7/P1-3/P0-19/P0-16/P1-12a фиксы влиты; оста�
 | P1-10-repro | P1 | test harness (loader/asset sweep) | audit headline 247/247 single-entry SEF + 175/175 pack from uncommitted temp harnesses (`%TEMP%\opencode\p1audit\*`) — not repo-reproducible | закоммитить minimal loader/asset sweep-тест, воспроизводящий 247/247 SEF load и 175/175 pack-sweep (LVL+bg+static+anim, 0 fatal) | `build\bin\gl_assets_real_tests.exe` (новый committed test) | P1-3 |
 | P1-12 | closed 2026-12-14 (D-143) | masks/triggers | audit task5 §P1-12; **research 2026-12-14 Outcome A** (`docs/research/p1-12-alt-masks-triggers.md`; D-142): alt-маски — в игровом рендере через runtime-бит `0x40000000` (close→alt `[+0x114]`, open→primary `[+0x110]`); данные 175/175 LVL, 5036 masks, 110 `flags&1`, 34 sentinel, 157 alt-файлов, 110/110 exists; `trigger_*.csx` host-only. **Implemented D-143 (P1-12a):** closed→alt/open→primary | closed — alt-mask render implemented (P1-12a, D-143); trigger-спрайты — P4 residual | research doc; ctest 23/23 | D-142/D-143 |
 | P1-12a | closed 2026-12-14 (D-143) | alt-mask render | fixed D-143: `LvlMask.flags`/`LevelMask.flags/alt_image` (`lvl.cpp`/`level_loader.cpp`, alt load on `flags&1`); `MaskCellGrid.alt`+`rebuild_door_masks` (`door_runtime.cpp`, tile→chunk `/2`, closed→alt); `CellMaskSelection.alt` (`mask_selection.cpp`); alt foreground/draw (`level_screen.cpp`); separate `alt` array, bit `0x40000000` not written into `relief|sound<<16` | closed — `gl_assets` 295/295, `gl_game` 571/571, real `l6_2_2` flagged=7 alt + closed-door cells, `glview_screenshot` 11/11; full `ctest` 23/23 (2382.06 s); manual visual gate OPEN (user) | P1-12; A8/D-037; P6a11 door-state |
+| P1-12c door visual open/close | P1 | doors/render | user bug 2026-12-14 (`l6_2_2` open door looks closed); `docs/research/doors-visual-open-close.md`: door art = LVL statics (`static_1..6`, closed door CSX) + `layer.jpg` closed door; alt masks only foreground occlusion; port draws statics always and never switches door visual; `.ssh` = sound shaders, not art; SEF `literary_name_open/close` sequential ids, `script_name` empty | research original door visual (Client.dll EF_DOOR/entity/static sprite swap or script/native) then implement open/close art; visual gate user | `docs/research/doors-visual-open-close.md`; user visual gate `l6_2_2` | P1-12a/D-143; P4 EF_DOOR |
 | P4 EF_TRIGGER triggers | P4 | trigger sprite render | research `p1-12-alt-masks-triggers.md` §5: `trigger_*.csx` (2018) грузятся только `GoldenLand.exe 0x425fac`; в `Client.dll` пути/читателя нет; `r_triggers_show`/`d_triggers` инертны | при P4/editor: host-side trigger sprite load/render (`trigger_%d`), если понадобится; **не P1** Client-render | static reverse + P4 scope | P4; D-036 |
 | P1-2/3 stale-laos | P2 | loader LAO | audit §3 (`l89_1_a` `N=5 > LAO 4`, EOF stale) | воспроизвести stale-поведение (повтор `lao[last]`/0) без падения | real-тест `l89_1_a` после P1-3 | P1-3 |
 | P0-19 | closed 2026-12-14 (D-141) | CSX frames | fixed D-141: floor `height/frame_height`, remainder dropped, no short last frame (`csx_frames.cpp:24-42`); retail 0/83 | closed — `test_csx_frames.cpp` (2×6/4→1, 2×5/2→2); `l89_1_a` anim_4 41700/834=50 unchanged; full `ctest` 23/23 | `--test-case="*csx frames*"` | D-141 |
