@@ -155,6 +155,7 @@ private:
 
     struct MaskOverlay {
         gl::render::Texture texture;
+        std::optional<gl::render::Texture> alt_texture;
         std::int32_t x = 0;
         std::int32_t y = 0;
         std::uint32_t number = 0;

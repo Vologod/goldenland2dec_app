@@ -212,6 +212,7 @@ bool LevelScreen::set_door_state(std::string_view name, std::int32_t state) {
             break;
         }
     }
+    gl::game::rebuild_door_masks(level_.doors, level_.mask_cells);
     simulation_.refresh_walk_grid(level_.walkable);
     return true;
 }
@@ -357,8 +358,22 @@ Result<LevelScreen> LevelScreen::load(SDL_Renderer* renderer, gl::assets::GameVf
                         std::to_string(mask.number) + ": " + created.error().message);
             continue;
         }
-        screen.masks_.push_back(
-            MaskOverlay{std::move(created.value()), mask.x, mask.y, mask.number});
+        MaskOverlay overlay{std::move(created.value()), {}, mask.x, mask.y, mask.number};
+        if (mask.alt_image.width > 0 && mask.alt_image.height > 0) {
+            gl::assets::Image alt = compose_mask_foreground(screen.level_.background,
+                                                            mask.alt_image, mask.x, mask.y);
+            if (!alt.rgba.empty()) {
+                auto alt_created = gl::render::Texture::from_image(renderer, alt);
+                if (alt_created)
+                    overlay.alt_texture = std::move(alt_created.value());
+                else
+                    gl::log(gl::LogLevel::warning,
+                            "level '" + screen.level_.name + "': skipping alt mask " +
+                                std::to_string(mask.number) + ": " +
+                                alt_created.error().message);
+            }
+        }
+        screen.masks_.push_back(std::move(overlay));
     }
 
     if (load_persons) {
@@ -868,12 +883,14 @@ void LevelScreen::draw_rect_masks(SDL_Renderer* renderer, float person_y,
                     }
                 }
                 if (mask == nullptr) continue;
+                const gl::render::Texture* texture = &mask->texture;
+                if (level_.mask_cells.alt_at(cx, cy) && mask->alt_texture)
+                    texture = &*mask->alt_texture;
                 const int left = std::max(left_cell, mask->x);
                 const int top = std::max(top_cell, mask->y);
-                const int right =
-                    std::min(left_cell + 24, mask->x + mask->texture.width());
+                const int right = std::min(left_cell + 24, mask->x + texture->width());
                 const int bottom =
-                    std::min(top_cell + 18, mask->y + mask->texture.height());
+                    std::min(top_cell + 18, mask->y + texture->height());
                 if (left >= right || top >= bottom) continue;
                 const SDL_Rect source{left - mask->x, top - mask->y, right - left,
                                       bottom - top};
@@ -882,7 +899,7 @@ void LevelScreen::draw_rect_masks(SDL_Renderer* renderer, float person_y,
                     static_cast<float>(right - left),
                     static_cast<float>(bottom - top));
                 if (!rect_visible(destination, screen_w_, screen_h_)) continue;
-                draw_source(renderer, mask->texture, source, destination);
+                draw_source(renderer, *texture, source, destination);
             }
         }
     }
