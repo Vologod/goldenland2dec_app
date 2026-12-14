@@ -112,7 +112,7 @@ Alt-элемент **сам является CSX-объектом** (тот же
 рисует обычные per-subcell маски. Для каждого из 4 subcell:
 
 ```
-0x1202f314  mov  eax,[ecx+8*edx]          ; flags[sub] (word)
+0x1202f314  mov  eax,[ecx+8*edx]          ; flags[sub] (dword)
 0x1202f317  test eax,0x40000000          ; ALT bit
 ...
 0x1202f348  add  ecx,[edx+0x114]          ; ALT array base  (bit set)
@@ -145,21 +145,32 @@ Alt-элемент **сам является CSX-объектом** (тот же
 (строки `0x12125d20`/`0x12125d30`, globals `DAT_1211094c`/`DAT_12110948`), а в
 update `0x12039190` сравнивает состояние и вызывает `FUN_12038d38`
 (`0x120391e7`; init/ctor — `0x12039164`). Установка/снятие alt-бита происходит
-именно при **open/close** (двери). Идентификация класса как «дверного»
+именно при **open/close** (двери): в `0x12038d38` open (`arg!=0`) пушит `param2=0`
+(clear, `0x12038d4c`) → **primary**, close (`arg==0`) пушит `param2=1` (set,
+`0x12038d68`) → **alt**. Т.е. бит `0x40000000` = состояние **closed**. Идентификация
+класса как «дверного»
 подтверждена строками `.ssh` и вызовами `FUN_12038d38`, но точное имя класса
 RTTI не извлекалось (см. Concerns).
 
 ### 4.3 Путь вызова — игровой render loop, не debug
 
 ```
-FUN_1202e148 (dispatch by entity type&0x3e)
-  type 8  -> FUN_1202dd6c -> FUN_1202c8ac(mode 1)  -> ApplyCellMask 0x1202bc54
-  type 2  -> FUN_1202c8ac(mode 1/2)                -> FUN_1202f17c (alt/primary)
+FUN_1202e148 (dispatch by [entity+0x14] & 0x3e)
+  0x1202e174 and edx,0x3e; 0x1202e177 cmp edx,0x2; jne  -> type 2:
+      push 1; add ecx,0x3c8; call FUN_1202c8ac(mode 1)  (0x1202e187)
+  0x1202e194 cmp edx,0x8; jne                          -> type 8:
+      add ecx,0x188; call FUN_1202dd6c                   (0x1202e1a2)
 FUN_1202e094 (per-frame pass) -> FUN_1202c8ac(mode 2)
-FUN_1202dd6c -> FUN_1202c8ac для двух mask-элементов объекта (+4/+8)
+FUN_1202dd6c -> FUN_1202c8ac для двух mask-элементов объекта (+4/+8,
+  0x1202de0d/6d) -> FUN_1202f17c (alt/primary)
 ```
 
-`FUN_1202c8ac` (`RVA 0x2c8ac`, callers=4) вызывает `ApplyCellMask 0x1202bc54` и
+Тип-тест подтверждён дизассемблером: `type 2` -> `0x1202e177..0x1202e187`
+(`cmp edx,0x2` -> `FUN_1202c8ac`), `type 8` -> `0x1202e194..0x1202e1a2`
+(`cmp edx,0x8` -> `FUN_1202dd6c`).
+
+`FUN_1202c8ac` (`RVA 0x2c8ac`, callers=7: `0x12028835`/`88c8`/`8951`,
+`0x1202de0d`/`6d`, `0x1202e0cf`/`87`) вызывает `ApplyCellMask 0x1202bc54` и
 затем `FUN_1202f17c`; это штатный per-entity/per-frame рендер масок, а не
 консольный просмотр.
 
@@ -226,14 +237,14 @@ Host game-vs-editor consumer статически не доказан (см. Con
 3. **Runtime alt-бит:** хранить per-subcell бит `0x40000000` (отдельно от
    `relief/sound`, не переиспользовать биты 16..31). При `set_door_state`/
    open-close для cell-group двери: для каждого subcell с `mask_id != -1` и
-   `desc.flags&1` ставить (open) / снимать (close) бит. Учесть маппинг
+   `desc.flags&1` снимать (open) / ставить (close) бит. Учесть маппинг
    cell-group tile-координат → mask-cell (`/2`, chunk-grid) по A8.
 4. **Render:** в per-subcell mask draw при установленном бите брать
    `alt_masks[number]` вместо primary `masks[number]`; число/позиция/размер — из
    mask-описания (`number`, `x`, `y`), как сейчас.
 5. **Tests (TDD):** (a) flags sweep pin: 175/175, 5036 entries, 110 `flags&1`,
    34 sentinel, 157 alt-файлов, 110/110 exists; (b) alt load на уровне с дверью
-   и `flags&1`-маской; (c) door open→alt / close→primary (сверка выбранной
+   и `flags&1`-маской; (c) door open→primary / close→alt (сверка выбранной
    текстуры); (d) `flags&1==0` → primary всегда.
 6. **Регресс:** A8/D-037 primary-mask путь без изменений при бит=0.
 
