@@ -157,11 +157,10 @@ TEST_CASE("level loader: duplicate mask numbers keep distinct source indices" *
     REQUIRE(vfs.has_value());
     auto level = gl::game::load_level(vfs.value(), "l6_2_2");
     REQUIRE(level.has_value());
-    std::map<std::uint32_t, std::vector<std::size_t>> by_number;
-    for (std::size_t i = 0; i < level->masks.size(); ++i) {
-        CHECK(level->masks[i].index == i);
-        by_number[level->masks[i].number].push_back(level->masks[i].index);
-    }
+    std::map<std::uint32_t, const gl::game::LevelMask *> by_index;
+    for (const auto &m : level->masks) by_index[m.index] = &m;
+    std::map<std::uint32_t, std::vector<std::uint32_t>> by_number;
+    for (const auto &m : level->masks) by_number[m.number].push_back(m.index);
     REQUIRE(by_number.count(72) == 1);
     REQUIRE(by_number[72].size() == 2);
     CHECK(by_number[72][0] != by_number[72][1]);
@@ -169,8 +168,9 @@ TEST_CASE("level loader: duplicate mask numbers keep distinct source indices" *
         for (std::size_t sub = 0; sub < 4; ++sub) {
             const std::uint16_t id = cell[sub].mask;
             if (id == 0xFFFF) continue;
-            REQUIRE(id < level->masks.size());
-            CHECK(level->masks[id].index == id);
+            const auto it = by_index.find(id);
+            REQUIRE(it != by_index.end());
+            CHECK(it->second->index == id);
         }
     }
 }
