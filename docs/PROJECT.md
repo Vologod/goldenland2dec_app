@@ -71,6 +71,57 @@ primary, tile→chunk `/2` (`lvl.cpp`/`level_loader.cpp`/`door_runtime.cpp`/
 trigger sprites (P4), manual visual gate OPEN (user). Evidence —
 `docs/research/p1-12-alt-masks-triggers.md`.
 
+**P1-12c (door visual open/close) research — completed 2026-12-15 (D-145,
+Outcome A):** механизм извлечён (`docs/research/doors-visual-open-close.md`):
+закрытая дверь = LVL static (`static_*`, `flags` бит 1; `Client.dll 0x1202d53c`
+рисует только `(flags&1)&&(flags&2)`), open снимает бит 1 (`0x12038d38`) →
+виден открытый проём `layer.jpg`; alt-маски переключаются по группе `alt_*`
+(5-я строка `BLK_DOOR`, `FUN_1202b4b0`), а не `cg_*`; hover-подсветка —
+белый силуэт `trigger_<N>.csx` (`0x1202e1fc` + `0x12039244`) — residual
+P4/EF_DOOR. Найдено: P1-12a использует `cg_*` клетки для alt (ошибка),
+P1-2 игнорирует видимость статиков и сортирует их по `number` — оба
+`partial`; P1-12 → `partial`; live P0–P1 tally (32) **18 verified / 12
+partial / 1 unverified / 0 contradicted / 1 superseded**. Следующий шаг —
+**P1-12d** (static visibility + alt-group cells + file order; tests +
+user visual gate `l6_2_2`). Production-код в P1-12c не менялся.
+
+**P1-12d door visual fix implemented 2026-12-15 (D-146):** `LvlDoor` хранит
+6 строк; `LevelStatic.name/flags`, `LevelDoor.alt_cells/static_name/inverted/
+visual_open`; loader в файловом порядке + начальное состояние SEF-дверей;
+`apply_door_static` переключает `flags` бит 1; `rebuild_door_masks` по
+`alt_*` клеткам; `LevelScreen` рисует только видимые статики и переключает
+их в `set_door_state`. Tests: `gl_game_tests` 573/573, `gl_assets_real_tests`
+`*level loader*` 10/10, `glview_screenshot_tests` 11/11, full `ctest` 23/23
+(1921.57 s). P1-2/P1-12/A8-5 → `verified`, P1-12c closed, P1-12d verified;
+live P0–P1 tally **20 verified / 10 partial / 1 unverified / 0 contradicted /
+1 superseded**. Residual: hover trigger silhouette (P4/EF_DOOR), `.ssh`
+sound (P8), server→client sync unverified. Manual visual gate `l6_2_2`
+**PASSED** (user, 2026-12-15).
+
+**P1-12e cell-mask selection parity fix 2026-12-15 (D-147):** user bug —
+`l6_2_2` персонаж у косяка `door_cand_room` (mask 72) скрыт частично, должен
+быть виден поверх. Root cause: в `select_cell_mask` отсутствовало условие
+оригинала `x >= renderer+0x9588` (`0x1202bc54`, person big cell x), и
+`draw_rect_masks` использовал общий набор id по строке кадра вместо
+per-column/subcell выбора `renderer+0x839c[sub*0x3c+col*4]` (`0x1202f17c`).
+Fix: condition в `select_cell_mask(..., person_cell_x)`;
+`select_column_masks` (вместо `select_row_mask_ids`);
+`draw_rect_masks(person_x, person_y, ...)` рисует subcell только при
+`applies[sub] && cell.mask == selection.mask_index[sub]`; вызовы передают
+`movement.x`/`hero.x`. Tests: `test_mask_selection` right-boundary/per-column,
+real `l6_2_2` row52 col80/82, `test_hero_wear_real`; focused 9/9,
+`glview_screenshot_tests` 11/11, full `ctest` 23/23 (2644.22 s). Manual
+visual gate `l6_2_2` **PASSED** (user, 2026-12-15).
+
+**Next task (next session): trigger/interaction runtime + hover highlight/
+cursor.** User 2026-12-15: в оригинале двери открываются по игровым условиям
+(hero-активация LVL/SEF-триггеров, `BLK_DOOR` open/close triggers `T9..T23`,
+переходы, сундуки/шкафы), при наведении на дверь/переход/сундук/шкаф —
+подсветка и смена курсора. В порте этого нет (только NPC click→диалог,
+`RS_SetDoorState`/`TriggerRuntime` state). Нужен research → spec → plan;
+оригинал: `EF_TRIGGER`/`EF_DOOR`, `0x1202e1fc`+`0x12039244`, `trigger_*.csx`,
+cursor/trigger runtime.
+
 **P4d (hero equipment/render) — accepted:** HAD/IAD/SEQ-парсеры, engine-композитор (`FUN_0042279C`), `HeroVisual`, hero-рендер в `LevelScreen`/`glview`/`glgame`; golden slot0 idle совпал, shadow draw-origin по live. Экипировка из save — P5a. Детали — `docs/research/p4d-hero-wear.md`, `STATUS.md`.
 
 **P5g (visual `LE_CastMagic`) — done 2026-11-30 (automated green, manual gate open):** 7 скриптовых вызовов `vis_light/gods/elementals/dark`; общий MDF-парсер (97/97), `MagicCatalog` с caller-supplied `Loader`, `MagicRuntime`, native `0x2000002` supported (39/65), back/front CSX-рендер в `LevelScreen`, `glgame --cast-magic`; full `ctest` 21/21 (1852.84 s). Research — `docs/research/p5g-visual-cast-magic.md`, spec — `docs/specs/2026-11-27-p5g-visual-cast-magic-design.md`, plan — `docs/plans/2026-11-27-p5g-visual-cast-magic.md`, **D-118**.

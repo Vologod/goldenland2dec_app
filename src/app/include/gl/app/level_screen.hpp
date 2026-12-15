@@ -132,6 +132,7 @@ public:
 private:
     struct Sprite {
         gl::render::Texture texture;
+        std::size_t level_index = 0;
         std::int32_t x = 0;
         std::int32_t y = 0;
     };
@@ -192,8 +193,8 @@ private:
     void draw_hero_marker(SDL_Renderer* renderer) const;
     void draw_hero_wear(SDL_Renderer* renderer, std::uint64_t elapsed_ms,
                         PersonPass pass) const;
-    void draw_rect_masks(SDL_Renderer* renderer, float person_y, float world_x,
-                         float world_y, float world_w, float world_h) const;
+    void draw_rect_masks(SDL_Renderer* renderer, float person_x, float person_y,
+                         float world_x, float world_y, float world_w, float world_h) const;
     gl::Result<gl::render::Texture> load_magic_texture(std::string_view sprite) const;
     void validate_magic_records(std::string_view name,
                                 const gl::assets::MdfFile& def) const;

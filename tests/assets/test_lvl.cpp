@@ -264,7 +264,11 @@ TEST_CASE("LVL: parses all 12 blocks") {
 
     REQUIRE(lvl.doors.size() == 2);
     CHECK(lvl.doors[0].name == "door_a");
+    CHECK(lvl.doors[0].open_trigger == "open_a");
+    CHECK(lvl.doors[0].close_trigger == "close_a");
     CHECK(lvl.doors[0].cell_group == "grp_a");
+    CHECK(lvl.doors[0].alt_group == "default");
+    CHECK(lvl.doors[0].static_name == "static_a");
     CHECK(lvl.doors[1].name == "door_b");
     CHECK(lvl.doors[1].cell_group == "grp_b");
     CHECK(lvl.level_floors == 5);

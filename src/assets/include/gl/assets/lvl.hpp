@@ -33,7 +33,11 @@ struct LvlCellGroup {
 };
 struct LvlDoor {
     std::string name;
+    std::string open_trigger;
+    std::string close_trigger;
     std::string cell_group;
+    std::string alt_group;
+    std::string static_name;
 };
 struct LvlEnvSound {
     std::string path;

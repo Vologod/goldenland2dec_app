@@ -59,23 +59,54 @@ TEST_CASE("door runtime blocks closed and clears open") {
     CHECK(runtime.size() == 0);
 }
 
-TEST_CASE("door mask alt grid follows closed state") {
+TEST_CASE("door mask alt grid follows closed alt cells") {
     gl::game::MaskCellGrid grid;
     grid.width = 4;
     grid.height = 2;
     grid.cells.resize(8);
     LevelDoor door;
     door.state = 0;
-    door.cells = {{2, 2}, {4, 2}};
-    const std::vector<LevelDoor> closed{door};
-    gl::game::rebuild_door_masks(closed, grid);
+    door.cells = {{2, 2}};
+    door.alt_cells = {{2, 2}, {4, 2}};
+    std::vector<LevelDoor> doors{door};
+    gl::game::rebuild_door_masks(doors, grid);
     CHECK(grid.alt_at(1, 1));
     CHECK(grid.alt_at(2, 1));
     CHECK_FALSE(grid.alt_at(0, 0));
-    door.state = 1;
-    const std::vector<LevelDoor> open{door};
-    gl::game::rebuild_door_masks(open, grid);
+    doors[0].state = 1;
+    gl::game::rebuild_door_masks(doors, grid);
     CHECK_FALSE(grid.alt_at(1, 1));
+    CHECK_FALSE(grid.alt_at(2, 1));
+}
+
+TEST_CASE("door visual state toggles the static visibility flag") {
+    gl::game::LevelStatic a;
+    a.name = "static_a";
+    a.flags = 0x00020001u;
+    gl::game::LevelStatic b;
+    b.name = "static_b";
+    b.flags = 0x00020003u;
+    std::vector<gl::game::LevelStatic> statics{a, b};
+
+    LevelDoor door;
+    door.name = "door_a";
+    door.static_name = "static_a";
+    door.state = 0;
+    CHECK(gl::game::apply_door_static(door, statics));
+    CHECK((statics[0].flags & 2u) != 0);
+    CHECK((statics[1].flags & 2u) != 0);
+
+    door.state = 1;
+    CHECK(gl::game::apply_door_static(door, statics));
+    CHECK((statics[0].flags & 2u) == 0);
+    CHECK((statics[1].flags & 2u) != 0);
+
+    door.inverted = true;
+    CHECK(gl::game::apply_door_static(door, statics));
+    CHECK((statics[0].flags & 2u) != 0);
+
+    door.static_name = "missing";
+    CHECK_FALSE(gl::game::apply_door_static(door, statics));
 }
 
 TEST_CASE("level door resolution requires an exact lvl record and cell group") {
@@ -83,22 +114,33 @@ TEST_CASE("level door resolution requires an exact lvl record and cell group") {
     sef.name = "door_a";
     sef.cells_name = "ignored";
     sef.is_opened = 1;
+    sef.is_inversed = 1;
     gl::assets::LvlDoor lvl;
     lvl.name = "door_a";
     lvl.cell_group = "group_a";
+    lvl.alt_group = "alt_a";
+    lvl.static_name = "static_a";
     gl::assets::LvlCellGroup group;
     group.name = "group_a";
     group.cells = {{1, 2}, {3, 4}};
+    gl::assets::LvlCellGroup alt;
+    alt.name = "alt_a";
+    alt.cells = {{5, 6}};
     const std::array<gl::assets::LvlDoor, 1> lvl_doors{lvl};
-    const std::array<gl::assets::LvlCellGroup, 1> groups{group};
+    const std::array<gl::assets::LvlCellGroup, 2> groups{group, alt};
 
     const auto resolved = gl::game::resolve_level_door(sef, lvl_doors, groups);
     REQUIRE(resolved.has_value());
     CHECK(resolved->name == "door_a");
     CHECK(resolved->state == 1);
+    CHECK(resolved->static_name == "static_a");
+    CHECK(resolved->inverted);
+    CHECK_FALSE(resolved->visual_open());
     REQUIRE(resolved->cells.size() == 2);
     CHECK(resolved->cells[0] == std::pair<std::int32_t, std::int32_t>{1, 2});
     CHECK(resolved->cells[1] == std::pair<std::int32_t, std::int32_t>{3, 4});
+    REQUIRE(resolved->alt_cells.size() == 1);
+    CHECK(resolved->alt_cells[0] == std::pair<std::int32_t, std::int32_t>{5, 6});
 
     gl::assets::SefDoor missing_lvl;
     missing_lvl.name = "missing";

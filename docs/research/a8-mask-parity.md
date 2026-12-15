@@ -184,3 +184,32 @@ execute-breakpoints на `FUN_1202BC54`/`FUN_1202F17C`, после срабат�
 - **Проверка:** regression select_row_mask_ids collects ids across the person
   row; полный ctest — **17/17 passed**, 1155.42 s; пользовательский gate
   2026-11-04 — PASSED.
+
+## P1-12e fix (2026-12-15, D-147): right-scan boundary + per-column selection
+
+Порт отклонялся от `Client.dll` в двух местах (пользовательский баг на
+`l6_2_2`: персонаж у косяка `door_cand_room`/mask 72 скрыт, хотя оригинал
+рисует поверх):
+
+1. `0x1202bc54` right-scan condition (decomp line 34709):
+   `if ((flags&2) && (renderer+0x9588 <= x)) right = true;` — `x` должен
+   быть `>=` big-cell x персонажа (`renderer+0x9588`). Старый
+   `select_cell_mask` это условие не проверял (хотя оно описано выше в
+   этом документе), поэтому маска выбиралась по `flags&2` левее клетки
+   персонажа.
+2. `0x1202bc54` пишет выбранный id **по колонке кадра и subcell** в
+   `renderer+0x839c[sub*0x3c + column*4]`; `0x1202f17c` (`param_4=1`)
+   рисует subcell только если `grid.mask == selected[col][sub]` и
+   `applies[sub]`. Порт собирал общий набор id по строке и рисовал маску в
+   любой клетке кадра с этим id (напр. `l6_2_2` row 52: id 60/mask 72
+   выбран только с колонки x82, порт рисовал его в x80/x81).
+
+**Fix:** `select_cell_mask(..., person_cell_x)` с проверкой `x >=
+person_cell_x`; `select_column_masks` (per-column `CellMaskSelection`);
+`LevelScreen::draw_rect_masks(person_x, person_y, ...)` рисует subcell
+только при `applies[sub] && cell.mask == selection.mask_index[sub]`
+(`column = cx - cell_x0`), вызовы передают `movement.x`/`hero.x`.
+Tests: `test_mask_selection.cpp` (right boundary per person cell x;
+per-column), `test_real_doors.cpp` (`l6_2_2` row52 col80 не выбирает 60,
+col82 выбирает), `test_hero_wear_real.cpp`; `glview_screenshot_tests` 11/11,
+full `ctest` 23/23 (2644.22 s).

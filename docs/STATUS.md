@@ -1,6 +1,94 @@
 # STATUS
 
-Обновлено: 2026-12-14
+Обновлено: 2026-12-15
+
+## Session checkpoint (2026-12-15, P1-12e completed)
+
+- **P1-12e cell-mask selection parity fix completed (D-147):** user bug
+  (2026-12-15) — на `l6_2_2` персонаж у косяка `door_cand_room` (mask 72)
+  частично скрыт, должен быть виден поверх. Root cause: (1) в
+  `select_cell_mask` right-scan отсутствовало условие оригинала
+  `x >= renderer+0x9588` (`0x1202bc54`, person big cell x); (2)
+  `draw_rect_masks` использовал общий набор id по строке кадра, тогда как
+  оригинал пишет выбранный id **по колонке кадра/subcell**
+  (`renderer+0x839c[sub*0x3c+col*4]`, `0x1202f17c`). Fix: condition в
+  `select_cell_mask(..., person_cell_x)`; `select_column_masks` (удалён
+  `select_row_mask_ids`); `draw_rect_masks(person_x, person_y, ...)`
+  рисует subcell только при `applies[sub] && cell.mask ==
+  selection.mask_index[sub]`; все 4 вызова передают `movement.x`/`hero.x`.
+  Tests: `test_mask_selection.cpp` (right boundary + per-column),
+  `test_real_doors.cpp` (real `l6_2_2` row52: col80 не выбирает 60, col82
+  выбирает), `test_hero_wear_real.cpp`; focused `gl_game_tests` 9/9,
+  `glview_screenshot_tests` 11/11, full `ctest` 23/23 (2644.22 s) with
+  `GL_GAME_DIR`. Docs: `docs/specs|plans/2026-12-15-p1-12e-mask-column-
+  selection*.md`, `a8-mask-parity.md`, parity-matrix, D-147.
+- **Manual visual gate (user, 2026-12-15): PASSED** — «отрисовку проверил
+  похоже что работает правильно» (P1-12d/P1-12e, `l6_2_2`).
+- **P1-12d door visual fix completed (D-146):** spec
+  `docs/specs/2026-12-15-p1-12d-door-visual-fix-design.md`, plan
+  `docs/plans/2026-12-15-p1-12d-door-visual-fix.md`.
+  - `LvlDoor` хранит все 6 строк `BLK_DOOR` (`name/open_trigger/`
+    `close_trigger/cell_group/alt_group/static_name`).
+  - `LevelStatic` получил `name` и `flags` (`param1|param2<<16`); `LevelDoor`
+    — `alt_cells`, `static_name`, `inverted`, `visual_open()`; loader
+    сохраняет статики в файловом порядке (без сортировки по `number`) и
+    применяет начальное состояние SEF-дверей (`open → flags&=~2`,
+    `closed → flags|=2`).
+  - `apply_door_static` (game) переключает бит 1; `rebuild_door_masks`
+    использует `alt_cells` (`alt_*` группа) и `visual_open()`.
+  - `LevelScreen::statics_` хранит индекс `level_.statics`, рисует только
+    `(flags&1)&&(flags&2)`; `set_door_state` переключает static и alt-grid.
+  - Files: `lvl.hpp`, `lvl.cpp`, `level.hpp`, `door_runtime.hpp/.cpp`,
+    `level_loader.cpp`, `level_screen.hpp/.cpp`; tests `test_lvl.cpp`,
+    `test_door_runtime.cpp`, `test_level_loader.cpp`, `test_real_doors.cpp`.
+- **Verification (2026-12-15):** focused `gl_game_tests` **573/573 passed**
+  (406 918 assertions, 2 skipped); `gl_assets_real_tests`
+  `*level loader*` **10/10** (20 920 assertions); `glview_screenshot_tests`
+  **11/11** (3 686 530 assertions); full `ctest --test-dir build
+  --output-on-failure` with `GL_GAME_DIR` — **23/23 passed, 0 failed,
+  1921.57 s**.
+- **Statuses restored:** P1-2/P1-12/A8-5 → `verified`; P1-12c research row
+  closed; P1-12d row `verified` (automated green; **manual visual gate
+  `l6_2_2` OPEN — user**). Live P0–P1 tally (original 32): **20 verified /
+  10 partial / 1 unverified / 0 contradicted / 1 superseded** (D-145
+  18/12/1/0/1 → D-146 20/10/1/0/1).
+- **Дальше (следующая сессия):** новая задача **trigger/interaction runtime
+  + hover highlight/cursor** — hero-активация LVL/SEF-триггеров (шаг/клик),
+  открытие дверей по `BLK_DOOR` `open_trigger`/`close_trigger` (`T9..T23`),
+  переходы, сундуки/шкафы, подсветка и смена курсора при наведении
+  (оригинал: `EF_TRIGGER`/`EF_DOOR`, `0x1202e1fc`+`0x12039244`,
+  `trigger_*.csx`, cursor/trigger runtime). Нужен research → spec → plan;
+  в backlog заведена строка ниже. Также backlog: P1-10-repro, P1-8/P1-9/
+  P1-11, P1-7; residual hover trigger silhouette (P4/EF_DOOR), `.ssh` звук
+  (P8), server→client sync unverified.
+
+## Session checkpoint (2026-12-15)
+
+- **P1-12c door visual research complete (Outcome A, D-145):** механизм
+  извлечён. Закрытая дверь = LVL static `<static_name>` (`BLK_SDSC` флаг
+  `flags` бит 1; `Client.dll 0x1202d53c` рисует только при `(flags&1)&&(flags&2)`);
+  дверь на open снимает бит 1 (`0x12038d38`: `&=~2`), на close ставит
+  (`|=2`); открытый арт — фон `layer.jpg` (открытый проём), отдельного
+  спрайта нет. Alt-маски переключаются по группе **`alt_*`** (5-я строка
+  `BLK_DOOR`, `FUN_1202b4b0`), а не по `cg_*` (ошибка P1-12a/D-143:
+  `l6_2_2` `alt_to_holl` 133 клетки vs `cg_to_holl` 10; корпус 22429 vs
+  5481). Hover-подсветка (`EF_DOOR` pass7 `0x1202e1fc` + `0x12039244`,
+  белый силуэт `trigger_<N>.csx`) — отдельный residual, не open/close арт.
+  Evidence — `docs/research/doors-visual-open-close.md`; spec/plan
+  `docs/specs|plans/2026-12-15-p1-12c-door-visual-research*.md`. Production
+  код не менялся.
+- **Corrected statuses:** P1-12 → `partial` (alt-mask cell group wrong:
+  `alt_*` vs `cg_*`), P1-2 → `partial` (visibility bit1 ignored + static
+  sort by number vs file order), A8-5 → `partial`; P1-12c row added
+  (research done, fix task **P1-12d** open). Live P0–P1 tally (original 32):
+  **18 verified / 12 partial / 1 unverified / 0 contradicted / 1 superseded**
+  (D-143 20/10/1/0/1 → D-145 18/12/1/0/1).
+- **Дальше:** **P1-12d** — door visual open/close fix (static visibility +
+  alt-cells group + static file order), tests + user visual gate `l6_2_2`;
+  затем backlog P1-10-repro, P1-8/P1-9/P1-11, P1-7.
+- **Open:** runtime server→client sync `entity+0x24` unverified; hover
+  highlight trigger sprites → P4/EF_DOOR; door `.ssh` звук → P8;
+  `l9_2_1` LVL-only `door_closet` (`__NOT_DEFINED__`) не SEF-дверь.
 
 ## Session checkpoint (2026-12-14)
 
@@ -67,7 +155,10 @@ Production-код: P0-7/P1-3/P0-19/P0-16/P1-12a фиксы влиты; оста�
 | P1-10-repro | P1 | test harness (loader/asset sweep) | audit headline 247/247 single-entry SEF + 175/175 pack from uncommitted temp harnesses (`%TEMP%\opencode\p1audit\*`) — not repo-reproducible | закоммитить minimal loader/asset sweep-тест, воспроизводящий 247/247 SEF load и 175/175 pack-sweep (LVL+bg+static+anim, 0 fatal) | `build\bin\gl_assets_real_tests.exe` (новый committed test) | P1-3 |
 | P1-12 | closed 2026-12-14 (D-143) | masks/triggers | audit task5 §P1-12; **research 2026-12-14 Outcome A** (`docs/research/p1-12-alt-masks-triggers.md`; D-142): alt-маски — в игровом рендере через runtime-бит `0x40000000` (close→alt `[+0x114]`, open→primary `[+0x110]`); данные 175/175 LVL, 5036 masks, 110 `flags&1`, 34 sentinel, 157 alt-файлов, 110/110 exists; `trigger_*.csx` host-only. **Implemented D-143 (P1-12a):** closed→alt/open→primary | closed — alt-mask render implemented (P1-12a, D-143); trigger-спрайты — P4 residual | research doc; ctest 23/23 | D-142/D-143 |
 | P1-12a | closed 2026-12-14 (D-143) | alt-mask render | fixed D-143: `LvlMask.flags`/`LevelMask.flags/alt_image` (`lvl.cpp`/`level_loader.cpp`, alt load on `flags&1`); `MaskCellGrid.alt`+`rebuild_door_masks` (`door_runtime.cpp`, tile→chunk `/2`, closed→alt); `CellMaskSelection.alt` (`mask_selection.cpp`); alt foreground/draw (`level_screen.cpp`); separate `alt` array, bit `0x40000000` not written into `relief|sound<<16` | closed — `gl_assets` 295/295, `gl_game` 571/571, real `l6_2_2` flagged=7 alt + closed-door cells, `glview_screenshot` 11/11; full `ctest` 23/23 (2382.06 s); manual visual gate OPEN (user) | P1-12; A8/D-037; P6a11 door-state |
-| P1-12c door visual open/close | P1 | doors/render | user bug 2026-12-14 (`l6_2_2` open door looks closed); `docs/research/doors-visual-open-close.md`: door art = LVL statics (`static_1..6`, closed door CSX) + `layer.jpg` closed door; alt masks only foreground occlusion; port draws statics always and never switches door visual; `.ssh` = sound shaders, not art; SEF `literary_name_open/close` sequential ids, `script_name` empty | research original door visual (Client.dll EF_DOOR/entity/static sprite swap or script/native) then implement open/close art; visual gate user | `docs/research/doors-visual-open-close.md`; user visual gate `l6_2_2` | P1-12a/D-143; P4 EF_DOOR |
+| P1-12c door visual open/close research | closed 2026-12-15 (D-145) | doors/render research | Outcome A: closed = static (`flags` bit1 set; `0x1202d53c` `(flags&1)&&(flags&2)`), open = `&=~2` (`0x12038d38`) → `layer.jpg` open doorway; alt masks use **`alt_*` group** (5th BLK_DOOR string, `FUN_1202b4b0`), not `cg_*`; hover = white trigger silhouette (`0x1202e1fc`+`0x12039244`), residual; evidence `docs/research/doors-visual-open-close.md` | research complete (Outcome A); fix = P1-12d; visual gate user PASSED 2026-12-15 | research doc; corpus counts (175 LVL/309 statics/226 doors/201 SEF doors, 98 open) | P1-12a/P1-12b; D-145 |
+| P1-12e cell-mask selection parity | closed 2026-12-15 (D-147) | masks/person render | fixed: right-scan condition `x >= person_cell_x` (`0x1202bc54`); per-column/subcell selected id (`0x1202f17c` `0x839c[sub*0x3c+col*4]`) via `select_column_masks` + `draw_rect_masks(person_x, person_y, ...)` | closed — `test_mask_selection` right-boundary/per-column; real `l6_2_2` row52 col80/82; `glview_screenshot_tests` 11/11; full `ctest` 23/23 (2644.22 s); visual gate user `l6_2_2` PASSED 2026-12-15 | `test_mask_selection.cpp`, `test_real_doors.cpp`; full `ctest` | D-147; A8/D-044 |
+| P1-12d door visual open/close fix | closed 2026-12-15 (D-146) | doors/render | fixed: `LvlDoor` 6 strings; `LevelStatic.name/flags`; `LevelDoor.alt_cells/static_name/inverted/visual_open`; loader file order + initial SEF visual state; `apply_door_static` bit1; `rebuild_door_masks` by `alt_*` cells; `LevelScreen` draws visible statics and `set_door_state` toggles static/alt-grid | closed — real `l6_2_2` open doors hide statics, `alt_to_holl`=133; `gl_game_tests` 573/573, `gl_assets_real_tests` `*level loader*` 10/10, `glview_screenshot_tests` 11/11, full `ctest` 23/23 (1921.57 s); **manual visual gate PASSED (user, 2026-12-15)** | `test_door_runtime.cpp`/`test_level_loader.cpp`/`test_real_doors.cpp`; full `ctest` | P1-12c/D-145; D-146 |
+| P4/P6 trigger/interaction runtime + hover/cursor | P4 | triggers/interaction/UI | user 2026-12-15: в оригинале двери по игровым условиям открываются, при наведении на дверь/переход/сундук/шкаф — подсветка и смена курсора; порт: только NPC click→диалог и `RS_SetDoorState`/`TriggerRuntime` state, нет spatial trigger activation, hover highlight, cursor | research original (LVL TDSC/SEF triggers, hero step/click, BLK_DOOR open/close triggers, transitions, chests/wardrobes, hover `0x1202e1fc`+`0x12039244`, cursor) → spec/plan → implement; visual gate user | research doc + tests; user `l6_2_2` gate | P4 EF_TRIGGER; D-036; P1-12c residual |
 | P4 EF_TRIGGER triggers | P4 | trigger sprite render | research `p1-12-alt-masks-triggers.md` §5: `trigger_*.csx` (2018) грузятся только `GoldenLand.exe 0x425fac`; в `Client.dll` пути/читателя нет; `r_triggers_show`/`d_triggers` инертны | при P4/editor: host-side trigger sprite load/render (`trigger_%d`), если понадобится; **не P1** Client-render | static reverse + P4 scope | P4; D-036 |
 | P1-2/3 stale-laos | P2 | loader LAO | audit §3 (`l89_1_a` `N=5 > LAO 4`, EOF stale) | воспроизвести stale-поведение (повтор `lao[last]`/0) без падения | real-тест `l89_1_a` после P1-3 | P1-3 |
 | P0-19 | closed 2026-12-14 (D-141) | CSX frames | fixed D-141: floor `height/frame_height`, remainder dropped, no short last frame (`csx_frames.cpp:24-42`); retail 0/83 | closed — `test_csx_frames.cpp` (2×6/4→1, 2×5/2→2); `l89_1_a` anim_4 41700/834=50 unchanged; full `ctest` 23/23 | `--test-case="*csx frames*"` | D-141 |
@@ -179,6 +270,99 @@ Production-код: P0-7/P1-3/P0-19/P0-16/P1-12a фиксы влиты; оста�
   1 superseded (32)**.
 - **Residual:** manual visual gate OPEN (user): on `l6_2_2` the open
   `door_to_holl` must be drawn at its own point; closed doors still alt.
+
+## P1-12c — door visual research (completed 2026-12-15)
+
+- **Spec/plan:** `docs/specs/2026-12-15-p1-12c-door-visual-research-design.md`,
+  `docs/plans/2026-12-15-p1-12c-door-visual-research.md`; **D-145**.
+- **Outcome A (механизм извлечён):** evidence —
+  `docs/research/doors-visual-open-close.md`.
+  - `Client.dll` EF_DOOR ctor `0x12039410` (vtable `0x12125d08`), init
+    `0x12038d94`, update `0x12039190`, apply `0x12038d38`, hit `0x120391f0`,
+    mouse `0x12039244`; client entity создаётся `0x120c6130` из record.
+  - Init читает `BLK_DOOR` через `world[+0x2c]` (stride `0x630`, 6 строк ×
+    `0x108`): open/close trigger names (+0x10c/+0x214) → trigger records
+    (`world+0x334`, `+0x108` x, `+0x10c` y, `+0x110` `trigger_<N>.csx`);
+    alt group (+0x424, 5-я строка) → `world[+0x18]` cell group id →
+    `[+0x194]`; static name (+0x52c) → `world[+0x10]` static index →
+    `world[+0x24]` static record (`world+0x9d44`, stride `0x118`) →
+    `[+0x1a0]` = &flags; cg group (+0x31c) → центр `+0x3c0/+0x3c4`.
+  - `0x12038d38`: open → alt `FUN_1202b4b0(...,0)` по **alt-группе**,
+    `static_flags &= ~2`; closed → alt enable=1, `static_flags |= 2`.
+  - Static render `0x1202d53c`: `count=[0x1b544]`, `rec=world[+0x24](i)`,
+    draw iff `(flags&1)&&(flags&2)`, mode `flags&0xffff0000`, texture
+    `static_<rec+0x114>` at `(rec+0x10c, rec+0x110)`; flags = `param1 |
+    param2<<16` (SDSC parser host `0x426b07`); `param2=2` all corpus.
+  - Данные: корпус 175 LVL — 309 statics (p1=1: 239, p1=3: 70), 226
+    BLK_DOOR, 201 SEF дверей (98 open); `l6_2_2` 7 дверей, 3 open
+    (`door_to_holl`, `door_lamp_room`, `door_cand_room`), alt-группы
+    126–240 клеток vs cg 7–12; `layer.jpg` содержит открытый проём,
+    `static_1.csx` — закрытая дверь.
+  - Hover-подсветка: pass7 `0x1202e148` type 0x20 → `0x1202e1fc` рисует
+    `trigger_<N>.csx` (белый силуэт) при `[entity+0x3bc]!=0`; флаг/alpha
+    ведёт `0x12039244`; не open/close арт.
+- **Порт сейчас:** `LevelStatic` без `name/flags`, сортировка по `number`,
+  рисует все статики; `LvlDoor` хранит только name+cg; `rebuild_door_masks`
+  использует `cg_*` клетки (P1-12a bug). Открытые двери выглядят закрытыми.
+- **Verification:** data counts/scripts — `%TEMP%\opencode\p1-12c\*`;
+  objdump RVA в research §7; docs `nul=0`/no BOM; production-код не менялся.
+- **Residual:** hover trigger silhouette → P4/EF_DOOR; `.ssh` звук → P8;
+  server→client `entity+0x24` транспорт unverified; `is_inversed` 0/201;
+  `l9_2_1` LVL-only `door_closet` (`__NOT_DEFINED__`).
+- **Next:** P1-12d (fix per §6 Outcome A).
+
+## P1-12e — cell-mask selection fix (completed 2026-12-15)
+
+- **Spec/plan:** `docs/specs/2026-12-15-p1-12e-mask-column-selection-design.md`,
+  `docs/plans/2026-12-15-p1-12e-mask-column-selection.md`; **D-147**.
+- **Root cause:** `Client.dll 0x1202bc54` right-scan требует `flags&2` при
+  `x >= renderer+0x9588` (person big cell x), а выбранный id хранится
+  per-column/subcell (`0x839c[sub*0x3c+col*4]`; `0x1202f17c` рисует subcell
+  только при `id == selected[col][sub]`). Порт не проверял границу и
+  использовал общий набор id по строке кадра → лишние маски косяка/стены
+  (напр. `l6_2_2` row52: id60/mask72 выбран только с колонки x82, порт
+  рисовал в x80/x81).
+- **Fix:** `select_cell_mask(..., person_cell_x)` + условие; новый
+  `select_column_masks` (удалён `select_row_mask_ids`); `draw_rect_masks(
+  person_x, person_y, ...)` матчит per-column/subcell id; вызовы NPC/hero
+  передают `movement.x`/`hero.x`; `test_hero_wear_real.cpp` обновлён.
+- **Tests (green):** `test_mask_selection.cpp` (right-boundary per person
+  cell x; per-column selections), `test_real_doors.cpp` (real `l6_2_2`
+  row52 col80 не выбирает id60, col82 выбирает), `test_hero_wear_real.cpp`;
+  focused `gl_game_tests` 9/9, `glview_screenshot_tests` 11/11 (3 686 530
+  assertions), full `ctest` 23/23 (2644.22 s, 2026-12-15) with
+  `GL_GAME_DIR`.
+- **Residual:** manual visual gate `l6_2_2` **PASSED** (user, 2026-12-15);
+  alt-bit per-cell approximation vs original per-subcell (P1-12a residual)
+  not changed here.
+
+## P1-12d — door visual fix (completed 2026-12-15)
+
+- **Spec/plan:** `docs/specs/2026-12-15-p1-12d-door-visual-fix-design.md`,
+  `docs/plans/2026-12-15-p1-12d-door-visual-fix.md`; **D-146**.
+- **Fix:** `LvlDoor` 6 строк; `LevelStatic.name/flags`; `LevelDoor.alt_cells/
+  static_name/inverted/visual_open()`; `resolve_level_door` alt-группа/static/
+  inverted; `apply_door_static` бит 1 (`open→&=~2`, `closed→|=2`);
+  `rebuild_door_masks` по `alt_cells` (`!visual_open`); loader без сортировки
+  статиков по `number` (файловый порядок) + начальное состояние SEF-дверей;
+  `LevelScreen::statics_` индекс в `level_.statics`, рендер только
+  `(flags&1)&&(flags&2)`, `set_door_state` переключает static и alt-grid.
+- **Tests (green):** `test_lvl.cpp` 6 полей; `test_door_runtime.cpp` visual
+  bit/inverted + alt cells; `test_level_loader.cpp` file order, flags,
+  `l6_2_2` open/closed (`door_to_holl` open → `L6_2_2_static_1` скрыт,
+  `door_corn_room` closed → `static_4` виден), `alt_to_holl` 133;
+  `test_real_doors.cpp` real `l6_2_2`; `gl_game_tests` 573/573 (406 918
+  assertions, 2 skipped); `gl_assets_real_tests` `*level loader*` 10/10
+  (20 920 assertions); `glview_screenshot_tests` 11/11 (3 686 530).
+- **Verification:** full `ctest --test-dir build --output-on-failure` with
+  `GL_GAME_DIR` — **23/23 passed, 0 failed, 1921.57 s** (2026-12-15).
+- **Parity:** P1-2/P1-12/A8-5 → `verified`; P1-12c closed; P1-12d row
+  `verified`; live P0–P1 tally (32) **20 verified / 10 partial / 1
+  unverified / 0 contradicted / 1 superseded**.
+- **Residual:** manual visual gate `l6_2_2` **PASSED** (user, 2026-12-15); hover trigger
+  silhouette (`EF_DOOR` pass7 `0x1202e1fc`+`0x12039244`) → P4/EF_DOOR;
+  `.ssh` звук → P8; server→client `entity+0x24` sync unverified;
+  `is_inversed` 0/201; `l9_2_1` LVL-only `door_closet`.
 
 ## P0-19/P0-16 — animation edges (completed 2026-12-14)
 

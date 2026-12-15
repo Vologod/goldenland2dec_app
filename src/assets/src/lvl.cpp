@@ -209,7 +209,9 @@ Result<std::vector<LvlDoor>> parse_doors(std::span<const std::uint8_t> payload) 
                 return format_error("truncated BLK_DOOR string at offset " +
                                     std::to_string(offset));
         }
-        doors.push_back(LvlDoor{std::move(fields[0]), std::move(fields[3])});
+        doors.push_back(LvlDoor{std::move(fields[0]), std::move(fields[1]),
+                                std::move(fields[2]), std::move(fields[3]),
+                                std::move(fields[4]), std::move(fields[5])});
     }
     if (!reader.at_end())
         return format_error("BLK_DOOR has trailing bytes at offset " +

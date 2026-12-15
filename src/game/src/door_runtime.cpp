@@ -25,10 +25,23 @@ std::optional<LevelDoor> resolve_level_door(const gl::assets::SefDoor &door,
     LevelDoor resolved;
     resolved.name = door.name;
     resolved.state = door.is_opened;
+    resolved.static_name = lvl_door->static_name;
+    resolved.inverted = door.is_inversed != 0;
     resolved.cells.reserve(group->cells.size());
     for (const auto &cell : group->cells)
         resolved.cells.emplace_back(static_cast<std::int32_t>(cell.first),
                                     static_cast<std::int32_t>(cell.second));
+    const auto alt_group =
+        std::find_if(cell_groups.begin(), cell_groups.end(),
+                     [&](const gl::assets::LvlCellGroup &candidate) {
+                         return candidate.name == lvl_door->alt_group;
+                     });
+    if (alt_group != cell_groups.end()) {
+        resolved.alt_cells.reserve(alt_group->cells.size());
+        for (const auto &cell : alt_group->cells)
+            resolved.alt_cells.emplace_back(static_cast<std::int32_t>(cell.first),
+                                            static_cast<std::int32_t>(cell.second));
+    }
     return resolved;
 }
 
@@ -38,12 +51,25 @@ void apply_door_state(const LevelDoor &door, WalkGrid &grid) {
         grid.set_walkable(cell.first, cell.second, open);
 }
 
+bool apply_door_static(const LevelDoor &door, std::span<LevelStatic> statics) {
+    bool found = false;
+    for (LevelStatic &object : statics) {
+        if (object.name != door.static_name) continue;
+        found = true;
+        if (door.visual_open())
+            object.flags &= ~2u;
+        else
+            object.flags |= 2u;
+    }
+    return found;
+}
+
 void rebuild_door_masks(std::span<const LevelDoor> doors, MaskCellGrid &grid) {
     if (grid.width <= 0 || grid.height <= 0) return;
     grid.alt.assign(static_cast<std::size_t>(grid.width) * grid.height, 0);
     for (const LevelDoor &door : doors) {
-        if (door.state != 0) continue;
-        for (const auto &cell : door.cells) {
+        if (door.visual_open()) continue;
+        for (const auto &cell : door.alt_cells) {
             if (cell.first < 0 || cell.second < 0) continue;
             const int x = cell.first / 2;
             const int y = cell.second / 2;

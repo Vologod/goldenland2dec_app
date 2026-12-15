@@ -13,8 +13,10 @@ struct CellMaskSelection {
     std::array<std::uint8_t, 4> alt{};
 };
 
-CellMaskSelection select_cell_mask(const MaskCellGrid &grid, int cell_x, int cell_y);
-std::vector<std::uint16_t> select_row_mask_ids(const MaskCellGrid &grid, int cell_x0,
-                                              int cell_x1, int cell_y);
+CellMaskSelection select_cell_mask(const MaskCellGrid &grid, int cell_x, int cell_y,
+                                   int person_cell_x);
+std::vector<CellMaskSelection> select_column_masks(const MaskCellGrid &grid, int cell_x0,
+                                                   int cell_x1, int cell_y,
+                                                   int person_cell_x);
 
 } // namespace gl::game

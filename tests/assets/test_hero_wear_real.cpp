@@ -186,6 +186,6 @@ TEST_CASE("real l1_1 cell mask grid matches live data" * doctest::skip(!game_dir
     CHECK((*cell)[0].mask == 6);
     REQUIRE(level->mask_numbers.size() > 6);
     CHECK(level->mask_numbers[6] == 8);
-    const auto selection = gl::game::select_cell_mask(level->mask_cells, 90, 12);
+    const auto selection = gl::game::select_cell_mask(level->mask_cells, 90, 12, 90);
     CHECK(selection.applies[0] == 0);
 }

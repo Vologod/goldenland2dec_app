@@ -17,6 +17,8 @@ struct LevelStatic {
     std::uint32_t number = 0;
     std::int32_t x = 0, y = 0;
     gl::assets::Image image;
+    std::string name;
+    std::uint32_t flags = 0;
 };
 
 struct LevelAnimation {
@@ -39,6 +41,10 @@ struct LevelDoor {
     std::string name;
     std::int32_t state = 0;
     std::vector<std::pair<std::int32_t, std::int32_t>> cells;
+    std::vector<std::pair<std::int32_t, std::int32_t>> alt_cells;
+    std::string static_name;
+    bool inverted = false;
+    bool visual_open() const { return (state != 0) != inverted; }
 };
 
 struct MaskSubcell {

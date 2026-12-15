@@ -207,10 +207,13 @@ bool LevelScreen::set_door_state(std::string_view name, std::int32_t state) {
     if (!doors_.set(name, state, level_.walkable))
         return false;
     for (gl::game::LevelDoor &door : level_.doors) {
-        if (door.name == name) {
-            door.state = state;
-            break;
-        }
+        if (door.name != name) continue;
+        door.state = state;
+        if (!gl::game::apply_door_static(door, level_.statics))
+            gl::log(gl::LogLevel::warning,
+                    "door '" + door.name + "' has no matching static '" +
+                        door.static_name + "'");
+        break;
     }
     gl::game::rebuild_door_masks(level_.doors, level_.mask_cells);
     simulation_.refresh_walk_grid(level_.walkable);
@@ -312,7 +315,8 @@ Result<LevelScreen> LevelScreen::load(SDL_Renderer* renderer, gl::assets::GameVf
     screen.doors_.reset(screen.level_.doors);
 
     screen.statics_.reserve(screen.level_.statics.size());
-    for (const auto& object : screen.level_.statics) {
+    for (std::size_t index = 0; index < screen.level_.statics.size(); ++index) {
+        const auto& object = screen.level_.statics[index];
         auto created = gl::render::Texture::from_image(renderer, object.image);
         if (!created) {
             gl::log(gl::LogLevel::warning,
@@ -321,7 +325,8 @@ Result<LevelScreen> LevelScreen::load(SDL_Renderer* renderer, gl::assets::GameVf
                         ", " + std::to_string(object.y) + "): " + created.error().message);
             continue;
         }
-        screen.statics_.push_back(Sprite{std::move(created.value()), object.x, object.y});
+        screen.statics_.push_back(
+            Sprite{std::move(created.value()), index, object.x, object.y});
     }
 
     screen.animations_.reserve(screen.level_.animations.size());
@@ -591,6 +596,8 @@ void LevelScreen::render(SDL_Renderer* renderer, const LevelScreenOptions& optio
     if (options.background_only) return;
 
     for (const auto& sprite : statics_) {
+        const auto& object = level_.statics[sprite.level_index];
+        if ((object.flags & 1u) == 0 || (object.flags & 2u) == 0) continue;
         gl::render::draw_texture(renderer, sprite.texture, camera_,
                                  static_cast<float>(sprite.x), static_cast<float>(sprite.y),
                                  screen_w_, screen_h_);
@@ -697,7 +704,7 @@ void LevelScreen::draw_person(SDL_Renderer* renderer, const Person& person,
             SDL_SetTextureAlphaMod(shadow_texture->get(), kShadowAlpha);
             draw_source(renderer, *shadow_texture, source, destination);
             SDL_SetTextureAlphaMod(shadow_texture->get(), 255);
-            draw_rect_masks(renderer, movement.y, shadow.draw_x, shadow.draw_y,
+            draw_rect_masks(renderer, movement.x, movement.y, shadow.draw_x, shadow.draw_y,
                             static_cast<float>(animation.shadow_width),
                             static_cast<float>(animation.shadow_height));
         }
@@ -719,7 +726,7 @@ void LevelScreen::draw_person(SDL_Renderer* renderer, const Person& person,
 
     draw_source(renderer, texture, source, destination,
                 placement.mirror ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE);
-    draw_rect_masks(renderer, movement.y, placement.draw_x, placement.draw_y,
+    draw_rect_masks(renderer, movement.x, movement.y, placement.draw_x, placement.draw_y,
                     static_cast<float>(animation.frame_width),
                     static_cast<float>(animation.frame_height));
 }
@@ -845,7 +852,7 @@ void LevelScreen::apply_hero_outfit(const gl::game::HeroOutfit& outfit) {
     hero_outfit_ = std::move(naked);
 }
 
-void LevelScreen::draw_rect_masks(SDL_Renderer* renderer, float person_y,
+void LevelScreen::draw_rect_masks(SDL_Renderer* renderer, float person_x, float person_y,
                                   float world_x, float world_y, float world_w,
                                   float world_h) const {
     if (!masks_enabled_ || !(world_w > 0.0f) || !(world_h > 0.0f)) return;
@@ -853,9 +860,10 @@ void LevelScreen::draw_rect_masks(SDL_Renderer* renderer, float person_y,
     const int cell_x0 = static_cast<int>(std::floor(world_x / 24.0f));
     const int cell_x1 = static_cast<int>(std::floor((world_x + world_w - 1.0f) / 24.0f));
     const int person_cy = static_cast<int>(std::floor(person_y / 18.0f));
-    const std::vector<std::uint16_t> selected =
-        gl::game::select_row_mask_ids(level_.mask_cells, cell_x0, cell_x1, person_cy);
-    if (selected.empty()) return;
+    const int person_cx = static_cast<int>(std::floor(person_x / 24.0f));
+    const std::vector<gl::game::CellMaskSelection> columns =
+        gl::game::select_column_masks(level_.mask_cells, cell_x0, cell_x1, person_cy, person_cx);
+    if (columns.empty()) return;
 
     const int cell_y0 = static_cast<int>(std::floor(world_y / 18.0f));
     const int cell_y1 = static_cast<int>(std::floor((world_y + world_h - 1.0f) / 18.0f));
@@ -863,16 +871,21 @@ void LevelScreen::draw_rect_masks(SDL_Renderer* renderer, float person_y,
         for (int cx = cell_x0; cx <= cell_x1; ++cx) {
             const auto *cell = level_.mask_cells.at(cx, cy);
             if (cell == nullptr) continue;
+            const std::size_t column = static_cast<std::size_t>(cx - cell_x0);
+            if (column >= columns.size()) continue;
+            const gl::game::CellMaskSelection &selection = columns[column];
             const int left_cell = cx * 24;
             const int top_cell = cy * 18;
             for (std::size_t sub = 0; sub < 4; ++sub) {
+                if (selection.applies[sub] == 0) continue;
                 const std::uint16_t index = (*cell)[sub].mask;
-                if (index == 0xFFFF || index >= level_.mask_numbers.size() ||
-                    std::find(selected.begin(), selected.end(), index) == selected.end())
+                if (index == 0xFFFF || index != selection.mask_index[sub] ||
+                    index >= level_.mask_numbers.size())
                     continue;
                 bool duplicate = false;
                 for (std::size_t prev = 0; prev < sub; ++prev)
-                    if ((*cell)[prev].mask == index)
+                    if (selection.applies[prev] != 0 &&
+                        selection.mask_index[prev] == index && (*cell)[prev].mask == index)
                         duplicate = true;
                 if (duplicate) continue;
                 const MaskOverlay* mask = nullptr;
@@ -970,7 +983,7 @@ void LevelScreen::draw_hero_wear(SDL_Renderer* renderer, std::uint64_t elapsed_m
         SDL_SetTextureAlphaMod(tex->second.shadow->get(), kShadowAlpha);
         draw_source(renderer, *tex->second.shadow, source, dest);
         SDL_SetTextureAlphaMod(tex->second.shadow->get(), 255);
-        draw_rect_masks(renderer, hero.y,
+        draw_rect_masks(renderer, hero.x, hero.y,
                         hero.x - static_cast<float>(header.shadow_anchor_x),
                         hero.y - static_cast<float>(header.shadow_anchor_y),
                         static_cast<float>(header.shadow_width),
@@ -992,7 +1005,7 @@ void LevelScreen::draw_hero_wear(SDL_Renderer* renderer, std::uint64_t elapsed_m
     if (!rect_visible(dest, screen_w_, screen_h_)) return;
     draw_source(renderer, tex->second.body, source, dest,
                 row.mirror ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE);
-    draw_rect_masks(renderer, hero.y, body_x,
+    draw_rect_masks(renderer, hero.x, hero.y, body_x,
                     hero.y - static_cast<float>(header.anchor_y),
                     static_cast<float>(header.frame_width),
                     static_cast<float>(header.frame_height));

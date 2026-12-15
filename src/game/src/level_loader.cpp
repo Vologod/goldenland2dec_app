@@ -198,13 +198,8 @@ Result<Level> load_level(GameVfs &vfs, std::string_view level_name) {
             level.masks.push_back(std::move(object));
         }
 
-        std::vector<LvlDescription> static_descriptions = lvl->statics;
-        std::stable_sort(
-            static_descriptions.begin(), static_descriptions.end(),
-            [](const LvlDescription &a, const LvlDescription &b) { return a.number < b.number; });
-
-        level.statics.reserve(static_descriptions.size());
-        for (const auto &description : static_descriptions) {
+        level.statics.reserve(lvl->statics.size());
+        for (const auto &description : lvl->statics) {
             const std::string path = pack_path(
                 level.pack, "bitmaps/static/static_" + std::to_string(description.number) + ".csx");
             auto data = vfs.read(path);
@@ -224,7 +219,15 @@ Result<Level> load_level(GameVfs &vfs, std::string_view level_name) {
             object.x = description.x;
             object.y = description.y;
             object.image = to_image(csx.value());
+            object.name = description.name;
+            object.flags = static_cast<std::uint32_t>(description.param1) |
+                           (static_cast<std::uint32_t>(description.param2) << 16);
             level.statics.push_back(std::move(object));
+        }
+        for (const LevelDoor &door : level.doors) {
+            if (!apply_door_static(door, level.statics))
+                warn("level '" + level.name + "': door '" + door.name +
+                     "' has no matching static '" + door.static_name + "'");
         }
 
         std::vector<LaoInfo> lao;
